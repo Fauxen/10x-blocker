@@ -226,10 +226,12 @@ ssh -i "$HOME\.ssh\oracle-dg" ubuntu@161.118.189.14
 unzip -o driftguard-server.zip -d dg && cd dg && sudo docker compose up -d --build
 ```
 
+- **The SSH key has a passphrase**, so I can't connect from my own shell (the server accepts the key, then signing needs the passphrase). Run the upload in the user's Terminal panel (`run_in_terminal`, literal paths, no `$HOME`) and tell them to type it right away, twice (copy, then restart). The server drops a login left waiting about 2 minutes ("Connection closed"); then the restart just rebuilds the old zip (every build step `CACHED`, container "Running", not "Recreated"). Check afterwards: the public page has `#16151b`, and `/health` uptime is fresh.
+
 - `.env` on the server holds `DG_DOMAIN` and `ADMIN_TOKEN`. Never ask for the token's value or write it down.
 - Pages: `/` public page and privacy policy, `/privacy`, `/admin` feedback inbox (paste the token), `/bye` goodbye page, `/health`.
 - **Build the zip** from `dg/`: `powershell -ExecutionPolicy Bypass -File tools\server-zip.ps1` (22 entries, forward slashes).
-- **Current state:** `driftguard-server.zip` was rebuilt on 10 Nov 2026 with: the extension's colours, the first model check at 20 updates, "How it learns" saying so, and privacy text for SafeSearch, the "That's wrong" note window, the Raast QR, "Tell a friend" and "Lock it on" (last updated 10 Nov 2026). It has **not** been uploaded. Server tests 10/10 on that source. On 10 Nov 2026 `/v1/stats` showed 4 reports, 0 rejected, 4 rounds, model v0, catalog v1 (4 variants bred at round 3 to fill 16 → 20, by chance with so little data).
+- **Current state:** `driftguard-server.zip` was rebuilt on 10 Nov 2026 with: the extension's colours, the first model check at 20 updates, "How it learns" saying so, and privacy text for SafeSearch, the "That's wrong" note window, the Raast QR, "Tell a friend" and "Lock it on" (last updated 10 Nov 2026). **Uploaded and live on 11 Nov 2026** (image `driftguard-server:1.2.0`), checked on the live site: new colours, the "20 reports" text, the privacy date and lines. Server tests 10/10 on that source. After the restart `/v1/stats` still showed 4 reports, 0 rejected, 4 rounds, model v0, catalog v1 (4 variants bred at round 3 to fill 16 → 20, by chance with so little data), so the stored state survived.
 - Rate limits are per network address (10 a day, 2 per round). Carrier NAT is common in Pakistan, so raise `REPORTS_PER_DAY` if real users hit it.
 
 ## Product rules that must not regress
@@ -311,8 +313,7 @@ unzip -o driftguard-server.zip -d dg && cd dg && sudo docker compose up -d --bui
 ## Still to do before shipping
 
 1. When the user says so: set `DEFAULT_SERVER`, bump the version, zip `extension/` (with `manifest.json` at the top level), submit with the `STORE.md` text.
-2. Upload the rebuilt server zip.
-3. Later ideas, not started: proof-of-work report stamps, extension-iframe UI, a Firefox port, a domain they own instead of DuckDNS (about $10 a year).
+2. Later ideas, not started: proof-of-work report stamps, extension-iframe UI, a Firefox port, a domain they own instead of DuckDNS (about $10 a year).
 
 ## Other project (not this one)
 
