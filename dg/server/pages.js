@@ -111,6 +111,7 @@ function home(d) {
 <p>You can switch sharing off at any time, export your data, or delete it from the extension’s settings page. Reports already sent can’t be picked out and removed, because nothing in them ties them to you.</p>
 <p>Nothing is sold, used for advertising or passed to anyone else.</p>
 <p>If your copy shows a “Support ♥” link, it opens a page in the extension. From there, a card checkout run by another company (with its own privacy policy) opens only if you click it, or, from Pakistan, you can scan a Raast QR code with your own bank app. Nothing about you or your browsing goes with either. 10x Blocker never sees your card or bank details. Paying changes nothing in 10x Blocker: every rule stays the same for everyone.</p>
+<p>“Tell a friend” opens WhatsApp, email or another app with a ready message and a link to 10x Blocker, only when you tap it. You can change the message first, and nothing about you goes with it.</p>
 <p>The optional “Lock it on” in Settings gives you a file that you run yourself, on your own computer, to change your browser’s settings. It sends nothing.</p>
 <h3>Contact</h3>
 <p>Use the suggestions box in the extension’s popup${contact}.</p>

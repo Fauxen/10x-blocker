@@ -10,7 +10,10 @@
 //  With neither TIP_PK_URL nor TIP_PK_QR, "From PK" uses TIP_URL, charged in dollars, and says so.
 //  Leave them all empty to hide "Support ♥" everywhere. Otherwise it opens support.html inside the extension, which
 //  explains first and offers "International" and "From PK".
+//  SHARE_URL: optional, the page friends are sent to by "Tell a friend" (https only). Left empty, a copy installed from
+//    a store shares its own store page; a copy loaded by hand has no Share.
 self.DG_CONFIG = {
+  SHARE_URL: '',
   DEFAULT_SERVER: '',
   TIP_URL: 'https://rizwanster651.gumroad.com/l/support',
   TIP_PK_URL: '',

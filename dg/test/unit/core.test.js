@@ -828,6 +828,30 @@ test('support links: only plain https, so a typing slip hides a link rather than
   assert.deepEqual(T({ TIP_URL: 'https://pay.example/a', TIP_PK_URL: 'https://pay.example/pk' }), { abroad: 'https://pay.example/a', pkUrl: 'https://pay.example/pk', qr: '', name: '' });
 });
 
+test('"Tell a friend": which link is shared, and one plain link per app with only the message', () => {
+  const SH = require('../../extension/src/core/share.js');
+  const ID = 'abcdefghijklmnopabcdefghijklmnop';
+  assert.equal(SH.link({ SHARE_URL: 'https://example.com/10x' }, null), 'https://example.com/10x', 'config first');
+  assert.equal(SH.link({ SHARE_URL: 'http://example.com/10x' }, null), '', 'https only');
+  assert.equal(SH.link({}, { id: ID, installType: 'normal', updateUrl: 'https://clients2.google.com/service/update2/crx' }), 'https://chromewebstore.google.com/detail/' + ID);
+  assert.equal(SH.link({}, { id: ID, installType: 'admin', updateUrl: 'https://edge.microsoft.com/extensionwebstorebase/v1/crx' }), 'https://microsoftedge.microsoft.com/addons/detail/' + ID, 'a locked copy still shares its store page');
+  assert.equal(SH.link({}, { id: ID, installType: 'development', updateUrl: '' }), '', 'a copy loaded by hand has nothing to share');
+  assert.equal(SH.link({}, { id: ID, installType: 'normal', updateUrl: 'https://evil.example/u.xml' }), '', 'only the two stores');
+  const url = 'https://example.com/10x', text = SH.message(url);
+  assert.ok(text.endsWith(url) && /10x Blocker/.test(text) && /free/.test(text));
+  const l = SH.links(text, url);
+  assert.equal(decodeURIComponent(l.whatsapp.replace('https://wa.me/?text=', '')), text, 'WhatsApp: its own pre-filled message link');
+  const m = new URL(l.email); assert.equal(m.protocol, 'mailto:'); assert.equal(m.searchParams.get('body'), text); assert.equal(m.searchParams.get('subject'), SH.SUBJECT);
+  const tg = new URL(l.telegram); assert.equal(tg.searchParams.get('url'), url); assert.ok(!tg.searchParams.get('text').includes(url), 'Telegram adds the link itself');
+  assert.equal(new URL(l.x).searchParams.get('text'), text);
+  assert.equal(new URL(l.facebook).searchParams.get('u'), url);
+  for (const k of Object.keys(l)) assert.ok(!/ref=|utm_|aff/i.test(l[k]), k + ': nothing added to track anyone');
+  const fs = require('node:fs'), path = require('node:path');
+  const cfg = fs.readFileSync(path.join(__dirname, '..', '..', 'extension', 'config.js'), 'utf8');
+  const s = (cfg.match(/SHARE_URL: '([^']*)'/) || [])[1];
+  assert.ok(s === '' || /^https:\/\/[^\s?#']+$/.test(s), 'SHARE_URL is empty or one plain https link: ' + s);
+});
+
 test('"Lock it on": the lock file sets exactly the browser\'s documented policies, and the undo file removes exactly them', () => {
   const LF = require('../../extension/src/core/lockfile.js');
   const ID = 'abcdefghijklmnopabcdefghijklmnop';

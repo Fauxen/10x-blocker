@@ -317,9 +317,14 @@ renderLock();
 
 // One small line at the very bottom, if this build has a way to pay set up: a page people open themselves, so it is
 // the one place besides the popup where Support sits all the time. It opens the Support page inside the extension.
-(() => {
-  const t = self.DG_TIP && self.DG_TIP(self.DG_CONFIG);
-  if (!t || !(t.abroad || t.pkUrl || t.qr)) return;
-  $('tipLink').href = chrome.runtime.getURL('support.html');
+(async () => {
+  const t = self.DG_TIP && self.DG_TIP(self.DG_CONFIG), tip = !!(t && (t.abroad || t.pkUrl || t.qr));
+  let me = null;
+  try { me = await chrome.management.getSelf(); } catch (e) { /* none */ }
+  const share = !!(self.DG && self.DG.Share && self.DG.Share.link(self.DG_CONFIG, me));
+  if (!tip && !share) return;
+  $('tipLink').href = chrome.runtime.getURL('support.html'); $('tipLink').hidden = !tip;
+  $('shareLink').href = chrome.runtime.getURL('share.html'); $('shareLink').hidden = !share;
+  $('tipSep').hidden = !(tip && share);
   $('tipLine').hidden = false;
 })();

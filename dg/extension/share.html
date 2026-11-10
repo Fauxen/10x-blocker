@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tell a friend about 10x Blocker</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="page-bg">
+<!-- "Tell a friend" (src/core/share.js). Opened from the popup, Settings, the Support page, and the rare "Is it helping?"
+     card after "Yes". It loads nothing; an app opens only when its button is clicked, with the message and the link. -->
+<main class="page sharepage">
+  <header><img class="logo" src="icons/logo.svg" alt="10x Blocker"></header>
+  <section id="ready" hidden>
+    <h1 tabindex="-1">Tell a friend</h1>
+    <p class="lead">If 10x Blocker is helping you, someone you know might want it too. Useful things spread when people pass them on.</p>
+    <label class="small muted" for="msg">Your message (change it if you like)</label>
+    <textarea id="msg" rows="4"></textarea>
+    <div class="share-grid">
+      <a class="share-btn wa" id="wa" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      <a class="share-btn" id="mail" rel="noopener noreferrer">Email</a>
+      <a class="share-btn" id="tg" target="_blank" rel="noopener noreferrer">Telegram</a>
+      <a class="share-btn" id="x" target="_blank" rel="noopener noreferrer">X</a>
+      <a class="share-btn" id="fb" target="_blank" rel="noopener noreferrer">Facebook</a>
+      <button class="share-btn" id="copy" type="button">Copy the message</button>
+      <button class="share-btn" id="more" type="button" hidden>More…</button>
+    </div>
+    <p class="note" id="note" aria-live="polite"></p>
+    <p class="small muted">Only this message and the link go with it, when you tap one. Nothing about you or your browsing.</p>
+  </section>
+  <p class="muted" id="none" hidden>This copy of 10x Blocker was loaded by hand, so it has no store page to share yet.</p>
+</main>
+<script src="config.js"></script>
+<script src="src/core/share.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

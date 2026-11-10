@@ -27,6 +27,14 @@ function render() {
   $('none').hidden = any;
   $('did').hidden = !any;
 }
+// for anyone who can't pay: passing it on is the other way to help (src/core/share.js says whether there is a link)
+(async () => {
+  let me = null;
+  try { me = await chrome.management.getSelf(); } catch (e) { /* none */ }
+  const ok = !!(self.DG && self.DG.Share && self.DG.Share.link(self.DG_CONFIG, me));
+  $('shareLine').hidden = !ok;
+  if (ok) $('shareLink').href = chrome.runtime.getURL('share.html');
+})();
 // 10x Blocker can't see payments, so someone who has paid says so here, and the occasional "Is it helping?" stops
 $('didBtn').addEventListener('click', () => {
   chrome.runtime.sendMessage({ type: 'supported' }, () => {

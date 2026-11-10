@@ -99,6 +99,7 @@ function render(s) {
   tip.hidden = !showTip;
   if (showTip) { tip.href = s.tipUrl; tip.target = '_blank'; tip.rel = 'noopener noreferrer'; }
   renderPrivWarn(!!s.onboarded);
+  renderShare(!!s.onboarded);
   if (!s.onboarded) {
     const tl2 = $('tabline'); tl2.textContent = 'Finish the 1-minute setup first: ';
     const a = document.createElement('a'); a.textContent = 'open setup';
@@ -183,6 +184,15 @@ async function renderPrivWarn(onboarded) {
   if (privLocked === null) { try { privLocked = (await chrome.management.getSelf()).installType === 'admin'; } catch (e) { privLocked = false; } }
   if (privLocked) { w.hidden = true; return; }
   try { chrome.extension.isAllowedIncognitoAccess((ok) => { w.hidden = !!ok; }); } catch (e) { w.hidden = true; }
+}
+// "Share": the same rules as "Support ♥" (after setup, never in a private window), shown when there is a link to share
+let shareUrl = null;
+async function renderShare(onboarded) {
+  const a = $('share');
+  if (shareUrl === null) { let me = null; try { me = await chrome.management.getSelf(); } catch (e) { /* none */ } shareUrl = (self.DG && self.DG.Share) ? self.DG.Share.link(self.DG_CONFIG, me) : ''; }
+  const show = !!shareUrl && onboarded && !(tab && tab.incognito);
+  a.hidden = !show;
+  if (show) { a.href = chrome.runtime.getURL('share.html'); a.target = '_blank'; a.rel = 'noopener noreferrer'; }
 }
 $('privFix').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/?id=' + chrome.runtime.id }));
 $('settings').addEventListener('click', () => chrome.runtime.openOptionsPage());

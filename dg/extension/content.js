@@ -697,17 +697,20 @@
     if (wins < 10) return false;
     const say = (a) => send({ type: 'supportAsk', answer: a });
     const later = (ms) => { if (supTimer) clearTimeout(supTimer); supTimer = setTimeout(hideSupport, ms); };
-    const fill = (...kids) => { supEl.textContent = ''; for (const k of kids) supEl.appendChild(k); };
+    const fill = (...kids) => { supEl.textContent = ''; for (const k of kids) if (k) supEl.appendChild(k); };
     const x = () => h('button', { class: 'x', 'aria-label': 'Dismiss', on: { click: hideSupport } }, '×');
     const tag = () => h('span', { class: 'tag' }, '10x Blocker');
     supEl = h('div', { class: 'ask sup', role: 'region', 'aria-label': '10x Blocker question' });
     fill(tag(), h('span', { class: 'q' }, 'You’ve stepped away from a feed ' + wins + ' times. Is it helping?'),
       h('button', { class: 'chip', 'data-sup': 'yes', on: { click: () => {
         say('yes');
+        // two ways to help: paying, and passing it on (free, for anyone who can't pay); each only if this copy has it
+        const tip = m.tip !== false, share = !!m.share;
         fill(tag(), h('span', { class: 'q' }, 'Glad it is. It’s free, made by three students. If you’d like to help keep it going:'),
-          h('button', { class: 'chip love', 'data-sup': 'support', on: { click: () => { say('support'); hideSupport(); } } }, 'Support ♥'),
+          tip ? h('button', { class: 'chip love', 'data-sup': 'support', on: { click: () => { say('support'); hideSupport(); } } }, 'Support ♥') : null,
+          share ? h('button', { class: 'chip' + (tip ? '' : ' love'), 'data-sup': 'share', on: { click: () => { say('share'); hideSupport(); } } }, 'Tell a friend') : null,
           // 10x Blocker can't see payments, so it takes their word: this is what stops the asks for good
-          h('button', { class: 'chip', 'data-sup': 'did', on: { click: () => { say('supported'); hideSupport(); toast('Thank you! 10x Blocker won’t ask again.'); } } }, 'I already did'), x());
+          tip ? h('button', { class: 'chip', 'data-sup': 'did', on: { click: () => { say('supported'); hideSupport(); toast('Thank you! 10x Blocker won’t ask again.'); } } }, 'Already supported') : null, x());
         later(25000);
       } } }, 'Yes'),
       h('button', { class: 'chip', 'data-sup': 'no', on: { click: () => {

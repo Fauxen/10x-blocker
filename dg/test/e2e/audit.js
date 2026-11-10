@@ -1216,6 +1216,17 @@ async function section(name, fn) {
     r = await backOnce();
     check(A, 'asked 3 times already: never again', r.text === '');
     await done(r);
+    // with a link to share, "Yes" also offers passing it on (free, for anyone who can't pay)
+    await S(() => { SHARE = 'https://example.com/10x-blocker'; });
+    await setup({ days: 8, left: 12 });
+    r = await backOnce();
+    await r.w.p.locator('driftguard-ui [data-sup=yes]').click(); await sleep(300);
+    check(A, 'with a link to share, "Yes" offers Support ♥, Tell a friend and Already supported', await r.w.p.locator('driftguard-ui [data-sup=support]').count() === 1 && await r.w.p.locator('driftguard-ui [data-sup=share]').count() === 1 && /Already supported/.test(await supText(r.w.p)), await supText(r.w.p));
+    const [shp] = await Promise.all([ctx.waitForEvent('page'), r.w.p.locator('driftguard-ui [data-sup=share]').click()]);
+    await shp.waitForLoadState('domcontentloaded');
+    check(A, '"Tell a friend" opens the share page, and the card goes', shp.url() === EXTURL + 'share.html' && await supText(r.w.p) === '', shp.url());
+    await shp.close(); await done(r);
+    await S(() => { SHARE = ''; });
 
     await S((v) => run((s) => { s.sync.onboarded = v.onb; s.stats.responses.left = v.left; s.stats.responses.leftLater = v.later; s.sync.supportAsk = {}; touch('sync', 'stats'); }), saved);
     await setWork(work.id);
@@ -1830,6 +1841,76 @@ async function section(name, fn) {
       check(A, 'a QR named but missing from the build: no broken picture, the card becomes the main button', await sp.locator('#pkQr').isHidden() && /primary/.test(await link.getAttribute('class')));
       await sp.close();
     } finally { await c4.close().catch(() => {}); }
+  });
+
+  // ================================================================ "Tell a friend"
+  await section('share', async () => {
+    const A = 'share', SH = require(path.join(ROOT, 'extension', 'src', 'core', 'share.js'));
+    // this copy was loaded by hand, with no SHARE_URL: nothing to share, so no Share anywhere
+    let p = await ctx.newPage(); await p.goto(EXTURL + 'popup.html'); await sleep(900);
+    check(A, 'a copy loaded by hand, with no link set: no Share in the popup', await p.locator('#share').isHidden());
+    await p.goto(EXTURL + 'support.html'); await sleep(500);
+    check(A, '...nor on the Support page', await p.locator('#shareLine').isHidden());
+    await p.goto(EXTURL + 'share.html'); await sleep(500);
+    check(A, '...and the share page says why instead of offering a broken link', await p.locator('#none').isVisible() && await p.locator('#ready').isHidden());
+    await p.close();
+
+    // a copy with a link to share (as a store copy would have its own store page)
+    const LINK = 'https://example.com/10x-blocker', TIPU = 'https://127.0.0.1:' + WEB + '/article.html';
+    const EXT5 = fs.mkdtempSync(path.join(os.tmpdir(), 'dga-share-'));
+    fs.cpSync(EXT, EXT5, { recursive: true });
+    const c5src = fs.readFileSync(path.join(EXT5, 'config.js'), 'utf8').replace(/SHARE_URL: '[^']*'/, "SHARE_URL: '" + LINK + "'").replace(/TIP_URL: '[^']*'/, "TIP_URL: '" + TIPU + "'");
+    fs.writeFileSync(path.join(EXT5, 'config.js'), c5src);
+    const c5 = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), 'dga-shareprof-')), {
+      channel: 'chromium', headless: true, ignoreHTTPSErrors: true, viewport: { width: 1200, height: 800 },
+      args: ['--disable-extensions-except=' + EXT5, '--load-extension=' + EXT5] });
+    try {
+      const sw5 = c5.serviceWorkers()[0] || await c5.waitForEvent('serviceworker', { timeout: 15000 });
+      const U5 = 'chrome-extension://' + new URL(sw5.url()).host + '/';
+      await sleep(800);
+      p = await c5.newPage(); await p.goto(U5 + 'popup.html'); await sleep(900);
+      check(A, 'before setup: no Share (like Support)', await p.locator('#share').isHidden());
+      await p.close();
+      const ob = await c5.newPage(); await ob.goto(U5 + 'onboarding.html'); await sleep(400); await ob.click('#startLocal'); await sleep(500); await ob.close();
+      p = await c5.newPage(); await p.goto(U5 + 'popup.html'); await sleep(900);
+      const sh = p.locator('#share');
+      const fit = await p.evaluate(() => { const vw = document.documentElement.clientWidth, a = document.getElementById('share').getBoundingClientRect(), b = document.getElementById('tip').getBoundingClientRect(); return { vw, ok: a.right <= vw && b.right <= vw && a.top === b.top }; });
+      check(A, 'after setup: "Share" in the popup footer, beside "Support ♥", on one row', await sh.isVisible() && await sh.innerText() === 'Share' && await sh.getAttribute('href') === U5 + 'share.html' && fit.ok, fit);
+      const [sp] = await Promise.all([c5.waitForEvent('page'), sh.click()]);
+      await sp.waitForLoadState('domcontentloaded');
+      check(A, 'it opens the share page inside the extension', sp.url() === U5 + 'share.html', sp.url());
+      await p.close();
+      const outside = []; c5.on('request', (r) => { if (!/^chrome-extension:/.test(r.url())) outside.push(r.url()); });
+      await sp.reload(); await sleep(600);
+      check(A, 'the share page loads nothing from the network', outside.length === 0, outside);
+      if (OUT) await sp.screenshot({ path: path.join(OUT, 'share.png'), fullPage: true });
+      const msg = await sp.locator('#msg').inputValue();
+      check(A, 'a ready message, with the link, that the person can change', msg === SH.message(LINK), msg);
+      const href = async (id) => sp.locator('#' + id).getAttribute('href');
+      const want = SH.links(msg, LINK);
+      check(A, 'WhatsApp, email, Telegram, X and Facebook each carry exactly the message and the link', await href('wa') === want.whatsapp && await href('mail') === want.email && await href('tg') === want.telegram && await href('x') === want.x && await href('fb') === want.facebook);
+      check(A, 'WhatsApp comes first and stands out', await sp.evaluate(() => document.querySelector('.share-grid').firstElementChild.id === 'wa') && /wa/.test(await sp.locator('#wa').getAttribute('class')));
+      check(A, 'the web links open in a new tab and tell the app nothing about this page', await sp.evaluate(() => ['wa', 'tg', 'x', 'fb'].every((id) => { const a = document.getElementById(id); return a.target === '_blank' && /noreferrer/.test(a.rel); })));
+      await sp.fill('#msg', 'Try this: ' + LINK); await sleep(100);
+      check(A, 'editing the message changes what every app gets', await href('wa') === SH.links('Try this: ' + LINK, LINK).whatsapp && new URL(await href('mail')).searchParams.get('body') === 'Try this: ' + LINK);
+      await sp.click('#copy'); await sleep(300);
+      check(A, '"Copy the message" says what happened', /Copied|Couldn’t copy/.test(await sp.locator('#note').innerText()), await sp.locator('#note').innerText());
+      check(A, '"More…" only where the system has its own share list', (await sp.locator('#more').isHidden()) === (await sp.evaluate(() => typeof navigator.share !== 'function')));
+      await sp.setViewportSize({ width: 320, height: 640 }); await sleep(150);
+      const w = await sp.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+      check(A, 'it fits a tiny window', w.sw <= w.cw + 1, w);
+      await sp.close();
+      p = await c5.newPage(); await p.goto(U5 + 'support.html'); await sleep(600);
+      check(A, 'the Support page: "Can\'t pay right now? Telling a friend helps just as much", to the share page', await p.locator('#shareLine').isVisible() && await p.locator('#shareLink').getAttribute('href') === U5 + 'share.html');
+      await p.goto(U5 + 'options.html'); await sleep(700);
+      check(A, 'Settings: "Support it ♥ · Tell a friend" at the very bottom', await p.locator('#shareLink').isVisible() && await p.locator('#tipLink').isVisible() && await p.locator('#tipSep').isVisible());
+      await p.close();
+      p = await c5.newPage();
+      await p.addInitScript(() => { const q = chrome.tabs.query.bind(chrome.tabs); chrome.tabs.query = async (o) => (await q(o)).map((t) => Object.assign({}, t, { incognito: true })); });
+      await p.goto(U5 + 'popup.html'); await sleep(900);
+      check(A, 'in a private window: no Share', await p.locator('#share').isHidden());
+      await p.close();
+    } finally { await c5.close().catch(() => {}); }
   });
 
   // ================================================================ "Lock it on": the Settings card in each state. Chrome's

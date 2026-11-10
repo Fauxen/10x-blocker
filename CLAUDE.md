@@ -153,6 +153,8 @@ Status (10 Nov 2026): **the user chose Gumroad, and the product is live.** `TIP_
   - **Rules (`supportAskDue` in `background.js`):** set up 3+ days ago (user, 10 Nov 2026); N = `stats.responses.left + leftLater` (left a feed after a nudge) at least 10, and 10 more since the last ask; 30 days apart, 60 after "Not really"; 3 times ever; never again once they say they supported: "I already did" on the card, or "Don't ask me again" on the Support page (`sync.supportAsk.supported`). Just opening the Support page doesn't stop it (user: "only if they actually supported"); 10x Blocker can't see payments, so it takes their word. Never in a private window, while paused, on an easing-off day, or once the day's free time is used up. Never after the picture shield's "Back". The page refuses (and nothing is counted) on a chat, after typing in the last 20 s, when hidden, or with any other 10x Blocker UI up. It fades after 20 s (25 s after "Yes"). State is in `sync.supportAsk`, never in reports.
   - Still never on the nudge or closed-site screen itself (unit test checks the page script's builders; audit checks the text).
   - **Settings footer (10 Nov 2026):** one line at the very bottom of `options.html`, "10x Blocker is free and has no ads. Support it ♥", to `support.html`, shown whenever a way to pay is set.
+- **"Tell a friend" (user, 10 Nov 2026: "I just want it to spread by the people, cuz they may sometimes forget to share something useful"; where and when left to me):** `share.html` + `src/core/share.js`. An editable ready message ("I’ve been using 10x Blocker, a free browser extension that gently nudges you out of endless feeds (never mid-chat). No ads, no account. It might help you too: <link>") and plain links: WhatsApp first (`wa.me/?text=`, per WhatsApp's help page: it opens a contact list), Email, Telegram, X, Facebook, "Copy the message", and "More…" only where the system has its own share list. The link: `SHARE_URL` in config.js if set, else the store page of a store copy (Chrome Web Store or Edge Add-ons by id; Edge's id-only link checked in the browser, Chrome's from its developer blog), else none and Share is hidden (as on a hand-loaded copy). Nothing is added to the link, and nothing about the person goes with it.
+  - Where: "Share" in the popup footer beside "Support ♥" (after setup, never in a private window); "Tell a friend" in the Settings footer; "Can’t pay right now? Telling a friend helps just as much" on the Support page; and **Tell a friend** on the rare "Is it helping?" card after "Yes" (the nudge itself, at the moment it has just helped). The card's third button is now "Already supported". Sharing doesn't stop the asks; only saying you supported does. Never before setup, on nudges, closed-site screens or the goodbye page.
 - **Never:** paid perks or anything that buys time (bypassing is not for sale), reminders, counters, guilt, asking twice. The one exception is the rare "Is it helping?" above, which the user asked for; keep it within those limits.
 - **Wording:** "support the developer", not charity. Edge policy 1.8.1 applies to "charitable contributions" and wants it stated that Microsoft is not the fundraiser, so add one line to the Edge listing.
 - **Not settled:** Pakistani tax on tips. Google's summary claimed banks deduct 5% for filers and 10% for non-filers, which no source confirmed. Tax blogs give 0.25% to 1% for IT exports, and none says whether tips count. Also open: whether taking tips makes the developer a "trader" in Chrome's EU declaration (self-declared, the docs don't mention donations), and whether Pakistani cards go through on Gumroad.
@@ -165,13 +167,13 @@ dg/
     background.js       service worker: state, onWindow, onAction, private windows, alarm
     content.js          measures pages (v0.4.3 definitions, do not change) + on-page UI, nudge CSS at the end
     keyguard.js, shield.js   run at document_start
-    popup / options / onboarding / transparency / map / support / feedback / noaccess   .html + .js
+    popup / options / onboarding / transparency / map / support / feedback / noaccess / share   .html + .js
     tip.js              which payment options are really set up (https links, a local QR picture, a name)
     config.js           DEFAULT_SERVER, TIP_URL, TIP_PK_URL, TIP_PK_QR, TIP_PK_NAME
     pay/                the Raast QR picture, once made (tools/raast-qr.js)
     styles.css          the theme
     src/core/           pure logic shared by extension, server, simulator, tests
-      model learner meter policy bandit nudges commit privacy sites migrate util lockfile
+      model learner meter policy bandit nudges commit privacy sites migrate util lockfile share
   server/               server.js (HTTP, storage), core.js (rounds, steps, priors), net.js, pages.js, brand.js
   sim/ tools/ map/ test/ brand/ deploy/
   compose.yaml Dockerfile .env.example DEPLOY.md STORE.md README.md
@@ -194,7 +196,7 @@ Run from `dg/`:
 npm test     # expect 59/60 on Windows: the SIGTERM test ("docker stop saves the state") always fails here (platform quirk)
 docker run --rm -v "${PWD}:/app:ro" -w /app node:22-alpine node --test test/unit/server.test.js   # 10/10
 docker run --rm --ipc=host -v "${PWD}:/app:ro" -w /app mcr.microsoft.com/playwright:v1.65.0-noble node test/e2e/run.js   # 46 checks
-docker run --rm --ipc=host -e AUDIT_OUT=/out -v "${PWD}:/app:ro" -v "<out dir>:/out" -w /app mcr.microsoft.com/playwright:v1.65.0-noble node test/e2e/audit.js --no-web   # 378 checks
+docker run --rm --ipc=host -e AUDIT_OUT=/out -v "${PWD}:/app:ro" -v "<out dir>:/out" -w /app mcr.microsoft.com/playwright:v1.65.0-noble node test/e2e/audit.js --no-web   # 403 checks
 ```
 
 - The lock in real Chromium (as root, writes /etc in the container): `docker run --rm --ipc=host -v "${PWD}:/app:ro" -w /app mcr.microsoft.com/playwright:v1.65.0-noble node test/e2e/lock.js` (4 checks).
@@ -204,7 +206,7 @@ docker run --rm --ipc=host -e AUDIT_OUT=/out -v "${PWD}:/app:ro" -v "<out dir>:/
 - After editing JS, run `node --check <file>`. A `//` comment once swallowed call arguments.
 - `.dockerignore` lets only `server/` and `extension/src/core/` into the server image.
 
-Last full results (10 Nov 2026, after "Lock it on"): unit 63/64, server 10/10, E2E 46, audit `--no-web` 378 with 0 failed (15 in "lock", 12 in "site access"), lock.js 4/4 in real Chromium. After that, the private-windows button and popup line added 5 checks to "support link" (now 69); only the onboarding, settings, popup, support link and lock sections were re-run, all passing. Not covered: the "Give access back" button's native Chrome prompt (headless can't answer it; the extensions-page path is tested). The audit serves google.com, bing.com and duckduckgo.com locally (host mapping); the real engines were checked by hand with a harmless search only. Not exercised: a real private window, and the 30-day timings in real time (the audit sets the clocks in state). The on-screen QR in screenshots decodes back to the bank's exact code at 1100 and 360 px; no real phone has scanned it. Real websites (last run 8 Nov 2026): 99 checks passed, with X and 9GAG skipped because they would not load in the test container.
+Last full results (10 Nov 2026, after "Tell a friend"): unit 64/65, server 10/10, E2E 46, audit `--no-web` 403 with 0 failed (18 in "share", 29 in "support ask", 69 in "support link", 15 in "lock"), lock.js 4/4 in real Chromium (not re-run; the lock didn't change). Not covered: the "Give access back" button's native Chrome prompt (headless can't answer it; the extensions-page path is tested). The audit serves google.com, bing.com and duckduckgo.com locally (host mapping); the real engines were checked by hand with a harmless search only. Not exercised: a real private window, and the 30-day timings in real time (the audit sets the clocks in state). The on-screen QR in screenshots decodes back to the bank's exact code at 1100 and 360 px; no real phone has scanned it. Real websites (last run 8 Nov 2026): 99 checks passed, with X and 9GAG skipped because they would not load in the test container.
 
 ## Server (live)
 
@@ -225,7 +227,8 @@ unzip -o driftguard-server.zip -d dg && cd dg && sudo docker compose up -d --bui
 
 - `.env` on the server holds `DG_DOMAIN` and `ADMIN_TOKEN`. Never ask for the token's value or write it down.
 - Pages: `/` public page and privacy policy, `/privacy`, `/admin` feedback inbox (paste the token), `/bye` goodbye page, `/health`.
-- **Current state:** `driftguard-server.zip` was rebuilt again on 10 Nov 2026 (22 entries, same list, forward slashes, built with .NET's ZipArchive from `dg/`) after the privacy page gained "Search engines" (SafeSearch), the "That's wrong" note window, the Support page's Raast QR and "Lock it on". It has **not** been uploaded. Server tests 10/10 on that source.
+- **Build the zip** from `dg/`: `powershell -ExecutionPolicy Bypass -File tools\server-zip.ps1` (22 entries, forward slashes).
+- **Current state:** `driftguard-server.zip` was rebuilt on 10 Nov 2026 after the privacy page gained "Search engines" (SafeSearch), the "That's wrong" note window, the Support page's Raast QR, "Tell a friend" and "Lock it on". It has **not** been uploaded. Server tests 10/10 on that source.
 - Rate limits are per network address (10 a day, 2 per round). Carrier NAT is common in Pakistan, so raise `REPORTS_PER_DAY` if real users hit it.
 
 ## Product rules that must not regress

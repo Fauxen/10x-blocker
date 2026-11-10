@@ -3,8 +3,8 @@
 // next, and (only if you chose to) syncs with the learning server. All decision logic lives in src/core and is
 // unit-tested in Node.
 importScripts('config.js', 'tip.js', 'src/core/util.js', 'src/core/model.js', 'src/core/nudges.js', 'src/core/policy.js', 'src/core/bandit.js',
-  'src/core/learner.js', 'src/core/privacy.js', 'src/core/commit.js', 'src/core/meter.js', 'src/core/sites.js', 'src/core/migrate.js', 'src/core/lockfile.js');
-const { Util: U, Model: M, Nudges: N, Policy: PO, Bandit: B, Learner: L, Privacy: P, Commit: K, Meter: MT, Sites: S, Migrate: MG, LockFile: LF } = self.DG;
+  'src/core/learner.js', 'src/core/privacy.js', 'src/core/commit.js', 'src/core/meter.js', 'src/core/sites.js', 'src/core/migrate.js', 'src/core/lockfile.js', 'src/core/share.js');
+const { Util: U, Model: M, Nudges: N, Policy: PO, Bandit: B, Learner: L, Privacy: P, Commit: K, Meter: MT, Sites: S, Migrate: MG, LockFile: LF, Share: SH } = self.DG;
 const CFG = self.DG_CONFIG || {};
 const VERSION = chrome.runtime.getManifest().version;
 // The "Support ♥" link, set at build time: a page inside the extension that explains first and lets the person pick
@@ -812,11 +812,14 @@ function onIntent(msg, tab) {
 // while paused, while easing off, or once the day's free time is used up. The page itself says no on a chat, while
 // typing, or with anything else of 10x Blocker's on screen. It is never on a nudge or a closed-site screen.
 const SUP = { wins: 10, gap: 30 * U.DAY, noGap: 60 * U.DAY, max: 3, afterSetup: 3 * U.DAY };
+// the link "Tell a friend" shares (src/core/share.js): known once at start-up, since how it was installed doesn't change
+let SHARE = '';
+chrome.management.getSelf().then((me) => { SHARE = SH.link(CFG, me); }, () => { SHARE = SH.link(CFG, null); });
 const winsOf = (s) => (s.stats.responses.left || 0) + (s.stats.responses.leftLater || 0); // left within 90 s, or later
 let supAsking = 0;
 function supportAskDue(s, now) {
   const a = s.sync.supportAsk || {}, n = winsOf(s);
-  if (s.priv || !tipUrl() || !s.sync.onboarded || now - s.sync.onboarded < SUP.afterSetup) return false;
+  if (s.priv || !(tipUrl() || SHARE) || !s.sync.onboarded || now - s.sync.onboarded < SUP.afterSetup) return false;
   if (a.supported || (a.times || 0) >= SUP.max || now - supAsking < 10000) return false; // (one in flight at a time)
   if (a.last && now - a.last < (a.said === 'no' ? SUP.noGap : SUP.gap)) return false;
   if (n < SUP.wins || n - (a.winsAt || 0) < SUP.wins) return false;
@@ -827,7 +830,7 @@ function maybeAskSupport(s, tabId, now) {
   const n = winsOf(s);
   supAsking = now;
   setTimeout(async () => { // once the tab is in front
-    const r = await sendTab(tabId, { type: 'supportAsk', wins: n });
+    const r = await sendTab(tabId, { type: 'supportAsk', wins: n, tip: !!tipUrl(), share: !!SHARE });
     supAsking = 0;
     if (!r || !r.shown) return; // a chat, typing, or something else on screen: another win, another day
     run((s1) => { const a = s1.sync.supportAsk || (s1.sync.supportAsk = {}); a.times = (a.times || 0) + 1; a.last = Date.now(); a.winsAt = n; a.said = ''; touch('sync'); });
@@ -840,6 +843,7 @@ function onSupportAsk(msg) {
     if (msg.answer === 'yes' || msg.answer === 'no') { a.said = msg.answer; touch('sync'); }
     if (msg.answer === 'support') { const u = tipUrl(); if (u) { a.opened = now; touch('sync'); await chrome.tabs.create({ url: u }); } } // (opening it doesn't stop the asks)
     if (msg.answer === 'supported') { a.supported = now; touch('sync'); }
+    if (msg.answer === 'share' && SHARE) { a.shared = now; touch('sync'); await chrome.tabs.create({ url: chrome.runtime.getURL('share.html') }); } // (sharing doesn't stop the asks either)
     return { ok: true };
   });
 }
