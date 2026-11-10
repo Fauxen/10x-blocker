@@ -19,9 +19,9 @@ function ago(ms) {
 
 const FAVICON = 'data:image/svg+xml,' + encodeURIComponent(BRAND.MARK);
 const CSS = `
-:root{--bg:#0f0b1a;--card:#18122a;--ink:#ede9f8;--muted:#a99fc6;--line:#342a52;--accent:#b197fc;--strong:#7c3aed;--strong-hover:#6d28d9;--ok:#6ee7a0;--bad:#ff8a8a;color-scheme:dark}
+:root{--bg:#0d0c12;--card:#16151b;--ink:#eeecf3;--muted:#b8b3c6;--line:#2c2a33;--accent:#b197fc;--strong:#7c3aed;--strong-hover:#6d28d9;--soft:#221b33;--ok:#6ee7a0;--bad:#ff8a8a;color-scheme:dark}
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(1100px 520px at 50% -240px,#2b1a5c 0%,rgba(43,26,92,0) 72%) no-repeat,var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+body{margin:0;background:radial-gradient(1000px 460px at 50% -220px,#2a1a58 0%,rgba(42,26,88,0) 72%) no-repeat,var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
 main{max-width:760px;margin:0 auto;padding:28px 16px 48px}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:36px}
 .brand{display:block;line-height:0}
@@ -52,7 +52,7 @@ code{font:13px ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--c
 
 const head = (title, desc, extraCss) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
-<meta name="description" content="${esc(desc)}"><meta name="theme-color" content="#0f0b1a">
+<meta name="description" content="${esc(desc)}"><meta name="theme-color" content="#0d0c12">
 <link rel="icon" href="${FAVICON}"><style>${CSS}${extraCss || ''}</style></head><body><main>`;
 const brand = (right) => `<header><a class="brand" href="/">${BRAND.LOGO}</a>${right}</header>`;
 
@@ -79,14 +79,14 @@ function home(d) {
 <h2>How it learns</h2>
 <ol class="steps">
 <li>Once a day, a copy set to “Receive and contribute” sends one report about the day before. Its numbers are randomised on the device before they leave, so no single report says much about anyone.</li>
-<li>Reports are pooled into rounds. The shared feed detector only changes once at least 100 reports’ worth of learning has built up, the pooled result stands out clearly from the known noise, and the new version still recognises every test page correctly.</li>
+<li>Reports are pooled into rounds. The shared feed detector is checked once 20 reports’ worth of learning has built up, and changes only when the pooled result stands out clearly from the deliberate scrambling and the new version still recognises every test page correctly. With few people that can take a while; each copy also learns on its own device from the first day.</li>
 <li>Every third round, nudge types that clearly do worse are retired and new ones are bred from the winners. Sites on 10x Blocker’s fixed list get a shared starting guess once there is enough evidence about them.</li>
 <li>Every copy with learning on collects the result every 6 hours.</li>
 </ol>
 
 <h2 id="privacy">Privacy policy</h2>
 <div class="policy">
-<p class="small muted" style="margin-top:14px">Last updated 8 November 2026</p>
+<p class="small muted" style="margin-top:14px">Last updated 10 November 2026</p>
 <h3>On your device</h3>
 <p>10x Blocker measures the layout of pages (how many card-like items are on screen, how much is pictures or text) and counts of your activity, such as scrolls and clicks. It never records what you type or read. What it learns, your settings and a short daily history stay on your device.</p>
 <p>It can tell a messaging page or a message you are writing from a feed (so it never nudges a chat), from the page’s address and a count of key presses in text boxes, and it can blur the pictures on adult sites, judged from the site’s own rating tags and name. All of that is worked out in your browser, and none of it is sent.</p>
@@ -138,7 +138,7 @@ textarea{width:100%;min-height:84px;font:inherit;color:inherit;background:var(--
 textarea:focus{outline:2px solid var(--accent);outline-offset:1px}
 .reasons{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .reasons button{font:inherit;border-radius:999px;padding:9px 14px;border:1px solid var(--line);background:var(--bg);color:inherit;cursor:pointer}
-.reasons button:hover,.reasons button:focus-visible{border-color:var(--accent);outline:none;background:#231b3b}
+.reasons button:hover,.reasons button:focus-visible{border-color:var(--accent);outline:none;background:var(--soft)}
 .help{border-left:3px solid var(--accent);padding:4px 0 4px 14px;margin-top:28px}
 .thanks{font-size:20px;font-weight:700;margin:22px 0 6px}
 `;

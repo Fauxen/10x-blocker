@@ -828,6 +828,18 @@ test('support links: only plain https, so a typing slip hides a link rather than
   assert.deepEqual(T({ TIP_URL: 'https://pay.example/a', TIP_PK_URL: 'https://pay.example/pk' }), { abroad: 'https://pay.example/a', pkUrl: 'https://pay.example/pk', qr: '', name: '' });
 });
 
+test('server: the first model check is at 20 updates, and a saved state still waiting for the old 100 starts over', () => {
+  const SC = require('../../server/core.js');
+  assert.equal(SC.DEFAULTS.minGradients, 20);
+  const st = SC.newState(1e12, {});
+  st.nextCheck = 100; delete st.checkBase; // as the live server saved it before
+  st.carry = Array.from({ length: 19 }, () => [0, 0, 0, 0, 0]);
+  st.round.grads = [[0, 0, 0, 0, 0]];
+  const r = SC.closeRound(st, 1e12 + 1);
+  assert.notEqual(r.model.reason, 'waiting for more updates', 'with 20 updates it checks now: ' + JSON.stringify(r.model));
+  assert.equal(r.model.stepped, false, 'all-zero updates hold no signal, so nothing changes');
+});
+
 test('the guide PDF that QR payers get is exactly the one Gumroad buyers get', () => {
   const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), root = path.join(__dirname, '..', '..');
   const h = (f) => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, f))).digest('hex');

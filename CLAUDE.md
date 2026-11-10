@@ -64,7 +64,7 @@ What follows from it, for every decision:
 
 - **Name:** 10x Blocker. Steel gear with "10x" in the hub, then BLOCKER. Internal identifiers still say DG / driftguard, and that is fine.
 - **Server pointer:** keep it as it is. `DEFAULT_SERVER` stays empty in `extension/config.js` for now ("Not yet"). The user's own copy has the server pasted into Settings. When they say so: set it, bump the version, build the store zip.
-- **Server pages' theme stays as it is.** The near-black card switch was for the extension only ("don't make the switch for the server right now").
+- **Server pages use the extension's colours (user, 10 Nov 2026).** The near-black neutral cards (`#16151b` on `#0d0c12`, text `#eeecf3`, muted `#b8b3c6`, lines `#2c2a33`) replaced the server's purple-tinted ones in `server/pages.js`. The fonts were already the same (system font).
 - **NSFW: no classifier of our own, but no porn from the get-go** (user, 10 Nov 2026, after scrolling Google Images for minutes: "no porno should be available from the get-go, period"). Feeds are still the core and there is still no AI picture classifier. On by default, in `shield.js`: rating tags, adult site names, posts marked NSFW, sites the person lists, plus the search engines' own SafeSearch switched on by address word (Google `safe=active`, Bing `adlt=strict`, DuckDuckGo `kp=1`, each checked in the browser on 10 Nov 2026), and adult words in any site's search (`QUERY_WORDS`, whole words only) blurring that results page. If an engine sends the page back without the word, no loop: that page is blurred instead. SafeSearch stays on during "Show them". Yahoo and Yandex aren't covered (no checked address word).
 - **Closed sites do not reopen by themselves.** At zero the screen says it is open again and asks, with "Back to …" and "Close this tab" first and "Open <site>" last.
 - **Private windows nudge too, from memory only** (details below).
@@ -229,7 +229,7 @@ unzip -o driftguard-server.zip -d dg && cd dg && sudo docker compose up -d --bui
 - `.env` on the server holds `DG_DOMAIN` and `ADMIN_TOKEN`. Never ask for the token's value or write it down.
 - Pages: `/` public page and privacy policy, `/privacy`, `/admin` feedback inbox (paste the token), `/bye` goodbye page, `/health`.
 - **Build the zip** from `dg/`: `powershell -ExecutionPolicy Bypass -File tools\server-zip.ps1` (22 entries, forward slashes).
-- **Current state:** `driftguard-server.zip` was rebuilt on 10 Nov 2026 after the privacy page gained "Search engines" (SafeSearch), the "That's wrong" note window, the Support page's Raast QR, "Tell a friend" and "Lock it on". It has **not** been uploaded. Server tests 10/10 on that source.
+- **Current state:** `driftguard-server.zip` was rebuilt on 10 Nov 2026 with: the extension's colours, the first model check at 20 updates, "How it learns" saying so, and privacy text for SafeSearch, the "That's wrong" note window, the Raast QR, "Tell a friend" and "Lock it on" (last updated 10 Nov 2026). It has **not** been uploaded. Server tests 10/10 on that source. On 10 Nov 2026 `/v1/stats` showed 4 reports, 0 rejected, 4 rounds, model v0, catalog v1 (4 variants bred at round 3 to fill 16 → 20, by chance with so little data).
 - Rate limits are per network address (10 a day, 2 per round). Carrier NAT is common in Pakistan, so raise `REPORTS_PER_DAY` if real users hit it.
 
 ## Product rules that must not regress
@@ -289,6 +289,11 @@ unzip -o driftguard-server.zip -d dg && cd dg && sudo docker compose up -d --bui
 - **Nasty data:** every screen must survive long titles, empty titles, emoji, Urdu or Arabic, tiny windows and 200% zoom.
 
 ## Honest limits to keep saying
+
+- **Where the learning happens (asked 10 Nov 2026: "are you even confident the extension will learn automatically… or will i be using you to decipher everything?"):** each copy learns on its own device, automatically, from every answer and nudge result (personal detector layer, site offsets, time of day, video category, and which nudge works per situation). The shared server model is a slow, cautious extra for new users, because every report is scrambled on purpose (noise SD = 2 × the largest real update, `SIGMA` 2, `CLIP` 1). Simulator, `--world shifted` (the starting model wrong in places), invented people:
+  - 5 people, 30 days: own-copy detection 89% vs the shared starting model's 60%; chosen nudges worked 61% vs 47% at random. 5 or 25 people for a month never moved the shared model. 100 people for 30 days moved it 3 to 4 times. Halving the noise (`--sigma 1`) let 25 people move it once.
+  - The server's first check was lowered from 100 to 20 updates (`minGradients`, with `checkBase` so a saved state restarts its count). At 1,000 people it made no difference with or without a 5% attack; 30 days of pure noise still give 0 steps. The noise level is the real limit, and it stays at 2 (privacy is a vision point) unless the user decides otherwise.
+  - `sim/simulate.js --mingrad N` sets that first check.
 
 - One tester's data (one person, 11 days). Detector AUC 0.87 on the 829 windows it was not fitted on; 0.90 includes calibration windows, so 0.87 is the fair number.
 - Simulation is not proof: the people in it are invented.

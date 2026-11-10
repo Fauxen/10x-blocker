@@ -21,6 +21,7 @@ const USERS = Number(arg('users', 1000)), DAYS = Number(arg('days', 30)), SEED =
 const SIGMA = Number(arg('sigma', P.CFG.SIGMA)), ATTACK = Number(arg('attack', 0)), TRIM = Number(arg('trim', 0.2));
 const JOIN_DAY = Number(arg('joinday', 20)), NEW_USERS = Number(arg('newusers', Math.round(USERS / 10)));
 const OUT = arg('out', '');
+const MIN_GRAD = arg('mingrad', ''); // the server's wait before its first model check (ships at 100)
 const WORLD = arg('world', 'real');
 const FLAT = process.argv.includes('--flat'); // ablation: one belief for every context and no response-map rules (the 1.0 chooser)
 const CONTROL = Number(arg('control', 0.2)); // share of people in the random-variant control group
@@ -299,7 +300,7 @@ function oracle(pool) {
 
 // ------------------------------------------------------------------ run
 const best = oracle(users);
-const server = SC.newState(T0, { trim: TRIM }); // the shipped server settings (rounds of 10, batches tested for a signal)
+const server = SC.newState(T0, Object.assign({ trim: TRIM }, MIN_GRAD ? { minGradients: Number(MIN_GRAD) } : {})); // the shipped server settings (rounds of 10, batches tested for a signal)
 const daily = [];
 const t0 = Date.now();
 for (let d = 0; d < DAYS; d++) {

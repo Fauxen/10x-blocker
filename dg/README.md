@@ -195,7 +195,7 @@ To ship a build that learns from the field, put the server's address in `extensi
 | `DATA_DIR` | `server/data` | where `state.json` and `backups/` live |
 | `MIN_REPORTS` | 10 | a round closes at this many reports… |
 | `MAX_ROUND_HOURS` | 24 | …or after this long |
-| `MIN_GRADIENTS` | 100 | model updates wait until this many have arrived (they carry over between rounds) |
+| `MIN_GRADIENTS` | 20 | model updates are first checked at this many (they carry over between rounds); a step still needs a clear signal |
 | `REPORTS_PER_DAY` | 10 | per network address (IPv6: per /64), counted in memory only |
 | `PER_ROUND_PER_ADDRESS` | 2 | no address gets more than this many reports into one round |
 | `TRUST_PROXY` | 0 | how many reverse proxies are in front (`1` behind Caddy or nginx); the client address is read from the right end of `X-Forwarded-For`, the part a client cannot forge |

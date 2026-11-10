@@ -22,7 +22,9 @@ const U = core('util.js'), M = core('model.js'), P = core('privacy.js'), N = cor
 const DEFAULTS = {
   minReports: 10,      // a round closes once this many reports arrived...
   maxRoundHours: 24,   // ...or after this long, if at least one report arrived
-  minGradients: 100,   // a model step is first considered at this many gradients (they carry over until then)
+  minGradients: 20,    // a model step is first considered at this many gradients (they carry over until then). It was 100;
+                       // lowered 10 Nov 2026 so small groups get checked (5 people a few days), since the signal test
+                       // below, not this wait, is what keeps noise and attackers out (same results at 1,000 people in sim)
   maxBatch: 6400,      // batches with no clear signal double up to this size, then are dropped
   signalChi2: 25.74,   // chi-square (5 df) a batch must exceed: p = 0.0001 per test, at most 7 tests per batch
   trim: 0.2,           // trimmed mean: drop this share of the highest and of the lowest values per coordinate
@@ -105,7 +107,9 @@ function noiseSE(n) { return P.CFG.SIGMA * P.CFG.CLIP * Math.sqrt(TRIM_VAR / n);
 
 function stepModel(st, now) {
   const c = st.config, grads = st.carry.concat(st.round.grads), n = grads.length;
-  if (!st.nextCheck) st.nextCheck = c.minGradients;
+  // a changed wait (in the code or MIN_GRADIENTS) starts over from the new one: a saved state would otherwise keep
+  // waiting for the old number
+  if (!st.nextCheck || st.checkBase !== c.minGradients) { st.nextCheck = c.minGradients; st.checkBase = c.minGradients; }
   if (n < st.nextCheck) { st.carry = grads; return { stepped: false, reason: 'waiting for more updates', n }; }
   const g = trimmedMean(grads, c.trim);
   const se = noiseSE(n), chi = g.reduce((a, x) => a + (x / se) * (x / se), 0);

@@ -30,7 +30,7 @@
  *     taken that many entries from the right of X-Forwarded-For, the part no client can forge,
  *   REPORTS_PER_DAY [10] per address, PER_ROUND_PER_ADDRESS [2], MAX_ADDRESSES [200000], BACKUP_DAYS [14],
  *   FEEDBACK_PER_DAY [5] per address, FEEDBACK_KEEP [5000] newest messages kept,
- *   MIN_REPORTS [10], MAX_ROUND_HOURS [24], MIN_GRADIENTS [100], MAX_CONNECTIONS [2000],
+ *   MIN_REPORTS [10], MAX_ROUND_HOURS [24], MIN_GRADIENTS [20], MAX_CONNECTIONS [2000],
  *   HEADERS_TIMEOUT_MS [10000], REQUEST_TIMEOUT_MS [15000],
  *   CONTACT_EMAIL: shown as a contact on the public page's privacy policy (empty: only the extension's feedback box),
  *   STORE_URL: the extension's store page, for "Add it again" on the goodbye page (https only; empty hides the link). */
