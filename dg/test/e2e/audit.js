@@ -1697,6 +1697,7 @@ async function section(name, fn) {
       const pkText = await sp.locator('main').innerText();
       check(A, '"From PK" opens its own view inside the page, which spells out Pakistan', /Paying from Pakistan/.test(pkText) && await sp.locator('#choose').isHidden() && c2.pages().length === before, pkText);
       check(A, 'with no rupee checkout set, it says the card is charged in dollars, on the same checkout', /dollars/.test(pkText) && /bank's app/.test(pkText) && await sp.locator('#pkLink').getAttribute('href') === TIP && /noreferrer/.test(await sp.locator('#pkLink').getAttribute('rel')), pkText);
+      check(A, 'the guide: the first view says everyone who pays gets it, and a card payment brings it with the receipt', /Everyone who pays gets a short guide \(PDF\)/.test(text) && /guide comes with your receipt/.test(pkText) && await sp.locator('#guide').isHidden(), pkText);
       check(A, 'card only: no "Rs 500" line, since the card checkout starts at $3', !/Rs 500/.test(pkText), pkText);
       check(A, '...and the keyboard lands on its heading', await sp.evaluate(() => document.activeElement && document.activeElement.textContent) === 'Paying from Pakistan');
       await sp.click('#back'); await sleep(300);
@@ -1821,6 +1822,14 @@ async function section(name, fn) {
       check(A, 'it says how, in three steps: bank app, JazzCash or Easypaisa; scan; type rupees', /bank app, JazzCash or Easypaisa/.test(pkText) && /Scan QR/.test(pkText) && /amount in rupees/.test(pkText), pkText);
       check(A, '...with a floor right under the steps: even Rs 500 helps, once', (pkText.match(/even Rs 500 helps a lot!/g) || []).length === 1 && await sp.locator('#pkQr .hint').isVisible(), pkText);
       check(A, 'it says it is free and arrives straight away, and the name their app will show (tidied)', /free and arrives straight away/.test(pkText) && /shows the name “Test Account”/.test(pkText), pkText);
+      // a Raast transfer has no store to send the guide: it comes from the extension, on their word
+      const pdf = await sp.evaluate(async () => { const r = await fetch(document.getElementById('guide').getAttribute('href')); const b = await r.arrayBuffer(); return { ok: r.ok, type: r.headers.get('content-type'), size: b.byteLength, magic: String.fromCharCode(...new Uint8Array(b.slice(0, 5))) }; });
+      check(A, 'QR payers: "I’ve sent it: get the guide (PDF)", the real PDF inside the extension', await sp.locator('#guide').isVisible() && /I’ve sent it: get the guide/.test(pkText) && pdf.ok && pdf.magic === '%PDF-' && pdf.size > 100000, pdf);
+      await sw4.evaluate(() => run((s) => { if (s.sync.supportAsk) delete s.sync.supportAsk.supported; touch('sync'); })); // (this browser's own background)
+      const [gp] = await Promise.all([c4.waitForEvent('page'), sp.click('#guide')]); await sleep(600);
+      const said = { note: await sp.locator('#guideNote').innerText(), supported: await sw4.evaluate(() => !!(ST.sync.supportAsk && ST.sync.supportAsk.supported)) };
+      check(A, '...opening it in a new tab, saying thanks, and counting as having supported (the rare ask stops)', /10x-Blocker-guide\.pdf$/.test(gp.url()) && /won’t ask again/.test(said.note) && said.supported, said);
+      await gp.close().catch(() => {});
       check(A, 'nothing to copy by hand: no account number in the text', !/IBAN|account number|PK\d{2}[A-Z]{4}/i.test(pkText), pkText);
       const order = await sp.evaluate(() => { const q = document.getElementById('pkQr'), c = document.getElementById('pkCard'); return !!(q.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING); });
       const link = sp.locator('#pkLink');

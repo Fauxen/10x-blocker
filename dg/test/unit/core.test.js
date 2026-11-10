@@ -828,6 +828,13 @@ test('support links: only plain https, so a typing slip hides a link rather than
   assert.deepEqual(T({ TIP_URL: 'https://pay.example/a', TIP_PK_URL: 'https://pay.example/pk' }), { abroad: 'https://pay.example/a', pkUrl: 'https://pay.example/pk', qr: '', name: '' });
 });
 
+test('the guide PDF that QR payers get is exactly the one Gumroad buyers get', () => {
+  const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto'), root = path.join(__dirname, '..', '..');
+  const h = (f) => crypto.createHash('sha256').update(fs.readFileSync(path.join(root, f))).digest('hex');
+  assert.equal(h('extension/pay/10x-Blocker-guide.pdf'), h('brand/gumroad/10x-Blocker-guide.pdf'), 'copy brand/gumroad/10x-Blocker-guide.pdf into extension/pay/ after re-rendering it');
+  assert.ok(/href="pay\/10x-Blocker-guide\.pdf"/.test(fs.readFileSync(path.join(root, 'extension', 'support.html'), 'utf8')));
+});
+
 test('"Tell a friend": which link is shared, and one plain link per app with only the message', () => {
   const SH = require('../../extension/src/core/share.js');
   const ID = 'abcdefghijklmnopabcdefghijklmnop';

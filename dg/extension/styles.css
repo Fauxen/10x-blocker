@@ -101,6 +101,10 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .support .hint { margin: 14px 0 0; font-size: 15px; font-weight: 600; color: var(--accent-hi); }
 .steps li::marker { color: var(--accent); font-weight: 700; }
 #pkCard h2 { margin-top: 26px; }
+.support .guide-line { font-size: 14px; }
+.support .sent { margin-top: 14px; }
+.support .sent .btn { display: inline-block; }
+.support .sent p { margin-top: 8px; }
 .noaccess h1 { font-size: 24px; margin-bottom: 10px; overflow-wrap: anywhere; }
 .noaccess h1:focus { outline: none; }
 .noaccess .lead { font-size: 16px; line-height: 1.5; }

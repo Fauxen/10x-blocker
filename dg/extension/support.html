@@ -15,6 +15,7 @@
     <h1 tabindex="-1">Support 10x Blocker</h1>
     <p class="lead">It's free, with no ads and no accounts, and it never sends your browsing history anywhere. It's made by three students, not a company. If it has helped you, you can pay what you like.</p>
     <p class="muted">Paying changes nothing: everyone gets the same rules, so time can't be bought.</p>
+    <p class="guide-line">Everyone who pays gets a short guide (PDF): the research behind the nudges, in two pages.</p>
     <h2>Where are you paying from?</h2>
     <div class="pay-options">
       <a class="pay" id="intl" target="_blank" rel="noopener noreferrer"><b>International</b><span>Card, Apple Pay or Google Pay</span></a>
@@ -39,6 +40,10 @@
         </div>
       </div>
       <p class="muted">It's a Raast transfer, so it's free and arrives straight away.<span id="pkName"></span></p>
+      <div class="sent" id="pkSent">
+        <a class="btn primary" id="guide" href="pay/10x-Blocker-guide.pdf" target="_blank" rel="noopener">I’ve sent it: get the guide (PDF)</a>
+        <p class="small muted" id="guideNote">It’s the same guide card payers get.</p>
+      </div>
     </div>
     <div id="pkCard">
       <h2 id="pkCardHead" hidden>No phone nearby? Pay by card</h2>
@@ -50,6 +55,7 @@
         <p>A card payment is charged in dollars, and your bank changes it to rupees, usually adding a few percent.</p>
         <p class="muted">If the card is turned down, switch on online payments abroad for it in your bank's app, then try again.</p>
       </div>
+      <p class="small muted" id="pkCardGuide" hidden>The guide comes with your receipt.</p>
       <p><a class="btn big" id="pkLink" target="_blank" rel="noopener noreferrer"></a></p>
     </div>
   </section>

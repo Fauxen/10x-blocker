@@ -23,6 +23,7 @@ function render() {
   $('pkLink').href = card || '';
   $('pkLink').textContent = t.pkUrl ? 'Pay in rupees' : 'Pay by card';
   $('pkLink').classList.toggle('primary', !qr);
+  $('pkCardGuide').hidden = !card || !!t.pkUrl; // on Gumroad (the card checkout) the guide comes with the receipt
   $('other').hidden = !card;
   $('none').hidden = any;
   $('did').hidden = !any;
@@ -35,6 +36,12 @@ function render() {
   $('shareLine').hidden = !ok;
   if (ok) $('shareLink').href = chrome.runtime.getURL('share.html');
 })();
+// A Raast transfer has no store to send the guide, so it comes from here, on their word, like "Already supported"; and
+// saying they sent it is saying they supported, so the rare "Is it helping?" stops
+$('guide').addEventListener('click', () => {
+  chrome.runtime.sendMessage({ type: 'supported' }, () => { void chrome.runtime.lastError; });
+  $('guideNote').textContent = 'Thank you! The guide opened in a new tab. 10x Blocker won’t ask again.';
+});
 // 10x Blocker can't see payments, so someone who has paid says so here, and the occasional "Is it helping?" stops
 $('didBtn').addEventListener('click', () => {
   chrome.runtime.sendMessage({ type: 'supported' }, () => {
