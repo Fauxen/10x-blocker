@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><title>audit feed with posts marked NSFW</title>
+<style>body{margin:0;font:15px sans-serif;background:#eee}.post{background:#fff;margin:10px auto;max-width:640px;padding:8px}
+.post img{display:block;width:100%;height:200px;object-fit:cover}</style></head>
+<body>
+<div class="post" id="plain"><img alt="" id="plainImg" src="data:image/svg+xml;utf8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22%231971c2%22/%3E%3C/svg%3E"></div>
+<!-- old Reddit marks such posts with the over18 class; newer markup uses an nsfw attribute -->
+<div class="post thing over18" id="marked1"><img alt="" src="data:image/svg+xml;utf8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22%23c2255c%22/%3E%3C/svg%3E"></div>
+<article class="post" id="marked2" nsfw=""><img alt="" src="data:image/svg+xml;utf8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22%23e64980%22/%3E%3C/svg%3E"></article>
+<article class="post" id="notMarked" nsfw="false"><img alt="" src="data:image/svg+xml;utf8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22%232f9e44%22/%3E%3C/svg%3E"></article>
+</body></html>

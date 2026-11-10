@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>10x Blocker covers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #0d0c12; --panel: #16151b; --panel2: #201f26; --ink: #eeecf3; --muted: #b8b3c6; --line: #2c2a33;
+          --accent: #b197fc; --strong: #7c3aed; --soft: #221b33; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #000; font-family: Inter, "Noto Sans", "DejaVu Sans", sans-serif; color: var(--ink); padding: 20px; }
+  .frame { position: relative; overflow: hidden; margin-bottom: 20px; background: var(--bg); }
+  .cover { width: 1280px; height: 720px; }
+  .glow-tl { background: radial-gradient(900px 560px at 18% -10%, #2f1d63 0%, rgba(47, 29, 99, 0) 70%) no-repeat, radial-gradient(700px 500px at 100% 110%, #1c1240 0%, rgba(28,18,64,0) 70%) no-repeat, var(--bg); }
+  .glow-top { background: radial-gradient(1100px 520px at 50% -200px, #2f1d63 0%, rgba(47, 29, 99, 0) 72%) no-repeat, var(--bg); }
+
+  /* cover 1: what it is */
+  .c1 .left { position: absolute; left: 84px; top: 92px; width: 560px; }
+  .c1 .logo { width: 330px; display: block; margin-bottom: 54px; }
+  .c1 h1 { font-size: 62px; line-height: 1.04; font-weight: 800; letter-spacing: -.02em; margin-bottom: 26px; }
+  .c1 h1 em { font-style: normal; color: var(--accent); }
+  .c1 .sub { font-size: 25px; line-height: 1.4; color: var(--muted); margin-bottom: 34px; }
+  .pills { display: flex; gap: 12px; flex-wrap: wrap; }
+  .pill { font-size: 18px; font-weight: 600; padding: 10px 18px; border-radius: 999px; background: var(--soft); color: #e4dcff; border: 1px solid rgba(177,151,252,.28); }
+
+  .browser { position: absolute; left: 690px; top: 70px; width: 540px; height: 580px; border-radius: 18px; background: #121117;
+             box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.06); overflow: hidden; }
+  .bar { height: 44px; background: #1b1a21; display: flex; align-items: center; gap: 8px; padding: 0 16px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: #3a3842; }
+  .addr { margin-left: 14px; flex: 1; height: 24px; border-radius: 12px; background: #26242d; }
+  .feed { padding: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; filter: saturate(.6); }
+  .post { border-radius: 12px; background: #1d1c23; padding: 10px; }
+  .post .img { border-radius: 8px; height: 120px; background: linear-gradient(135deg, #2b2836, #3a3550); margin-bottom: 9px; }
+  .post .img.b { background: linear-gradient(135deg, #2d3340, #3d4659); height: 150px; }
+  .post .img.c { background: linear-gradient(135deg, #3b2c38, #523d4d); height: 96px; }
+  .post .ln { height: 9px; border-radius: 5px; background: #2c2a33; margin-bottom: 6px; }
+  .post .ln.s { width: 60%; }
+
+  .nudge { position: absolute; right: 18px; bottom: 18px; width: 380px; background: var(--panel); border-radius: 16px; padding: 18px 18px 14px;
+           box-shadow: 0 18px 50px rgba(0,0,0,.65), 0 0 0 1px rgba(177,151,252,.22); }
+  .nudge .brand { font-size: 11.5px; letter-spacing: .03em; color: var(--accent); font-weight: 800; margin-bottom: 6px; }
+  .nudge h2 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+  .nudge .body { font-size: 14px; line-height: 1.45; color: #d4d1dc; margin-bottom: 10px; }
+  .nudge .primary { display: block; text-align: center; padding: 12px 14px; border-radius: 11px; background: var(--strong); color: #fff; font-weight: 700; font-size: 15px; margin: 4px 0 8px; }
+  .nudge .row { display: flex; gap: 8px; }
+  .nudge .ghost { flex: 1; text-align: center; padding: 9px 10px; border-radius: 10px; background: var(--panel2); font-size: 13px; white-space: nowrap; }
+  .nudge .link { font-size: 12px; color: var(--muted); text-decoration: underline; padding-top: 8px; }
+
+  /* cover 2: why it's different */
+  .c2 .head { position: absolute; left: 84px; top: 70px; right: 84px; }
+  .kicker { font-size: 20px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: 14px; }
+  .c2 h1 { font-size: 54px; line-height: 1.08; font-weight: 800; letter-spacing: -.02em; }
+  .tiles { position: absolute; left: 84px; right: 84px; top: 226px; display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .tile { background: var(--panel); border-radius: 18px; padding: 24px 28px; border: 1px solid rgba(177,151,252,.14); min-height: 196px; }
+  .tile .ic { width: 46px; height: 46px; border-radius: 12px; background: var(--soft); display: flex; align-items: center; justify-content: center; margin-bottom: 16px; }
+  .tile .ic svg { width: 26px; height: 26px; stroke: var(--accent); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .tile h3 { font-size: 27px; font-weight: 700; margin-bottom: 8px; }
+  .tile p { font-size: 20px; line-height: 1.4; color: var(--muted); }
+
+  /* cover 3: support */
+  .c3 { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .c3 .mark { width: 150px; margin-bottom: 34px; filter: drop-shadow(0 12px 36px rgba(124, 58, 237, .45)); }
+  .c3 h1 { font-size: 64px; line-height: 1.06; font-weight: 800; letter-spacing: -.02em; margin-bottom: 22px; }
+  .c3 h1 em { font-style: normal; color: var(--accent); }
+  .c3 .sub { font-size: 26px; line-height: 1.4; color: var(--muted); max-width: 900px; margin-bottom: 36px; }
+  .c3 .fine { font-size: 19px; color: #a6a1b4; max-width: 880px; line-height: 1.45; }
+  .c3 .pills { justify-content: center; margin-bottom: 34px; }
+
+  /* thumbnail */
+  .thumb { width: 600px; height: 600px; display: flex; align-items: center; justify-content: center;
+           background: radial-gradient(420px 420px at 50% 42%, #3a2380 0%, rgba(58,35,128,0) 70%) no-repeat, var(--bg); }
+  .thumb img { width: 400px; filter: drop-shadow(0 18px 40px rgba(0,0,0,.55)); }
+</style>
+</head>
+<body>
+
+<section class="frame cover glow-tl c1" id="cover-1">
+  <div class="left">
+    <img class="logo" src="../../extension/icons/logo.svg" alt="">
+    <h1>Nudges you out of <em>endless feeds</em>.</h1>
+    <p class="sub">Gently, at the moment you drift. Never in the middle of a chat or your work.</p>
+    <div class="pills"><span class="pill">Free</span><span class="pill">No ads</span><span class="pill">No accounts</span><span class="pill">Chrome &amp; Edge</span></div>
+  </div>
+  <div class="browser">
+    <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="addr"></span></div>
+    <div class="feed">
+      <div class="post"><div class="img b"></div><div class="ln"></div><div class="ln s"></div></div>
+      <div class="post"><div class="img"></div><div class="ln"></div><div class="ln s"></div></div>
+      <div class="post"><div class="img c"></div><div class="ln"></div><div class="ln s"></div></div>
+      <div class="post"><div class="img b"></div><div class="ln"></div><div class="ln s"></div></div>
+      <div class="post"><div class="img"></div><div class="ln"></div><div class="ln s"></div></div>
+      <div class="post"><div class="img c"></div><div class="ln"></div><div class="ln s"></div></div>
+    </div>
+    <div class="nudge">
+      <div class="brand">10x Blocker</div>
+      <h2>Still with you?</h2>
+      <p class="body">You have been on this feed for about 9 min. Want to stop here?</p>
+      <div class="primary">Back to “Thesis draft”</div>
+      <div class="row"><span class="ghost">Got it</span><span class="ghost">Keep going for 5 min</span></div>
+      <div class="link">That’s wrong, this isn’t a feed for me</div>
+    </div>
+  </div>
+</section>
+
+<section class="frame cover glow-top c2" id="cover-2">
+  <div class="head">
+    <div class="kicker">Why it’s different</div>
+    <h1>A blocker that’s on your side.</h1>
+  </div>
+  <div class="tiles">
+    <div class="tile">
+      <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+      <h3>Works on any feed</h3>
+      <p>It reads the shape of the page, so there is no list of sites to keep up with.</p>
+    </div>
+    <div class="tile">
+      <div class="ic"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></div>
+      <h3>Never in the way</h3>
+      <p>Chats, typing and work tools are never nudged.</p>
+    </div>
+    <div class="tile">
+      <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></div>
+      <h3>Learns what works</h3>
+      <p>From every tap you make and, if you choose, from everyone, anonymously.</p>
+    </div>
+    <div class="tile">
+      <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 21s-7-4.4-9.3-9A5.2 5.2 0 0 1 12 6.6 5.2 5.2 0 0 1 21.3 12C19 16.6 12 21 12 21z"/></svg></div>
+      <h3>Kind on bad days</h3>
+      <p>Push back and it eases off instead of nagging.</p>
+    </div>
+  </div>
+</section>
+
+<section class="frame cover glow-top c3" id="cover-3">
+  <img class="mark" src="../../extension/icons/mark.svg" alt="">
+  <h1>Free for everyone.<br><em>Kept going by people like you.</em></h1>
+  <p class="sub">Made by three students, not a corporation. It never sends your browsing history anywhere.</p>
+  <p class="fine">Paying changes nothing in the extension: everyone gets the same rules, so time can’t be bought.</p>
+</section>
+
+<section class="frame thumb" id="thumb">
+  <img src="../../extension/icons/mark.svg" alt="">
+</section>
+
+</body>
+</html>

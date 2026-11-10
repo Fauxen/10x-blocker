@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Welcome to 10x Blocker</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="page-bg">
+<main class="page">
+  <header>
+    <img class="logo" src="icons/logo.svg" alt="10x Blocker">
+    <h1>10x Blocker notices when a page turns into a feed</h1>
+    <p class="muted">It watches the shape of what you are doing (cards flowing past, mostly pictures, little to read, you scrolling on) and steps in when that has gone on longer than you wanted. Reddit for an answer is fine. Reddit for forty minutes of “one more” is what it catches, on any site, including ones nobody listed.</p>
+    <p class="muted">It ships trained, so there is nothing to set up or calibrate. If you tune a nudge out, the next one is different. Every tap you make teaches it. It never gets in the way of a chat or a message you are writing, and it blurs the pictures on adult sites (you can turn that off in Settings).</p>
+  </header>
+
+  <section class="card start" id="startCard">
+    <div id="withNet" hidden>
+      <button id="startShare" class="primary big">Start, and help it learn</button>
+      <p class="muted small">Recommended. Once a day it sends one tiny anonymous report: 5 noised numbers for the shared model, one randomised fact about one randomly picked popular site, and up to 4 randomised nudge results. No account, no device id, no URLs, no names of sites you visited, no page content. You can read every report, byte for byte, on the “What it sends” page.</p>
+      <div class="row wrap"><button id="startDownload" class="btn">Start, receive improvements only</button><button id="startOff" class="btn ghost">Start with no network at all</button></div>
+    </div>
+    <div id="noNet" hidden>
+      <button id="startLocal" class="primary big">Start</button>
+      <p class="muted small">Everything stays on this device. A learning server can be added later in Settings.</p>
+    </div>
+    <p id="note" class="small muted"></p>
+  </section>
+
+  <details class="card">
+    <summary><b>Adjust the rules first</b> <span class="muted small">(optional, all of it can be changed later)</span></summary>
+    <h2>How firm should it be?</h2>
+    <div class="choices" id="strictness">
+      <label><input type="radio" name="strictness" value="gentle"><b>Gentle</b> <span class="muted small">a small corner card, nothing is ever blocked</span></label>
+      <label><input type="radio" name="strictness" value="standard" checked><b>Standard</b> <span class="muted small">a corner card first; if you carry on, the page dims until you choose; a site you keep returning to closes for a while</span></label>
+      <label><input type="radio" name="strictness" value="strict"><b>Strict</b> <span class="muted small">dims from the first nudge; later ones ask you to type why you are continuing</span></label>
+    </div>
+    <div class="grid2" style="margin-top:10px">
+      <div class="field"><label for="limitMin">Nudge after this many minutes of feed</label><input type="number" id="limitMin" min="2" max="20" value="5"></div>
+      <div class="field"><label for="budgetMin">Daily feed budget (minutes)</label><input type="number" id="budgetMin" min="5" max="240" value="30"></div>
+    </div>
+    <div class="field"><label for="cooloffMin">When you later loosen a setting, it applies after</label>
+      <select id="cooloffMin"><option value="10" selected>10 minutes</option><option value="60">1 hour</option><option value="1440">24 hours</option></select>
+      <span class="hint">Making it stricter is always instant. The delay only stops a tired moment from quietly undoing a decision you made now.</span></div>
+    <h2>Your plan, in your words</h2>
+    <p class="muted small">If-then plans (“when X happens, I will do Y”) are one of the best-tested ways to turn an intention into a habit. 10x Blocker shows yours on every nudge.</p>
+    <label for="plan" class="small">When 10x Blocker taps me on the shoulder, I will…</label>
+    <textarea id="plan" maxlength="140" placeholder="close the tab, stand up, and open my notes"></textarea>
+    <h2>Sites to block outright</h2>
+    <p class="muted small">Optional. Separate them with commas. Adding is instant; taking one off later waits out the cooling-off.</p>
+    <input type="text" id="blockList" placeholder="example.com, another.example">
+    <div class="field" id="serverField"><label for="serverUrl">Learning server</label><input type="url" id="serverUrl" placeholder="https://your-server.example.org"><span class="hint">Only if you run your own. Leave as it is otherwise.</span></div>
+  </details>
+</main>
+<script src="config.js"></script>
+<script src="onboarding.js"></script>
+</body>
+</html>

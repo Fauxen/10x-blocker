@@ -1,0 +1,19 @@
+{
+  "name": "driftguard",
+  "version": "1.1.1",
+  "private": true,
+  "description": "Behaviour-based feed detection that learns from you and, if you choose, from everyone, with local differential privacy.",
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "test": "node --test test/unit/*.test.js",
+    "e2e": "node test/e2e/run.js",
+    "audit": "node test/e2e/audit.js",
+    "visual": "node test/e2e/visual.js",
+    "server": "node server/server.js",
+    "sim": "node sim/simulate.js",
+    "experiments": "sh sim/experiments.sh sim/out && python3 sim/plot.py sim/out sim/results.png",
+    "replay": "node sim/replay.js",
+    "map": "node tools/map-export.js map"
+  }
+}

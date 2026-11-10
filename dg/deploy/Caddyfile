@@ -1,0 +1,13 @@
+# HTTPS in front of the 10x Blocker learning server. Caddy gets the certificate from Let's Encrypt and renews it.
+# Access logs stay off (Caddy's default), so client IP addresses are not written anywhere.
+{$DG_DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 8KB
+	}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+	}
+	reverse_proxy driftguard:8787
+}

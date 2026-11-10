@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support 10x Blocker</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="page-bg">
+<main class="page support">
+  <header><img class="logo" src="icons/logo.svg" alt="10x Blocker"></header>
+
+  <!-- first view: what this is, then where you are paying from. "Pakistan" is spelled out only after "From PK" is picked. -->
+  <section id="choose" hidden>
+    <h1 tabindex="-1">Support 10x Blocker</h1>
+    <p class="lead">It's free, with no ads and no accounts, and it never sends your browsing history anywhere. It's made by three students, not a company. If it has helped you, you can pay what you like.</p>
+    <p class="muted">Paying changes nothing: everyone gets the same rules, so time can't be bought.</p>
+    <h2>Where are you paying from?</h2>
+    <div class="pay-options">
+      <a class="pay" id="intl" target="_blank" rel="noopener noreferrer"><b>International</b><span>Card, Apple Pay or Google Pay</span></a>
+      <a class="pay" id="pkGo" href="#pk"><b>From PK</b><span id="pkSub"></span></a>
+    </div>
+  </section>
+
+  <section id="pkView" hidden>
+    <p><a href="#" id="back">← Back</a></p>
+    <h1 tabindex="-1">Paying from Pakistan</h1>
+    <div id="pkQr" hidden>
+      <div class="qr-row">
+        <div class="qr"><img id="qrImg" width="220" height="220" alt="Raast QR code for paying 10x Blocker"></div>
+        <div class="steps-col">
+          <ol class="steps">
+            <li>Open your bank app, JazzCash or Easypaisa, and pick <b>Scan QR</b>.</li>
+            <li>Point your phone at this code.</li>
+            <li>Type any amount in rupees, and send.</li>
+          </ol>
+          <p class="hint">Maybe not $5, but even Rs 500 helps a lot!</p>
+        </div>
+      </div>
+      <p class="muted">It's a Raast transfer, so it's free and arrives straight away.<span id="pkName"></span></p>
+    </div>
+    <div id="pkCard">
+      <h2 id="pkCardHead" hidden>No phone nearby? Pay by card</h2>
+      <div id="pkRupees" hidden>
+        <p>Pay in rupees.</p>
+        <p class="hint">Maybe not $5, but even Rs 500 helps a lot!</p>
+      </div>
+      <div id="pkDollars" hidden>
+        <p>A card payment is charged in dollars, and your bank changes it to rupees, usually adding a few percent.</p>
+        <p class="muted">If the card is turned down, switch on online payments abroad for it in your bank's app, then try again.</p>
+      </div>
+      <p><a class="btn big" id="pkLink" target="_blank" rel="noopener noreferrer"></a></p>
+    </div>
+  </section>
+
+  <p class="small muted" id="other" hidden>Payments are handled by another company, with its own privacy policy. Nothing about you or your browsing goes with the click.</p>
+  <p class="small muted" id="did" hidden>Already supported? Thank you! <button class="linkbtn" id="didBtn" type="button">Don't ask me again</button></p>
+  <p class="muted" id="none" hidden>This copy of 10x Blocker has no way to pay set up.</p>
+</main>
+<script src="config.js"></script>
+<script src="tip.js"></script>
+<script src="support.js"></script>
+</body>
+</html>

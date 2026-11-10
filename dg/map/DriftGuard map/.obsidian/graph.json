@@ -1,0 +1,69 @@
+{
+  "collapse-filter": false,
+  "search": "",
+  "showTags": false,
+  "showAttachments": false,
+  "hideUnresolved": true,
+  "showOrphans": true,
+  "colorGroups": [
+    {
+      "query": "tag:#situation",
+      "color": {
+        "a": 1,
+        "rgb": 3108830
+      }
+    },
+    {
+      "query": "tag:#context",
+      "color": {
+        "a": 1,
+        "rgb": 8015830
+      }
+    },
+    {
+      "query": "tag:#intervention",
+      "color": {
+        "a": 1,
+        "rgb": 14239759
+      }
+    },
+    {
+      "query": "tag:#response",
+      "color": {
+        "a": 1,
+        "rgb": 1019756
+      }
+    },
+    {
+      "query": "tag:#rule",
+      "color": {
+        "a": 1,
+        "rgb": 12024095
+      }
+    },
+    {
+      "query": "tag:#evidence",
+      "color": {
+        "a": 1,
+        "rgb": 14037868
+      }
+    },
+    {
+      "query": "tag:#reference",
+      "color": {
+        "a": 1,
+        "rgb": 6583435
+      }
+    }
+  ],
+  "collapse-color-groups": false,
+  "showArrow": true,
+  "textFadeMultiplier": -0.6,
+  "nodeSizeMultiplier": 1.1,
+  "lineSizeMultiplier": 0.8,
+  "centerStrength": 0.45,
+  "repelStrength": 12,
+  "linkStrength": 1,
+  "linkDistance": 220,
+  "scale": 0.6
+}

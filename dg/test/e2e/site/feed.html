@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><title>reddit test feed</title>
+<style>body{margin:0;font:15px sans-serif;background:#eee}.list{max-width:640px;margin:0 auto}
+.post{background:#fff;margin:10px 0;border-radius:8px;overflow:hidden}.hdr{padding:8px 12px;color:#666;font-size:12px}
+.post img{display:block;width:100%;height:300px;object-fit:cover}.meta{padding:8px 12px;color:#888;font-size:12px}</style></head>
+<body><div class="list" id="list"></div>
+<script>
+let n=0;const colors=['#e8590c','#1971c2','#2f9e44','#9c36b5','#f08c00','#0c8599'];
+function img(c){return 'data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300"><rect width="640" height="300" fill="'+c+'"/><circle cx="320" cy="150" r="80" fill="#fff" opacity=".4"/></svg>');}
+function more(){for(let i=0;i<10;i++){n++;const d=document.createElement('div');d.className='post';
+d.innerHTML='<div class="hdr">u/user'+n+'</div><img alt="" src="'+img(colors[n%6])+'"><div class="meta">'+(n*7%300)+' comments</div>';
+document.getElementById('list').appendChild(d);}}
+more();addEventListener('scroll',()=>{if(innerHeight+scrollY>document.documentElement.scrollHeight-1500)more();},{passive:true});
+</script></body></html>

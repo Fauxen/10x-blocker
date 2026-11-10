@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="10x Blocker"><title>10x Blocker</title><defs>
+<linearGradient id="ssteel" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#f6f4fb"/><stop offset=".42" stop-color="#c3bdd6"/><stop offset=".5" stop-color="#6f6789"/><stop offset=".72" stop-color="#a59ebd"/><stop offset="1" stop-color="#e4e0ee"/>
+</linearGradient>
+<radialGradient id="shub" cx=".5" cy=".42" r=".62"><stop offset="0" stop-color="#3b2777"/><stop offset=".7" stop-color="#1b1236"/><stop offset="1" stop-color="#110b22"/></radialGradient>
+<linearGradient id="sglow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3eeff"/><stop offset=".55" stop-color="#cdbcff"/><stop offset="1" stop-color="#9f7bff"/></linearGradient>
+</defs>
+<path d="M51.32 16.67L53.77 2.85A62 62 0 0 1 74.23 2.85L76.68 16.67A49 49 0 0 1 88.5 21.56L88.5 21.56L100 13.52A62 62 0 0 1 114.48 28L106.44 39.5A49 49 0 0 1 111.33 51.32L111.33 51.32L125.15 53.77A62 62 0 0 1 125.15 74.23L111.33 76.68A49 49 0 0 1 106.44 88.5L106.44 88.5L114.48 100A62 62 0 0 1 100 114.48L88.5 106.44A49 49 0 0 1 76.68 111.33L76.68 111.33L74.23 125.15A62 62 0 0 1 53.77 125.15L51.32 111.33A49 49 0 0 1 39.5 106.44L39.5 106.44L28 114.48A62 62 0 0 1 13.52 100L21.56 88.5A49 49 0 0 1 16.67 76.68L16.67 76.68L2.85 74.23A62 62 0 0 1 2.85 53.77L16.67 51.32A49 49 0 0 1 21.56 39.5L21.56 39.5L13.52 28A62 62 0 0 1 28 13.52L39.5 21.56A49 49 0 0 1 51.32 16.67ZM23 64a41 41 0 1 0 82 0a41 41 0 1 0 -82 0Z" fill="url(#ssteel)" fill-rule="evenodd" stroke="#0d0a17" stroke-width="3" stroke-linejoin="round"/>
+
+<path d="M25 64a39 39 0 1 0 78 0a39 39 0 1 0 -78 0Z" fill="url(#shub)"/>
+<path d="M26.5 64a37.5 37.5 0 1 0 75 0a37.5 37.5 0 1 0 -75 0Z" fill="none" stroke="#8b5cf6" stroke-opacity=".75" stroke-width="2.5"/>
+<g transform="translate(29.279999999999994 44.959999999999994) scale(1.12)">
+<path d="M2 7.5 L11.5 0 H16 V34 H6 V10.5 L2 14 Z" fill="url(#sglow)"/>
+<rect x="24" y="5" width="12" height="24" rx="6" fill="none" stroke="url(#sglow)" stroke-width="10"/>
+<path d="M47.84615384615385 15.846153846153847 L58.15384615384615 30.153846153846153 M58.15384615384615 15.846153846153847 L47.84615384615385 30.153846153846153" stroke="url(#sglow)" stroke-width="9" stroke-linecap="square"/>
+</g></svg>

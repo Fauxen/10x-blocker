@@ -1,0 +1,2 @@
+# build outputs that are made again from the source (dg/.gitignore covers the rest)
+*.zip

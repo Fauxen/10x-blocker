@@ -1,0 +1,1388 @@
+{
+ "nodes": [
+  {
+   "id": "h-situation",
+   "type": "text",
+   "text": "## Situations",
+   "x": 0,
+   "y": -110,
+   "width": 340,
+   "height": 70
+  },
+  {
+   "id": "sit-scroll-feed",
+   "type": "file",
+   "file": "1 Situations/Endless feed of posts.md",
+   "x": 0,
+   "y": 0,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-short-video",
+   "type": "file",
+   "file": "1 Situations/Short-video feed.md",
+   "x": 0,
+   "y": 156,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-image-grid",
+   "type": "file",
+   "file": "1 Situations/Image grid.md",
+   "x": 0,
+   "y": 312,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-video-hopping",
+   "type": "file",
+   "file": "1 Situations/Video after video.md",
+   "x": 0,
+   "y": 468,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-long-video",
+   "type": "file",
+   "file": "1 Situations/One long video.md",
+   "x": 0,
+   "y": 624,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-news",
+   "type": "file",
+   "file": "1 Situations/News scroll.md",
+   "x": 0,
+   "y": 780,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-shopping",
+   "type": "file",
+   "file": "1 Situations/Shopping browse.md",
+   "x": 0,
+   "y": 936,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-work-lookalike",
+   "type": "file",
+   "file": "1 Situations/Work that looks like a feed.md",
+   "x": 0,
+   "y": 1092,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-planned-break",
+   "type": "file",
+   "file": "1 Situations/A planned break.md",
+   "x": 0,
+   "y": 1248,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-one-thing",
+   "type": "file",
+   "file": "1 Situations/Came for one thing.md",
+   "x": 0,
+   "y": 1404,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-over-budget",
+   "type": "file",
+   "file": "1 Situations/Over the daily budget.md",
+   "x": 0,
+   "y": 1560,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-late-night",
+   "type": "file",
+   "file": "1 Situations/Late at night.md",
+   "x": 0,
+   "y": 1716,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-relapse",
+   "type": "file",
+   "file": "1 Situations/Back right after leaving.md",
+   "x": 0,
+   "y": 1872,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-tuned-out",
+   "type": "file",
+   "file": "1 Situations/Tuning nudges out.md",
+   "x": 0,
+   "y": 2028,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-blocklist",
+   "type": "file",
+   "file": "1 Situations/A site on your own block list.md",
+   "x": 0,
+   "y": 2184,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-chat",
+   "type": "file",
+   "file": "1 Situations/Chatting or writing.md",
+   "x": 0,
+   "y": 2340,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "sit-adult",
+   "type": "file",
+   "file": "1 Situations/Adult pictures.md",
+   "x": 0,
+   "y": 2496,
+   "width": 340,
+   "height": 120,
+   "color": "5"
+  },
+  {
+   "id": "h-context",
+   "type": "text",
+   "text": "## Contexts",
+   "x": 460,
+   "y": -110,
+   "width": 340,
+   "height": 70
+  },
+  {
+   "id": "ctx-feed-fresh",
+   "type": "file",
+   "file": "2 Contexts/Scroll feed, fresh.md",
+   "x": 460,
+   "y": 0,
+   "width": 340,
+   "height": 120,
+   "color": "6"
+  },
+  {
+   "id": "ctx-feed-habituated",
+   "type": "file",
+   "file": "2 Contexts/Scroll feed, habituated.md",
+   "x": 460,
+   "y": 156,
+   "width": 340,
+   "height": 120,
+   "color": "6"
+  },
+  {
+   "id": "ctx-feed-back",
+   "type": "file",
+   "file": "2 Contexts/Scroll feed, came back.md",
+   "x": 460,
+   "y": 312,
+   "width": 340,
+   "height": 120,
+   "color": "6"
+  },
+  {
+   "id": "ctx-video-fresh",
+   "type": "file",
+   "file": "2 Contexts/Video, fresh.md",
+   "x": 460,
+   "y": 468,
+   "width": 340,
+   "height": 120,
+   "color": "6"
+  },
+  {
+   "id": "ctx-video-habituated",
+   "type": "file",
+   "file": "2 Contexts/Video, habituated.md",
+   "x": 460,
+   "y": 624,
+   "width": 340,
+   "height": 120,
+   "color": "6"
+  },
+  {
+   "id": "ctx-video-back",
+   "type": "file",
+   "file": "2 Contexts/Video, came back.md",
+   "x": 460,
+   "y": 780,
+   "width": 340,
+   "height": 120,
+   "color": "6"
+  },
+  {
+   "id": "h-intervention",
+   "type": "text",
+   "text": "## Nudges and blocks",
+   "x": 920,
+   "y": -110,
+   "width": 340,
+   "height": 70
+  },
+  {
+   "id": "int-card",
+   "type": "file",
+   "file": "3 Nudges and blocks/Check-in card.md",
+   "x": 920,
+   "y": 0,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-mirror",
+   "type": "file",
+   "file": "3 Nudges and blocks/Your numbers.md",
+   "x": 920,
+   "y": 156,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-intent",
+   "type": "file",
+   "file": "3 Nudges and blocks/What did you come for.md",
+   "x": 920,
+   "y": 312,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-breath",
+   "type": "file",
+   "file": "3 Nudges and blocks/One breath.md",
+   "x": 920,
+   "y": 468,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-future",
+   "type": "file",
+   "file": "3 Nudges and blocks/Future you.md",
+   "x": 920,
+   "y": 624,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-tone",
+   "type": "file",
+   "file": "3 Nudges and blocks/Tone warm, plain or direct.md",
+   "x": 920,
+   "y": 780,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-delay",
+   "type": "file",
+   "file": "3 Nudges and blocks/Delay on the other buttons.md",
+   "x": 920,
+   "y": 936,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-after-grey",
+   "type": "file",
+   "file": "3 Nudges and blocks/Colour off.md",
+   "x": 920,
+   "y": 1092,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-after-blur",
+   "type": "file",
+   "file": "3 Nudges and blocks/Blur what is next.md",
+   "x": 920,
+   "y": 1248,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-after-none",
+   "type": "file",
+   "file": "3 Nudges and blocks/Page left as it is.md",
+   "x": 920,
+   "y": 1404,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-close",
+   "type": "file",
+   "file": "3 Nudges and blocks/Close this tab.md",
+   "x": 920,
+   "y": 1560,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-back",
+   "type": "file",
+   "file": "3 Nudges and blocks/Back to ....md",
+   "x": 920,
+   "y": 1716,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-break",
+   "type": "file",
+   "file": "3 Nudges and blocks/Make it a 5-minute break.md",
+   "x": 920,
+   "y": 1872,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-keep",
+   "type": "file",
+   "file": "3 Nudges and blocks/Keep going.md",
+   "x": 920,
+   "y": 2028,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-wrong",
+   "type": "file",
+   "file": "3 Nudges and blocks/That's wrong.md",
+   "x": 920,
+   "y": 2184,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-lock",
+   "type": "file",
+   "file": "3 Nudges and blocks/Dim and pause.md",
+   "x": 920,
+   "y": 2340,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-countdown",
+   "type": "file",
+   "file": "3 Nudges and blocks/Growing countdowns.md",
+   "x": 920,
+   "y": 2496,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-no-ack",
+   "type": "file",
+   "file": "3 Nudges and blocks/No Got it.md",
+   "x": 920,
+   "y": 2652,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-typed",
+   "type": "file",
+   "file": "3 Nudges and blocks/Type to continue.md",
+   "x": 920,
+   "y": 2808,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-rest",
+   "type": "file",
+   "file": "3 Nudges and blocks/Closed for a while.md",
+   "x": 920,
+   "y": 2964,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-block-list",
+   "type": "file",
+   "file": "3 Nudges and blocks/Your block list.md",
+   "x": 920,
+   "y": 3120,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-arrival",
+   "type": "file",
+   "file": "3 Nudges and blocks/What's this visit for.md",
+   "x": 920,
+   "y": 3276,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-plan",
+   "type": "file",
+   "file": "3 Nudges and blocks/Your plan.md",
+   "x": 920,
+   "y": 3432,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-cooloff",
+   "type": "file",
+   "file": "3 Nudges and blocks/Cooling-off.md",
+   "x": 920,
+   "y": 3588,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-shield",
+   "type": "file",
+   "file": "3 Nudges and blocks/Picture shield.md",
+   "x": 920,
+   "y": 3744,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-budget-line",
+   "type": "file",
+   "file": "3 Nudges and blocks/Daily feed budget.md",
+   "x": 920,
+   "y": 3900,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-break-over",
+   "type": "file",
+   "file": "3 Nudges and blocks/Break is over.md",
+   "x": 920,
+   "y": 4056,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "int-ask",
+   "type": "file",
+   "file": "3 Nudges and blocks/Is this on purpose.md",
+   "x": 920,
+   "y": 4212,
+   "width": 340,
+   "height": 120,
+   "color": "2"
+  },
+  {
+   "id": "h-response",
+   "type": "text",
+   "text": "## Responses",
+   "x": 1380,
+   "y": -110,
+   "width": 340,
+   "height": 70
+  },
+  {
+   "id": "resp-left",
+   "type": "file",
+   "file": "4 Responses/Left.md",
+   "x": 1380,
+   "y": 0,
+   "width": 340,
+   "height": 120,
+   "color": "4"
+  },
+  {
+   "id": "resp-left-later",
+   "type": "file",
+   "file": "4 Responses/Left later.md",
+   "x": 1380,
+   "y": 156,
+   "width": 340,
+   "height": 120,
+   "color": "4"
+  },
+  {
+   "id": "resp-settled",
+   "type": "file",
+   "file": "4 Responses/Settled.md",
+   "x": 1380,
+   "y": 312,
+   "width": 340,
+   "height": 120,
+   "color": "4"
+  },
+  {
+   "id": "resp-came-back",
+   "type": "file",
+   "file": "4 Responses/Came straight back.md",
+   "x": 1380,
+   "y": 468,
+   "width": 340,
+   "height": 120,
+   "color": "4"
+  },
+  {
+   "id": "resp-moved-feed",
+   "type": "file",
+   "file": "4 Responses/Moved to another feed.md",
+   "x": 1380,
+   "y": 624,
+   "width": 340,
+   "height": 120,
+   "color": "4"
+  },
+  {
+   "id": "resp-tuned-out",
+   "type": "file",
+   "file": "4 Responses/Tuned it out.md",
+   "x": 1380,
+   "y": 780,
+   "width": 340,
+   "height": 120,
+   "color": "4"
+  },
+  {
+   "id": "resp-kept-going",
+   "type": "file",
+   "file": "4 Responses/Kept going on purpose.md",
+   "x": 1380,
+   "y": 936,
+   "width": 340,
+   "height": 120,
+   "color": "4"
+  },
+  {
+   "id": "resp-break",
+   "type": "file",
+   "file": "4 Responses/Made it a break.md",
+   "x": 1380,
+   "y": 1092,
+   "width": 340,
+   "height": 120,
+   "color": "4"
+  },
+  {
+   "id": "resp-wrong",
+   "type": "file",
+   "file": "4 Responses/Said it was wrong.md",
+   "x": 1380,
+   "y": 1248,
+   "width": 340,
+   "height": 120,
+   "color": "4"
+  },
+  {
+   "id": "resp-pushed-back",
+   "type": "file",
+   "file": "4 Responses/Pushed back.md",
+   "x": 1380,
+   "y": 1404,
+   "width": 340,
+   "height": 120,
+   "color": "4"
+  },
+  {
+   "id": "h-rule",
+   "type": "text",
+   "text": "## Rules",
+   "x": 1840,
+   "y": -110,
+   "width": 340,
+   "height": 70
+  },
+  {
+   "id": "rule-switch",
+   "type": "file",
+   "file": "5 Rules/After tuning out switch.md",
+   "x": 1840,
+   "y": 0,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-no-free-dismiss",
+   "type": "file",
+   "file": "5 Rules/No free dismiss after a tune-out or a return.md",
+   "x": 1840,
+   "y": 156,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-spend",
+   "type": "file",
+   "file": "5 Rules/Ignoring or dismissing, then scrolling, spends a Keep going.md",
+   "x": 1840,
+   "y": 312,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-typed",
+   "type": "file",
+   "file": "5 Rules/Tuned out twice type to continue.md",
+   "x": 1840,
+   "y": 468,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-reward",
+   "type": "file",
+   "file": "5 Rules/Credit what worked.md",
+   "x": 1840,
+   "y": 624,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-relapse",
+   "type": "file",
+   "file": "5 Rules/Came back start half full.md",
+   "x": 1840,
+   "y": 780,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-rest",
+   "type": "file",
+   "file": "5 Rules/Came back twice or tuned out three times rest the site.md",
+   "x": 1840,
+   "y": 936,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-carry",
+   "type": "file",
+   "file": "5 Rules/Moving to another feed carries the meter.md",
+   "x": 1840,
+   "y": 1092,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-wrong",
+   "type": "file",
+   "file": "5 Rules/That's wrong teaches, but is not an exit.md",
+   "x": 1840,
+   "y": 1248,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-soften",
+   "type": "file",
+   "file": "5 Rules/Pushback soften.md",
+   "x": 1840,
+   "y": 1404,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-ease",
+   "type": "file",
+   "file": "5 Rules/Annoyed ease off for the day.md",
+   "x": 1840,
+   "y": 1560,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-free-time",
+   "type": "file",
+   "file": "5 Rules/One daily allowance of free time.md",
+   "x": 1840,
+   "y": 1716,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-talk",
+   "type": "file",
+   "file": "5 Rules/Talking is not drifting.md",
+   "x": 1840,
+   "y": 1872,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-private",
+   "type": "file",
+   "file": "5 Rules/Private windows the same rules, nothing kept.md",
+   "x": 1840,
+   "y": 2028,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-hot-wait",
+   "type": "file",
+   "file": "5 Rules/Heat of the moment wait longer.md",
+   "x": 1840,
+   "y": 2184,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-break",
+   "type": "file",
+   "file": "5 Rules/Breaks are left alone, then end.md",
+   "x": 1840,
+   "y": 2340,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-break-budget",
+   "type": "file",
+   "file": "5 Rules/One free break an hour, and only on a fresh site.md",
+   "x": 1840,
+   "y": 2496,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-first",
+   "type": "file",
+   "file": "5 Rules/The first nudge counts most.md",
+   "x": 1840,
+   "y": 2652,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-explore",
+   "type": "file",
+   "file": "5 Rules/15% random picks.md",
+   "x": 1840,
+   "y": 2808,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "rule-fade",
+   "type": "file",
+   "file": "5 Rules/Starting beliefs fade.md",
+   "x": 1840,
+   "y": 2964,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
+   "id": "h-evidence",
+   "type": "text",
+   "text": "## Evidence",
+   "x": 0,
+   "y": 4414,
+   "width": 340,
+   "height": 70
+  },
+  {
+   "id": "ev-reflex",
+   "type": "file",
+   "file": "6 Evidence from the tester logs/Got it became a reflex.md",
+   "x": 0,
+   "y": 4524,
+   "width": 340,
+   "height": 120,
+   "color": "1"
+  },
+  {
+   "id": "ev-stayed",
+   "type": "file",
+   "file": "6 Evidence from the tester logs/After Got it, the scrolling went on.md",
+   "x": 460,
+   "y": 4524,
+   "width": 340,
+   "height": 120,
+   "color": "1"
+  },
+  {
+   "id": "ev-close-works",
+   "type": "file",
+   "file": "6 Evidence from the tester logs/Close this tab worked.md",
+   "x": 920,
+   "y": 4524,
+   "width": 340,
+   "height": 120,
+   "color": "1"
+  },
+  {
+   "id": "ev-came-back",
+   "type": "file",
+   "file": "6 Evidence from the tester logs/But half came back.md",
+   "x": 1380,
+   "y": 4524,
+   "width": 340,
+   "height": 120,
+   "color": "1"
+  },
+  {
+   "id": "ev-wore-out",
+   "type": "file",
+   "file": "6 Evidence from the tester logs/The same card wore out in two days.md",
+   "x": 1840,
+   "y": 4524,
+   "width": 340,
+   "height": 120,
+   "color": "1"
+  },
+  {
+   "id": "ev-lock",
+   "type": "file",
+   "file": "6 Evidence from the tester logs/A bigger block alone did not help.md",
+   "x": 2300,
+   "y": 4524,
+   "width": 340,
+   "height": 120,
+   "color": "1"
+  },
+  {
+   "id": "ev-first",
+   "type": "file",
+   "file": "6 Evidence from the tester logs/The first nudge works best.md",
+   "x": 2760,
+   "y": 4524,
+   "width": 340,
+   "height": 120,
+   "color": "1"
+  },
+  {
+   "id": "ev-wrong",
+   "type": "file",
+   "file": "6 Evidence from the tester logs/False alarms were on tools.md",
+   "x": 0,
+   "y": 4680,
+   "width": 340,
+   "height": 120,
+   "color": "1"
+  },
+  {
+   "id": "ev-detector",
+   "type": "file",
+   "file": "6 Evidence from the tester logs/The page-shape model holds up.md",
+   "x": 460,
+   "y": 4680,
+   "width": 340,
+   "height": 120,
+   "color": "1"
+  },
+  {
+   "id": "ev-video",
+   "type": "file",
+   "file": "6 Evidence from the tester logs/Video is a judgment call.md",
+   "x": 920,
+   "y": 4680,
+   "width": 340,
+   "height": 120,
+   "color": "1"
+  },
+  {
+   "id": "ev-work-lookalike",
+   "type": "file",
+   "file": "6 Evidence from the tester logs/Some work looks like a feed.md",
+   "x": 1380,
+   "y": 4680,
+   "width": 340,
+   "height": 120,
+   "color": "1"
+  },
+  {
+   "id": "ev-unanswered",
+   "type": "file",
+   "file": "6 Evidence from the tester logs/Some nudges get no answer.md",
+   "x": 1840,
+   "y": 4680,
+   "width": 340,
+   "height": 120,
+   "color": "1"
+  },
+  {
+   "id": "h-reference",
+   "type": "text",
+   "text": "## Research",
+   "x": 0,
+   "y": 4882,
+   "width": 340,
+   "height": 70
+  },
+  {
+   "id": "ref-onesec",
+   "type": "file",
+   "file": "7 Research/one sec (PNAS 2023).md",
+   "x": 0,
+   "y": 4992,
+   "width": 340,
+   "height": 120,
+   "color": "0"
+  },
+  {
+   "id": "ref-anderson2015",
+   "type": "file",
+   "file": "7 Research/Polymorphic warnings (CHI 2015).md",
+   "x": 460,
+   "y": 4992,
+   "width": 340,
+   "height": 120,
+   "color": "0"
+  },
+  {
+   "id": "ref-vance2018",
+   "type": "file",
+   "file": "7 Research/Tuning out warnings (MIS Quarterly 2018).md",
+   "x": 920,
+   "y": 4992,
+   "width": 340,
+   "height": 120,
+   "color": "0"
+  },
+  {
+   "id": "ref-goalkeeper",
+   "type": "file",
+   "file": "7 Research/GoalKeeper lockouts (IMWUT 2019).md",
+   "x": 1380,
+   "y": 4992,
+   "width": 340,
+   "height": 120,
+   "color": "0"
+  },
+  {
+   "id": "ref-lyngs2020",
+   "type": "file",
+   "file": "7 Research/Removing the Facebook feed (CHI 2020).md",
+   "x": 1840,
+   "y": 4992,
+   "width": 340,
+   "height": 120,
+   "color": "0"
+  },
+  {
+   "id": "ref-lukoff2021",
+   "type": "file",
+   "file": "7 Research/YouTube and sense of agency (CHI 2021).md",
+   "x": 2300,
+   "y": 4992,
+   "width": 340,
+   "height": 120,
+   "color": "0"
+  },
+  {
+   "id": "ref-holte2023",
+   "type": "file",
+   "file": "7 Research/Grayscale (Current Psychology 2023).md",
+   "x": 2760,
+   "y": 4992,
+   "width": 340,
+   "height": 120,
+   "color": "0"
+  },
+  {
+   "id": "ref-allcott",
+   "type": "file",
+   "file": "7 Research/Digital addiction (AER 2022).md",
+   "x": 0,
+   "y": 5148,
+   "width": 340,
+   "height": 120,
+   "color": "0"
+  },
+  {
+   "id": "ref-gollwitzer",
+   "type": "file",
+   "file": "7 Research/If-then plans (2006 meta-analysis).md",
+   "x": 460,
+   "y": 5148,
+   "width": 340,
+   "height": 120,
+   "color": "0"
+  },
+  {
+   "id": "ref-steindl",
+   "type": "file",
+   "file": "7 Research/Reactance (2015).md",
+   "x": 920,
+   "y": 5148,
+   "width": 340,
+   "height": 120,
+   "color": "0"
+  },
+  {
+   "id": "ref-lyngs2019",
+   "type": "file",
+   "file": "7 Research/Digital self-control tools (CHI 2019).md",
+   "x": 1380,
+   "y": 5148,
+   "width": 340,
+   "height": 120,
+   "color": "0"
+  },
+  {
+   "id": "ref-nahum",
+   "type": "file",
+   "file": "7 Research/Just-in-time adaptive interventions (2018).md",
+   "x": 1840,
+   "y": 5148,
+   "width": 340,
+   "height": 120,
+   "color": "0"
+  },
+  {
+   "id": "ref-klasnja",
+   "type": "file",
+   "file": "7 Research/Micro-randomised trials (2015).md",
+   "x": 2300,
+   "y": 5148,
+   "width": 340,
+   "height": 120,
+   "color": "0"
+  }
+ ],
+ "edges": [
+  {
+   "id": "e0",
+   "fromNode": "sit-scroll-feed",
+   "fromSide": "right",
+   "toNode": "ctx-feed-fresh",
+   "toSide": "left"
+  },
+  {
+   "id": "e1",
+   "fromNode": "sit-short-video",
+   "fromSide": "right",
+   "toNode": "ctx-video-fresh",
+   "toSide": "left"
+  },
+  {
+   "id": "e2",
+   "fromNode": "sit-image-grid",
+   "fromSide": "right",
+   "toNode": "ctx-feed-fresh",
+   "toSide": "left"
+  },
+  {
+   "id": "e3",
+   "fromNode": "sit-video-hopping",
+   "fromSide": "right",
+   "toNode": "ctx-video-fresh",
+   "toSide": "left"
+  },
+  {
+   "id": "e4",
+   "fromNode": "sit-long-video",
+   "fromSide": "right",
+   "toNode": "ctx-video-fresh",
+   "toSide": "left"
+  },
+  {
+   "id": "e5",
+   "fromNode": "sit-news",
+   "fromSide": "right",
+   "toNode": "ctx-feed-fresh",
+   "toSide": "left"
+  },
+  {
+   "id": "e6",
+   "fromNode": "sit-shopping",
+   "fromSide": "right",
+   "toNode": "ctx-feed-fresh",
+   "toSide": "left"
+  },
+  {
+   "id": "e7",
+   "fromNode": "sit-relapse",
+   "fromSide": "right",
+   "toNode": "ctx-feed-back",
+   "toSide": "left"
+  },
+  {
+   "id": "e8",
+   "fromNode": "sit-relapse",
+   "fromSide": "right",
+   "toNode": "ctx-video-back",
+   "toSide": "left"
+  },
+  {
+   "id": "e9",
+   "fromNode": "sit-tuned-out",
+   "fromSide": "right",
+   "toNode": "ctx-feed-habituated",
+   "toSide": "left"
+  },
+  {
+   "id": "e10",
+   "fromNode": "sit-tuned-out",
+   "fromSide": "right",
+   "toNode": "ctx-video-habituated",
+   "toSide": "left"
+  },
+  {
+   "id": "e11",
+   "fromNode": "ctx-feed-fresh",
+   "fromSide": "right",
+   "toNode": "int-card",
+   "toSide": "left"
+  },
+  {
+   "id": "e12",
+   "fromNode": "ctx-feed-fresh",
+   "fromSide": "right",
+   "toNode": "int-lock",
+   "toSide": "left"
+  },
+  {
+   "id": "e13",
+   "fromNode": "ctx-feed-habituated",
+   "fromSide": "right",
+   "toNode": "int-breath",
+   "toSide": "left"
+  },
+  {
+   "id": "e14",
+   "fromNode": "ctx-feed-habituated",
+   "fromSide": "right",
+   "toNode": "int-after-grey",
+   "toSide": "left"
+  },
+  {
+   "id": "e15",
+   "fromNode": "ctx-feed-habituated",
+   "fromSide": "right",
+   "toNode": "int-after-blur",
+   "toSide": "left"
+  },
+  {
+   "id": "e16",
+   "fromNode": "ctx-feed-back",
+   "fromSide": "right",
+   "toNode": "int-back",
+   "toSide": "left"
+  },
+  {
+   "id": "e17",
+   "fromNode": "ctx-feed-back",
+   "fromSide": "right",
+   "toNode": "int-rest",
+   "toSide": "left"
+  },
+  {
+   "id": "e18",
+   "fromNode": "ctx-video-fresh",
+   "fromSide": "right",
+   "toNode": "int-after-blur",
+   "toSide": "left"
+  },
+  {
+   "id": "e19",
+   "fromNode": "ctx-video-habituated",
+   "fromSide": "right",
+   "toNode": "int-after-blur",
+   "toSide": "left"
+  },
+  {
+   "id": "e20",
+   "fromNode": "ctx-video-habituated",
+   "fromSide": "right",
+   "toNode": "int-lock",
+   "toSide": "left"
+  },
+  {
+   "id": "e21",
+   "fromNode": "ctx-video-back",
+   "fromSide": "right",
+   "toNode": "int-rest",
+   "toSide": "left"
+  },
+  {
+   "id": "e22",
+   "fromNode": "ctx-video-back",
+   "fromSide": "right",
+   "toNode": "int-back",
+   "toSide": "left"
+  },
+  {
+   "id": "e23",
+   "fromNode": "int-break",
+   "fromSide": "right",
+   "toNode": "resp-break",
+   "toSide": "left"
+  },
+  {
+   "id": "e24",
+   "fromNode": "int-keep",
+   "fromSide": "right",
+   "toNode": "resp-kept-going",
+   "toSide": "left"
+  },
+  {
+   "id": "e25",
+   "fromNode": "int-wrong",
+   "fromSide": "right",
+   "toNode": "resp-wrong",
+   "toSide": "left"
+  },
+  {
+   "id": "e26",
+   "fromNode": "resp-left",
+   "fromSide": "right",
+   "toNode": "rule-reward",
+   "toSide": "left"
+  },
+  {
+   "id": "e27",
+   "fromNode": "resp-left-later",
+   "fromSide": "right",
+   "toNode": "rule-reward",
+   "toSide": "left"
+  },
+  {
+   "id": "e28",
+   "fromNode": "resp-settled",
+   "fromSide": "right",
+   "toNode": "rule-reward",
+   "toSide": "left"
+  },
+  {
+   "id": "e29",
+   "fromNode": "resp-came-back",
+   "fromSide": "right",
+   "toNode": "rule-relapse",
+   "toSide": "left"
+  },
+  {
+   "id": "e30",
+   "fromNode": "resp-moved-feed",
+   "fromSide": "right",
+   "toNode": "rule-carry",
+   "toSide": "left"
+  },
+  {
+   "id": "e31",
+   "fromNode": "resp-tuned-out",
+   "fromSide": "right",
+   "toNode": "rule-switch",
+   "toSide": "left"
+  },
+  {
+   "id": "e32",
+   "fromNode": "resp-tuned-out",
+   "fromSide": "right",
+   "toNode": "rule-spend",
+   "toSide": "left"
+  },
+  {
+   "id": "e33",
+   "fromNode": "resp-tuned-out",
+   "fromSide": "right",
+   "toNode": "rule-typed",
+   "toSide": "left"
+  },
+  {
+   "id": "e34",
+   "fromNode": "resp-break",
+   "fromSide": "right",
+   "toNode": "rule-break",
+   "toSide": "left"
+  },
+  {
+   "id": "e35",
+   "fromNode": "resp-wrong",
+   "fromSide": "right",
+   "toNode": "rule-wrong",
+   "toSide": "left"
+  },
+  {
+   "id": "e36",
+   "fromNode": "resp-pushed-back",
+   "fromSide": "right",
+   "toNode": "rule-soften",
+   "toSide": "left"
+  }
+ ]
+}

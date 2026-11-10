@@ -1,0 +1,894 @@
+// Unit tests for the shared core (run: node --test test/unit)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const C = '../../extension/src/core/';
+const U = require(C + 'util.js'), M = require(C + 'model.js'), L = require(C + 'learner.js'), B = require(C + 'bandit.js');
+const P = require(C + 'privacy.js'), K = require(C + 'commit.js'), MT = require(C + 'meter.js'), N = require(C + 'nudges.js');
+const S = require(C + 'sites.js'), PO = require(C + 'policy.js'), MG = require(C + 'migrate.js');
+
+test('siteOf handles subdomains and two-part suffixes', () => {
+  assert.equal(U.siteOf('old.reddit.com'), 'reddit.com');
+  assert.equal(U.siteOf('www.dawn.com'), 'dawn.com');
+  assert.equal(U.siteOf('www.daraz.com.pk'), 'daraz.com.pk');
+  assert.equal(U.siteOf('news.bbc.co.uk'), 'bbc.co.uk');
+  assert.equal(U.siteOf('localhost'), 'localhost');
+  assert.equal(U.siteOf('127.0.0.1'), '127.0.0.1');
+  assert.equal(U.siteOf('www.google.com'), 'google.com', 'search stays google.com');
+  assert.equal(U.siteOf('colab.research.google.com'), 'colab.research.google.com', 'google products are told apart');
+  assert.equal(U.siteOf('news.google.com'), 'news.google.com');
+});
+
+test('day-one site leanings: feeds lean towards drift, tools and course sites towards purpose', () => {
+  assert.ok(S.dayOne('www.reddit.com', 'reddit.com') > 0.5);
+  assert.ok(S.dayOne('colab.research.google.com', 'colab.research.google.com') <= -1.5);
+  assert.ok(S.dayOne('www.overleaf.com', 'overleaf.com') <= -1.5);
+  assert.ok(S.dayOne('lms.umt.edu.pk', 'umt.edu.pk') < -1, 'course site pattern');
+  assert.equal(S.dayOne('example.org', 'example.org'), 0);
+  assert.equal(S.idOf('www.overleaf.com', 'overleaf.com'), S.INDEX['overleaf.com']);
+  assert.equal(new Set(S.LIST).size, S.LIST.length, 'no duplicates in the public list');
+});
+
+test('seeded rng is deterministic and beta samples have the right mean', () => {
+  const a = U.seeded(7), b = U.seeded(7);
+  assert.equal(a(), b());
+  const r = U.seeded(1); let s = 0; for (let i = 0; i < 20000; i++) s += U.beta(3, 7, r);
+  assert.ok(Math.abs(s / 20000 - 0.3) < 0.01);
+});
+
+test('seed model passes its own canaries; bad models are rejected', () => {
+  assert.equal(M.validateModel(M.SEED), null);
+  assert.deepEqual(M.canaryFailures(M.SEED), []);
+  const flipped = Object.assign({}, M.SEED, { coef: M.SEED.coef.map((c) => -c) });
+  assert.match(M.validateModel(flipped), /canary/);
+  assert.match(M.validateModel(Object.assign({}, M.SEED, { sd: [1, 1, 1, 1] })), /standardisation/);
+  assert.match(M.validateModel(Object.assign({}, M.SEED, { schema: 'fs1' })), /schema/);
+  assert.match(M.validateModel(Object.assign({}, M.SEED, { coef: [9, 0.8, -0.9, 1.2] })), /bounds/);
+  assert.equal(M.SEED.id, 'v04-detector', 'ships the v0.4 tester detector');
+});
+
+test('score: feed high, article low, prior fades with own answers', () => {
+  const feed = M.score({ itemsInView: 6, mediaShare: 0.8, textShare: 0.05, itemsSeen: 0.2 }, {}, M.SEED);
+  const art = M.score({ itemsInView: 0.3, mediaShare: 0.01, textShare: 0.4, itemsSeen: 0 }, {}, M.SEED);
+  assert.ok(feed.p > 0.95 && art.p < 0.1, JSON.stringify([feed.p, art.p]));
+  const per = M.newPersonal();
+  const withPrior = M.score({ itemsInView: 2, mediaShare: 0.3, textShare: 0.25, itemsSeen: 0.1 }, { site: 'x.com', prior: 0.8 }, M.SEED, per);
+  per.nSite['x.com'] = 12;
+  const faded = M.score({ itemsInView: 2, mediaShare: 0.3, textShare: 0.25, itemsSeen: 0.1 }, { site: 'x.com', prior: 0.8 }, M.SEED, per);
+  assert.ok(withPrior.parts.prior === 0.8 && Math.abs(faded.parts.prior - 0.2) < 1e-9);
+  assert.ok(M.reasons(feed).length >= 1);
+});
+
+test('reasons on a video: never "pictures or video" (it always is), and the category first, by name', () => {
+  const s = { contrib: [0.9, 1.2, 0.6, 0], parts: { site: 0, prior: 0.4, hour: 0, cat: 0.6 } };
+  const page = M.reasons(s);
+  assert.ok(page.includes('most of the screen is pictures or video'), 'a feed page still says it');
+  const vid = M.reasons(s, { video: true, cat: 'Entertainment' });
+  assert.equal(vid[0], 'an Entertainment video (usually not what you came for)');
+  assert.ok(!vid.includes('most of the screen is pictures or video'));
+  assert.equal(M.reasons(s, { video: true, cat: 'Film & Animation' })[0], 'a Film & Animation video (usually not what you came for)');
+  assert.equal(M.reasons(s, { video: true, cat: '<b>made up</b>' })[0], 'this kind of video usually is not what you came for', 'only YouTube\'s own words are named');
+  assert.ok(M.reasons(s, { video: true, cat: 'Entertainment' }).length <= 3);
+});
+
+test('learner: "That\'s wrong" on a known feed counts once a day, only for that site; global gradient restarts on a new model', () => {
+  const l = L.newLearner();
+  const f = { itemsInView: 6, mediaShare: 0.7, textShare: 0.06, itemsSeen: 0.25 };
+  const z = M.standardize(M.inputs(f), M.SEED);
+  const ex = { z, site: 'pinterest.com', hb: 2, prior: 0.6, global: M.globalLogit(z, M.SEED) };
+  const one = L.learn(L.newLearner(), ex, 'wrong', 1e12, 0);
+  assert.equal(one.oneTap, false, 'a known feed never learns from one tap');
+  for (let i = 0; i < 60; i++) L.learn(l, ex, 'wrong', 1e12 + i, 0);
+  const once = l.personal.site['pinterest.com'];
+  assert.ok(once < 0 && once > -1, '60 taps in one sitting move it like one: ' + once);
+  assert.equal(l.personal.b, 0, 'the personal weights (every other site) are not moved by it');
+  assert.ok(!l.personal.hour[2], 'nor the time of day');
+  assert.ok(M.score(f, { site: 'pinterest.com', hb: 2, prior: 0.6 }, M.SEED, l.personal).p > 0.5, 'a feed-shaped page there is still a feed');
+  for (let d = 1; d <= 40; d++) L.learn(l, ex, 'wrong', 1e12 + d * U.DAY, 0); // one answer a day for weeks
+  assert.ok(l.personal.site['pinterest.com'] < once && l.personal.site['pinterest.com'] >= -L.CAPS.site, 'answers on many days do move it, within the cap');
+  assert.equal(l.acc.k, 100, "every answer still feeds the shared model");
+  assert.ok(L.meanGradient(l)[4] > 0, 'error was positive (model said feed, answer said no), so the bias gradient is positive');
+  L.learn(l, ex, 'drifting', 1e12 + 99, 3);
+  assert.equal(l.acc.k, 1);
+  assert.equal(l.acc.model, 3);
+  assert.equal(L.learn(l, ex, 'nonsense', 0, 3), null);
+});
+
+test('learner: one "That\'s wrong" is enough on a site that is not a known feed', () => {
+  const l = L.newLearner();
+  const f = { itemsInView: 5, mediaShare: 0.6, textShare: 0.1, itemsSeen: 0.1 }; // an Overleaf preview, say
+  const z = M.standardize(M.inputs(f), M.SEED);
+  const ex = { z, site: 'notebook.example', hb: 3, prior: 0, global: M.globalLogit(z, M.SEED) };
+  assert.ok(M.score(f, { site: 'notebook.example' }, M.SEED, l.personal).p > 0.8);
+  const r = L.learn(l, ex, 'wrong', 1e12, 0);
+  assert.equal(r.oneTap, true);
+  assert.ok(M.score(f, { site: 'notebook.example', hb: 3 }, M.SEED, l.personal).p <= 0.31, 'the same page now scores 0.3');
+  assert.ok(l.personal.site['notebook.example'] >= -L.CAPS.siteOneTap);
+});
+
+test('the shared-model gradient is class-balanced: a pile of "feed" answers does not outvote a few "not a feed" ones', () => {
+  const l = L.newLearner();
+  const zf = M.standardize(M.inputs({ itemsInView: 3, mediaShare: 0.4, textShare: 0.15, itemsSeen: 0.2 }), M.SEED);
+  const ex = { z: zf, site: 'x.example', hb: 2, prior: 0.5, global: M.globalLogit(zf, M.SEED) };
+  for (let i = 0; i < 20; i++) L.learn(l, ex, 'ack', 1e12 + i, 0);
+  for (let i = 0; i < 2; i++) L.learn(l, ex, 'wrong', 1e12 + 50 + i, 0);
+  const g = L.meanGradient(l), p = U.sigmoid(ex.global);
+  // balanced: half of (p - 1) from the "feed" class, half of (p - 0) from the other, whatever the counts
+  assert.ok(Math.abs(g[4] - (0.5 * (p - 1) + 0.5 * p)) < 1e-9, JSON.stringify([g[4], p]));
+});
+
+test('learner asks only when unsure, rarely, and not during video', () => {
+  const l = L.newLearner(), t0 = new Date(2026, 10, 5, 12).getTime();
+  const info = { p: 0.5, site: 'reddit.com', dwellSec: 200 };
+  assert.equal(L.shouldAsk(l, Object.assign({}, info, { p: 0.9 }), t0), false);
+  assert.equal(L.shouldAsk(l, Object.assign({}, info, { videoPlaying: true }), t0), false);
+  assert.equal(L.shouldAsk(l, Object.assign({}, info, { dwellSec: 30 }), t0), false);
+  assert.equal(L.shouldAsk(l, info, t0), true);
+  L.recordAsk(l, 'reddit.com', t0);
+  assert.equal(L.shouldAsk(l, Object.assign({}, info, { site: 'x.com' }), t0 + 10 * U.MIN), false, 'gap between questions');
+  assert.equal(L.shouldAsk(l, Object.assign({}, info, { site: 'x.com' }), t0 + 50 * U.MIN), true);
+  assert.equal(L.shouldAsk(l, info, t0 + 50 * U.MIN), false, 'same site again within hours');
+});
+
+test('bandit converges to the variant that works', () => {
+  const rng = U.seeded(3), b = B.newBandit(), cat = N.STARTER_CATALOG;
+  const good = cat.variants[5].id;
+  let picks = 0;
+  for (let i = 0; i < 400; i++) {
+    const v = B.choose(b, cat, 1, rng, 0);
+    const r = rng() < (v.id === good ? 0.7 : 0.25) ? 1 : 0;
+    B.update(b, v.id, 0, r, v.g);
+    if (i >= 300 && v.id === good) picks++;
+  }
+  assert.ok(picks > 60, 'good variant chosen in most of the last 100 rounds: ' + picks);
+  assert.equal(B.choose(b, cat, 1, rng, 0).g.kind === 'breath', false, 'breath is never a level-1 corner card');
+});
+
+test('bandit keeps beliefs per context: what works after a tune-out is learned separately', () => {
+  const rng = U.seeded(8), b = B.newBandit(), cat = N.STARTER_CATALOG;
+  // in the fresh feed context check-in cards work; after a tune-out (context 1) only greying the page does
+  const works = (ctx, g) => (ctx === 0 ? (g.kind === 'card' ? 0.6 : 0.2) : (g.after === 'grey' ? 0.6 : 0.1));
+  const tally = { 0: 0, 1: 0 };
+  for (let i = 0; i < 1200; i++) {
+    const ctx = i % 2;
+    const v = B.choose(b, cat, 2, rng, ctx);
+    B.update(b, v.id, ctx, rng() < works(ctx, v.g) ? 1 : 0, v.g);
+    if (i >= 1000) tally[ctx] += ctx === 0 ? (v.g.kind === 'card' ? 1 : 0) : (v.g.after === 'grey' ? 1 : 0);
+  }
+  assert.ok(tally[0] > 55 && tally[1] > 55, JSON.stringify(tally));
+  // the map's starting beliefs: check-in cards start low after a tune-out
+  const bel = PO.beliefs('feed/habituated')['kind:card'];
+  assert.ok(bel[0] / (bel[0] + bel[1]) < 0.2);
+  // constraints from the response map are respected, with a fallback when nothing fits
+  for (let i = 0; i < 200; i++) {
+    const v = B.choose(b, cat, 2, rng, 1, { excludeKinds: ['card'], requireAfter: true });
+    assert.ok(v.g.kind !== 'card' && v.g.after !== 'none');
+  }
+  assert.ok(B.eligible({ variants: [cat.variants[0]] }, 2, { excludeKinds: ['card'], requireAfter: true }).length === 1, 'never left with nothing');
+});
+
+test('privacy: report shape, validation, and unbiased estimators', () => {
+  const rng = U.seeded(11);
+  const r = P.buildReport({ gradient: [0.5, -2, 0.1, 0, 3], examples: 12, siteCount: S.LIST.length,
+    siteVersion: S.VERSION, siteCategoryOf: () => 2, events: [{ gene: 3, level: 1, ctx: 0, r: 1 }, { gene: 404, level: 2, ctx: 4, r: 0 }], client: '1.1.0' }, rng);
+  assert.equal(P.validateReport(r, { siteCount: S.LIST.length }), null);
+  assert.equal(Object.keys(r).sort().join(','), 'client,e,g,s,schema,sv', 'no number the server chose, no answer count');
+  assert.equal(r.g.length, 5); assert.equal(r.e.length, 2);
+  assert.deepEqual(r.e.map((e) => e.slice(0, 3)), [[3, 1, 0], [404, 2, 4]], 'nudge genes, level, context; the last number is the randomised bit');
+  assert.match(P.validateReport(Object.assign({}, r, { e: [[405, 1, 0, 1]] })), /event/, 'gene index out of range');
+  assert.match(P.validateReport(Object.assign({}, r, { e: [[3, 1, 9, 1]] })), /event/, 'context out of range');
+  assert.match(P.validateReport(Object.assign({}, r, { e: [[3, 1, 1]] })), /event/, 'a 1.0 event is refused');
+  assert.match(P.validateReport(Object.assign({}, r, { url: 'x' })), /unexpected/);
+  assert.match(P.validateReport(Object.assign({}, r, { g: [99, 0, 0, 0, 0] })), /range/);
+  const none = P.buildReport({ gradient: [1, 1, 1, 1, 1], examples: 3, siteCount: 10, siteCategoryOf: () => 0 }, rng);
+  assert.equal(none.g, null, 'too few answers: no model update at all');
+  // randomised response estimators recover the truth on average
+  let ones = 0; const n = 50000;
+  for (let i = 0; i < n; i++) ones += P.rrBit(i < n * 0.3 ? 1 : 0, P.CFG.EPS_EVENT, rng);
+  assert.ok(Math.abs(P.rrBitEstimate(ones, n, P.CFG.EPS_EVENT) / n - 0.3) < 0.02);
+  const counts = [0, 0, 0];
+  for (let i = 0; i < n; i++) counts[P.kRR(i % 10 < 6 ? 0 : i % 10 < 8 ? 1 : 2, 3, P.CFG.EPS_SITE, rng)]++;
+  const est = P.kRREstimate(counts, P.CFG.EPS_SITE).map((c) => c / n);
+  assert.ok(Math.abs(est[0] - 0.6) < 0.02 && Math.abs(est[1] - 0.2) < 0.02 && Math.abs(est[2] - 0.2) < 0.02, JSON.stringify(est));
+  const bud = P.budget();
+  assert.ok(bud.model > 4 && bud.model < 5 && Math.abs(bud.site - Math.log(6)) < 0.01);
+});
+
+test('commit: stricter is instant, laxer waits, privacy is instant, cooling-off guards itself', () => {
+  const c = K.newCommit(), t = 1e12;
+  let r = K.propose(c, { limitMin: 3 }, t);
+  assert.deepEqual(r.applied, ['limitMin']);
+  r = K.propose(c, { limitMin: 15, strictness: 'strict' }, t);
+  assert.deepEqual(r.applied, ['strictness']); assert.equal(r.delayed[0].key, 'limitMin');
+  assert.equal(c.settings.limitMin, 3);
+  r = K.propose(c, { learning: 'share', serverUrl: 'https://dg.example.org/path' }, t);
+  assert.deepEqual(r.applied.sort(), ['learning', 'serverUrl']); assert.equal(c.settings.serverUrl, 'https://dg.example.org');
+  assert.equal(K.sanitize('serverUrl', 'http://evil.example'), '', 'plain http only for localhost');
+  r = K.propose(c, { cooloffMin: 60 }, t);
+  assert.deepEqual(r.applied, ['cooloffMin'], 'a longer cooling-off is stricter, so it applies at once');
+  r = K.propose(c, { cooloffMin: 10 }, t);
+  assert.equal(r.delayed[0].key, 'cooloffMin', 'lowering the cooling-off is itself delayed');
+  assert.equal(r.delayed[0].applyAt, t + 60 * U.MIN, 'by the cooling-off in force, not the new one');
+  K.tick(c, t + 9 * U.MIN); assert.equal(c.settings.limitMin, 3);
+  K.tick(c, t + 10 * U.MIN); assert.equal(c.settings.limitMin, 15, 'the limit was asked for under the 10-minute cooling-off');
+  K.tick(c, t + 60 * U.MIN); assert.equal(c.settings.cooloffMin, 10);
+  assert.equal(K.clampSettings({ limitMin: 999, strictness: 'x' }).limitMin, 20);
+});
+
+test('commit: there is no "none" cooling-off, a loosening in the heat of the moment waits an hour, and reset waits too', () => {
+  // the old loophole: one 10-minute wait to set the cooling-off to none, then every loosening was instant
+  assert.equal(K.sanitize('cooloffMin', 0), 10, 'none is not a choice any more');
+  assert.equal(K.clampSettings({ cooloffMin: 0 }).cooloffMin, 10, 'a saved "none" from 1.1 comes back as 10 minutes');
+  const c = K.newCommit(), t = 1e12;
+  assert.equal(K.propose(c, { cooloffMin: 0 }, t).delayed.length, 0, 'asking for none changes nothing');
+  let r = K.propose(c, { limitMin: 15 }, t, { hot: true });
+  assert.equal(r.delayed[0].applyAt, t + K.HOT_MIN * U.MIN, 'asked right after a nudge: at least an hour');
+  assert.equal(r.delayed[0].hot, true); assert.equal(c.pending.limitMin.hot, true, 'the waiting list can say why');
+  r = K.propose(c, { strictness: 'gentle' }, t);
+  assert.equal(r.delayed[0].applyAt, t + 10 * U.MIN, 'a calm change waits only the cooling-off');
+  r = K.propose(c, { strictness: 'strict' }, t, { hot: true });
+  assert.deepEqual(r.applied, ['strictness'], 'stricter is instant even in the heat of the moment');
+  r = K.propose(c, { blockList: ['x.com'] }, t, { hot: true });
+  assert.deepEqual(r.applied, ['blockList']);
+  r = K.propose(c, { blockList: [] }, t, { hot: true });
+  assert.equal(r.delayed[0].applyAt, t + 60 * U.MIN, 'taking a site off a list waits the hour too');
+  const c2 = K.newCommit(); c2.settings.cooloffMin = 1440;
+  assert.equal(K.propose(c2, { limitMin: 15 }, t, { hot: true }).delayed[0].applyAt, t + 1440 * U.MIN, 'a longer cooling-off is never shortened');
+  // pauses: the two quick ones stay instant (the small way out), the rest wait the hour when hot
+  const c3 = K.newCommit(), d = new Date(2026, 10, 5, 10).getTime();
+  assert.equal(K.requestPause(c3, 15, d, { hot: true }).now, true);
+  assert.equal(K.requestPause(c3, 15, d, { hot: true }).now, true);
+  const p3 = K.requestPause(c3, 15, d, { hot: true });
+  assert.equal(p3.now, false); assert.equal(p3.applyAt, d + 60 * U.MIN); assert.equal(p3.hot, true);
+  // resetting what it learned is a loosening that waits like one
+  const c4 = K.newCommit();
+  assert.equal(K.proposeReset(c4, t), t + 10 * U.MIN);
+  assert.deepEqual(K.tick(c4, t + 5 * U.MIN), []);
+  assert.deepEqual(K.tick(c4, t + 11 * U.MIN), ['reset']);
+  assert.equal(c4.settings.reset, undefined, 'nothing leaks into the settings');
+  // the picture shield: on by default, turning it off is laxer, the blur list works like the block list
+  assert.equal(K.defaults().shieldAdult, true);
+  const c5 = K.newCommit();
+  assert.equal(K.propose(c5, { shieldAdult: false }, t).delayed[0].key, 'shieldAdult');
+  K.propose(c5, { blurList: ['https://www.Instagram.com/explore'] }, t);
+  assert.equal(K.blurred(c5, 'www.instagram.com.'), 'instagram.com');
+  assert.equal(K.blurred(c5, 'example.com'), '');
+});
+
+test('commit: two quick pauses a day, then pauses wait; breaks end and can be extended once', () => {
+  const c = K.newCommit(), t = new Date(2026, 10, 5, 10).getTime();
+  assert.equal(K.requestPause(c, 15, t).now, true);
+  assert.equal(K.requestPause(c, 10, t).now, true);
+  const third = K.requestPause(c, 15, t);
+  assert.equal(third.now, false); assert.equal(third.applyAt, t + 10 * U.MIN);
+  const long = K.requestPause(c, 60, t + U.DAY);
+  assert.equal(long.now, false, 'an hour-long pause always goes through the cooling-off');
+  K.setIntent(c, 'youtube.com', 'break', t, 10);
+  assert.equal(K.breakOver(c, 'youtube.com', t + 9 * U.MIN), false);
+  assert.equal(K.breakOver(c, 'youtube.com', t + 10 * U.MIN), true);
+  assert.equal(K.endBreak(c, 'youtube.com', 'extend', t + 10 * U.MIN), true);
+  assert.equal(K.breakOver(c, 'youtube.com', t + 11 * U.MIN), false);
+  K.endBreak(c, 'youtube.com', 'extend', t + 12 * U.MIN); // second extension is refused, the break simply ends
+  assert.equal(K.breakOver(c, 'youtube.com', t + 12 * U.MIN), false);
+  assert.equal(K.intentOf(c, 'youtube.com', t + 12 * U.MIN), null);
+});
+
+// meter helpers
+const feedWin = (t, o) => Object.assign({ ts: t, host: 'www.reddit.com', site: 'reddit.com', dur: 5, activeSecs: 5, scrollPx: 900, scrollEvents: 12, itemsSeen: 1, itemsInView: 6, mediaShare: 0.8, textShare: 0.05, shapeSamples: 5 }, o);
+const artWin = (t, o) => Object.assign({ ts: t, host: 'docs.python.org', site: 'python.org', dur: 5, activeSecs: 3, scrollPx: 200, itemsSeen: 0, itemsInView: 0.3, mediaShare: 0.01, textShare: 0.45, shapeSamples: 5 }, o);
+const settings = (o) => Object.assign(K.defaults(), { limitMin: 2 }, o);
+const ctxOf = (st, extra) => Object.assign({ settings: st, score: (f, site) => M.score(f, { site }, M.SEED) }, extra);
+function runUntilNudge(S, st, t0, mk = feedWin, max = 400, extra) {
+  let t = t0;
+  for (let i = 0; i < max; i++) { t += 5000; const r = MT.push(S, mk(t), ctxOf(st, extra)); if (r.nudge) return { nudge: r.nudge, t }; }
+  return { nudge: null, t };
+}
+
+test('meter: chatting and typing never fill the meter or bring a nudge; a resting site stays open on its messages', () => {
+  const st = settings({ limitMin: 2 }), T = new Date(2026, 10, 5, 9).getTime();
+  // Instagram DMs: a message list full of avatars looks exactly like a feed to the page-shape model
+  const dm = (t, o) => feedWin(t, Object.assign({ host: 'www.instagram.com', site: 'instagram.com', chat: 1, talk: 1 }, o));
+  let S = MT.newMeter(), t = T, nudged = false, filled = 0;
+  for (let i = 0; i < 120; i++) { t += 5000; const r = MT.push(S, dm(t), ctxOf(st)); nudged = nudged || !!r.nudge; filled = Math.max(filled, r.meter); }
+  assert.equal(nudged, false, '10 minutes in the DMs: no nudge'); assert.equal(filled, 0, 'and the meter never filled');
+  assert.ok(S.day.focusSec > 500 && S.day.driftSec === 0, 'it counts as purposeful time');
+  // typing a comment on a feed: the window counts as talking, and a nudge that is due waits until the typing stops
+  S = MT.newMeter(); t = T;
+  const due = runUntilNudge(MT.newMeter(), st, T); // how long the plain feed takes
+  for (let i = 0; i < 400; i++) { t += 5000; if (t >= due.t - 5000) break; MT.push(S, feedWin(t), ctxOf(st)); }
+  let r = MT.push(S, feedWin(t += 5000, { talk: 1, editKeys: 30 }), ctxOf(st));
+  assert.equal(r.nudge, null, 'not while typing');
+  r = MT.push(S, feedWin(t += 5000), ctxOf(st));
+  assert.equal(r.nudge, null, 'not in the seconds right after the typing stops');
+  let later = null;
+  for (let i = 0; i < 10 && !later; i++) later = MT.push(S, feedWin(t += 5000), ctxOf(st)).nudge;
+  assert.ok(later, 'it comes once the typing has stopped for ' + MT.TALK_HOLD + ' s and the scrolling goes on');
+  // a resting site: the feed is covered, the messages are not
+  S = MT.newMeter(); t = T;
+  S.rest['instagram.com'] = { until: t + 10 * U.MIN, minutes: 10, since: t };
+  assert.equal(MT.push(S, feedWin(t += 5000, { host: 'www.instagram.com', site: 'instagram.com' }), ctxOf(st)).block.kind, 'rest');
+  assert.equal(MT.push(S, dm(t += 5000), ctxOf(st)).block, null, 'its DMs stay open');
+});
+
+test('easing off: two pushbacks in a day make every nudge gentler until midnight, and nudges still come', () => {
+  const T = new Date(2026, 10, 5, 9).getTime();
+  const S = MT.newMeter();
+  assert.equal(MT.notePushback(S, T), false, 'one pushback is not enough');
+  assert.equal(MT.easing(S, T), false);
+  assert.equal(MT.notePushback(S, T + 60000), true, 'the second one starts it');
+  assert.equal(MT.notePushback(S, T + 120000), false, 'and says so only once');
+  assert.equal(MT.easing(S, T + 8 * U.HOUR), true);
+  // strict would normally dim from the first nudge and ask for typing by the third
+  const st = settings({ strictness: 'strict' });
+  let t = T + 180000; const seen = [];
+  for (let i = 0; i < 4; i++) {
+    const r = runUntilNudge(S, st, t);
+    assert.ok(r.nudge, 'nudges still come');
+    seen.push(r.nudge); t = r.t;
+    assert.equal(S.meter, 0, 'the next one only after a full limit');
+  }
+  for (const n of seen) {
+    assert.ok(n.level <= 2 && n.countdown === 0 && n.ackCountdown === 0 && !n.typed && n.allowAck, JSON.stringify(n.plan));
+    assert.ok(n.plan.soften && n.plan.rules.includes('rule-ease'));
+  }
+  // a site you keep coming back to still closes for a while when easing off (easing used to cancel that, which made
+  // it worth faking); the gentleness is in the voice, the waits and the typing
+  const h = PO.newSiteHist(); h.left = t - 60000; h.backs = [t - 2000, t - 1000];
+  const pl = PO.plan({ level: 2, typed: true, breaks: 0, ease: true }, { state: 'back', medium: 'feed' }, h, st, t, U.dayKey(t));
+  assert.deepEqual([pl.rest, pl.typed, pl.allowAck], [10, false, true]);
+  const plain = PO.plan({ level: 2, typed: true, breaks: 0 }, { state: 'back', medium: 'feed' }, h, st, t, U.dayKey(t));
+  assert.equal(plain.rest > 0, true, 'without easing it would close the site for a while');
+  assert.equal(plain.restWhy, 'back', 'and it knows which rule did it, so the screen can say so');
+  // the next day is normal again, and pushbacks on different days do not add up
+  assert.equal(MT.easing(S, T + 24 * U.HOUR), false);
+  const S2 = MT.newMeter();
+  MT.notePushback(S2, T); assert.equal(MT.notePushback(S2, T + 24 * U.HOUR), false);
+});
+
+test('"Back to …" titles: no unread count, no site name, cut at a word, never empty, never splitting an emoji', () => {
+  const c = (t) => U.cleanTitle(t, 'docs.google.com');
+  assert.equal(c('(3) Inbox - someone@gmail.com - Gmail'), 'Inbox');
+  assert.equal(c('Quarterly report - Google Docs'), 'Quarterly report');
+  assert.equal(c('Chapter 3: Methods | Overleaf, Online LaTeX Editor'), 'Chapter 3: Methods');
+  assert.equal(c('How to reverse a list in Python without creating a copy - Stack Overflow'), 'How to reverse a list in…');
+  assert.equal(c(''), 'docs.google.com'); assert.equal(c('   '), 'docs.google.com');
+  // a page without a title: the browser shows its address instead, which is no label
+  assert.equal(U.cleanTitle('work-audit.com:8766/article.html?w=3', 'work-audit.com', 0, 'https://www.work-audit.com:8766/article.html?w=3'), 'work-audit.com');
+  assert.equal(U.cleanTitle('https://example.org/a/b', 'example.org', 0, 'https://example.org/a/b'), 'example.org');
+  assert.equal(U.cleanTitle('Example Domain', 'example.org', 0, 'https://example.org/'), 'Example Domain', 'a real title stays');
+  assert.equal(c('"Quoted title"'), 'Quoted title', 'its own quotes go, so there are never two pairs');
+  assert.equal(c('‮evil reversed‬ text'), 'evil reversed text', 'direction overrides are taken out');
+  assert.ok(Array.from(c('😀'.repeat(40))).every((ch) => ch === '😀' || ch === '…'), 'an emoji is never cut in half');
+  assert.ok(Array.from(c('x'.repeat(60))).length <= 29);
+});
+
+test('abuse: one daily allowance of free time covers every way out, so nothing can be pressed again and again', () => {
+  const t0 = new Date(2026, 10, 5, 9).getTime();
+  // the popup's planned break used to have no limit at all: press 15 minutes, and again when it ends
+  let C = K.newCommit(), t = t0, got = 0;
+  for (let i = 0; i < 50; i++) { const r = K.startBreak(C, 'reddit.com', 15, t, 'break'); if (r.ok) got += 15; t += 16 * U.MIN; }
+  assert.equal(got, 30, 'two 15-minute breaks on the default 30-minute budget, then none');
+  assert.equal(K.freeLeft(C, t), 0);
+  // hopping between sites with the arrival bar's breaks draws from the same allowance
+  C = K.newCommit(); got = 0;
+  for (const site of ['reddit.com', 'x.com', 'youtube.com', 'instagram.com', 'tiktok.com']) { if (K.startBreak(C, site, 15, t0, 'break').ok) got += 15; }
+  assert.equal(got, 30, 'four sites in an hour used to give 60 minutes');
+  // only lengths that fit: with 8 minutes left a 15-minute break is refused, a 5-minute one is not
+  C = K.newCommit(); K.spendFree(C, 22, t0, 'keep');
+  assert.equal(K.startBreak(C, 'x.com', 15, t0).ok, false);
+  assert.equal(K.startBreak(C, 'x.com', 5, t0).ok, true);
+  // a new day, a new allowance
+  assert.equal(K.freeLeft(C, t0 + U.DAY), 30);
+  // the extra 2 minutes of a break are free time too
+  C = K.newCommit(); K.startBreak(C, 'x.com', 15, t0); K.spendFree(C, 15, t0, 'keep');
+  assert.equal(K.endBreak(C, 'x.com', 'extend', t0 + 15 * U.MIN), false, 'none left: no extension');
+});
+
+test('abuse: asking for a pause every time the last one ends cannot fill the day', () => {
+  const t0 = new Date(2026, 10, 5, 9).getTime();
+  const C = K.newCommit();
+  let paused = 0;
+  for (let t = t0; t < t0 + 15 * U.HOUR; t += U.MIN) {
+    K.tick(C, t);
+    if (K.isPaused(C, t)) { paused++; continue; }
+    if (!C.pause.pending) K.requestPause(C, 15, t); // ask again the moment it is possible
+  }
+  // two quick pauses (30), then each further one waits 1 h, 2 h, 4 h, 8 h: about 3 more in a 15-hour day
+  assert.ok(paused <= 90, 'paused for ' + paused + ' minutes in 15 hours (it used to be 15 in every 25 minutes: 9 hours)');
+  assert.ok(paused >= 30, 'the two quick pauses still work');
+});
+
+test('abuse: "Keep going", "That\'s wrong", a closed site opened early, easing off', () => {
+  const st = settings({ limitMin: 2 }), T = new Date(2026, 10, 5, 9).getTime();
+  // "Keep going" once the day's free time is used up: 2 minutes, and the nudge asks for the typed sentence
+  let S = MT.newMeter();
+  let r = MT.applyAction(S, 'keep', T, 'x.com', st, { freeOut: true });
+  assert.equal(r.minutes, 2); assert.equal(S.snoozeUntil, T + 2 * U.MIN);
+  r = MT.applyAction(MT.newMeter(), 'keep', T, 'x.com', st, {});
+  assert.equal(r.minutes, st.snoozeMin);
+  const h0 = PO.newSiteHist();
+  const out = PO.plan({ level: 1, typed: false, breaks: 0, freeOut: true }, { state: 'fresh', medium: 'feed' }, h0, st, T, U.dayKey(T));
+  assert.ok(out.typed && out.noBreakChip && out.excludePrimary.indexOf('break') >= 0 && out.rules.includes('rule-free-time'));
+  assert.equal(MT.applyAction(MT.newMeter(), 'break', T, 'x.com', st, { freeOut: true, fresh: true }).ok, false, 'no break once it is used up');
+  // "That's wrong": only the first tap in an hour buys quiet (it once grew 10, 20, 30, then shrank 10, 5), none once
+  // free time is out, and after two taps in a day the button is gone on that site until midnight
+  S = MT.newMeter(); const big = settings({ overridesPerHour: 4 });
+  assert.equal(MT.wrongHidden(S, 'reddit.com', T), false);
+  const q = [1, 2, 3].map((i) => MT.applyAction(S, 'wrong', T + i * 1000, 'reddit.com', big, {}).minutes);
+  assert.deepEqual(q, [10, 0, 0]);
+  assert.equal(MT.wrongHidden(S, 'reddit.com', T + 5000), true, 'gone after two taps today');
+  assert.equal(MT.wrongHidden(S, 'x.com', T + 5000), false, 'only on that site');
+  assert.equal(MT.wrongHidden(S, 'reddit.com', T + U.DAY), false, 'back tomorrow');
+  const S1 = MT.newMeter(); MT.applyAction(S1, 'wrong', T, 'reddit.com', big, {});
+  assert.equal(MT.wrongHidden(S1, 'reddit.com', T + 1000), false, 'one tap leaves it');
+  assert.equal(MT.applyAction(MT.newMeter(), 'wrong', T, 'reddit.com', big, { freeOut: true }).minutes, 0);
+  // a closed site opened early: open for the "Keep going" time, then closed again for the rest of its time
+  S = MT.newMeter(); S.rest['reddit.com'] = { until: T + 30 * U.MIN, minutes: 30, since: T };
+  r = MT.liftBlock(S, 'reddit.com', T, st, {});
+  assert.equal(r.minutes, st.snoozeMin);
+  assert.equal(MT.resting(S, 'reddit.com', T + 60000), null, 'open for now');
+  assert.ok(MT.resting(S, 'reddit.com', T + (st.snoozeMin + 1) * U.MIN), 'closed again afterwards (one "Keep going" used to cancel all 30 minutes)');
+  // easing off: at most 2 days in any 7
+  S = MT.newMeter(); let days = 0;
+  for (let d = 0; d < 7; d++) { const t = T + d * U.DAY; MT.notePushback(S, t); if (MT.notePushback(S, t + 1000)) days++; }
+  assert.equal(days, 2);
+  // hopping from one feed to the next: each closure today is longer than the last, on any site
+  const hb = PO.newSiteHist(); hb.left = T - 60000; hb.backs = [T - 2000, T - 1000];
+  const third = PO.plan({ level: 2, typed: false, breaks: 0, restsToday: 2 }, { state: 'back', medium: 'feed' }, hb, st, T, U.dayKey(T));
+  assert.equal(third.rest, 30, 'a fresh site still closes for 30 minutes after two closures elsewhere today');
+});
+
+test('abuse: tapping "I\'m focused" again and again on a feed does not teach it that feeds are fine', () => {
+  const Lr = L.newLearner(), t = new Date(2026, 10, 5, 9).getTime();
+  const z = M.standardize(M.inputs({ itemsInView: 6, mediaShare: 0.8, textShare: 0.05, itemsSeen: 1 }), M.SEED);
+  const ex = { z, site: 'reddit.com', hb: 3, prior: 0.8, intent: 0, global: M.globalLogit(z, M.SEED) };
+  for (let i = 0; i < 30; i++) L.learn(Lr, ex, 'focused', t + i * 1000, 0);
+  const once = L.newLearner(); L.learn(once, ex, 'focused', t, 0);
+  const P = Lr.personal;
+  assert.equal(P.site['reddit.com'], once.personal.site['reddit.com'], 'thirty taps in a day count as one');
+  assert.equal(P.b, 0, 'nothing leaks into every other site'); assert.ok(P.w.every((x) => x === 0));
+});
+
+test('meter: escalation ladders for standard, strict and gentle', () => {
+  const T = new Date(2026, 10, 5, 9).getTime();
+  let S = MT.newMeter(), t = T; const seq = [];
+  for (let i = 0; i < 5; i++) { const r = runUntilNudge(S, settings(), t); seq.push([r.nudge.level, r.nudge.countdown]); t = r.t; }
+  assert.deepEqual(seq, [[1, 0], [2, 10], [2, 20], [2, 40], [2, 60]]);
+  S = MT.newMeter();
+  const s1 = runUntilNudge(S, settings({ strictness: 'strict' }), T);
+  assert.deepEqual([s1.nudge.level, s1.nudge.countdown], [2, 10]);
+  S = MT.newMeter(); t = T; const g = [];
+  for (let i = 0; i < 3; i++) { const r = runUntilNudge(S, settings({ strictness: 'gentle' }), t); g.push(r.nudge.level); t = r.t; }
+  assert.deepEqual(g, [1, 1, 1]);
+});
+
+test('private windows: the normal windows\' nudges and feed time today count, so switching is not a fresh start', () => {
+  const T = new Date(2026, 10, 5, 9).getTime();
+  // a fresh (private) meter alone starts the ladder at a corner card
+  assert.equal(runUntilNudge(MT.newMeter(), settings(), T).nudge.level, 1);
+  // after two nudges in normal windows this hour (one of them dimmed), its first nudge is the next step up the ladder
+  const a = runUntilNudge(MT.newMeter(), settings(), T, feedWin, 400, { other: { nudges: 2, high: 1, driftSec: 0, rests: 0 } });
+  assert.deepEqual([a.nudge.level, a.nudge.countdown], [2, MT.WAITS[1]]);
+  // and the day's feed budget already used up in normal windows makes it ask for the typed sentence
+  const st = settings({ budgetMin: 30 });
+  const b = runUntilNudge(MT.newMeter(), st, T, feedWin, 400, { other: { nudges: 1, high: 0, driftSec: 31 * 60, rests: 0 } });
+  assert.equal(b.nudge.level, 3);
+  assert.ok(b.nudge.typed && b.nudge.overBudget);
+});
+
+test('meter: first nudge after the limit, two visible tabs do not double-count, tab gate holds', () => {
+  const T = new Date(2026, 10, 5, 9).getTime();
+  let S = MT.newMeter();
+  const r = runUntilNudge(S, settings(), T);
+  assert.ok(r.t - T >= 120000 && r.t - T <= 135000, 'nudge at about 2 minutes: ' + (r.t - T));
+  // two feeds visible side by side (two windows every 5 s): the meter must still fill by elapsed time
+  S = MT.newMeter(); let t = T, at = null;
+  const xWin = (tt) => feedWin(tt, { host: 'x.com', site: 'x.com' });
+  for (let i = 0; i < 100 && !at; i++) {
+    t += 5000;
+    const a = MT.push(S, feedWin(t), ctxOf(settings({ limitMin: 3 })));
+    const b = MT.push(S, xWin(t + 10), ctxOf(settings({ limitMin: 3 })));
+    if (a.nudge || b.nudge) at = t;
+  }
+  assert.ok(at !== null && at - T >= 170000 && at - T <= 190000, 'two windows at once must not double the fill rate: ' + (at - T));
+  // a feed you are scrolling next to an idle visible document: still fills at the normal rate
+  S = MT.newMeter(); t = T; at = null;
+  const idleDoc = (tt) => artWin(tt, { activeSecs: 0, scrollPx: 0 });
+  for (let i = 0; i < 100 && !at; i++) {
+    t += 5000;
+    const a = MT.push(S, feedWin(t), ctxOf(settings({ limitMin: 3 })));
+    const b = MT.push(S, idleDoc(t + 2500), ctxOf(settings({ limitMin: 3 })));
+    if (a.nudge || b.nudge) at = t;
+  }
+  assert.ok(at !== null && at - T <= 190000, 'idle second window does not slow the meter: ' + (at - T));
+  // feed for 3 minutes, then the user switches to an article: no nudge on the article tab
+  S = MT.newMeter(); t = T;
+  for (let i = 0; i < 20; i++) { t += 5000; MT.push(S, feedWin(t), ctxOf(settings({ limitMin: 2 }))); }
+  let fired = false;
+  for (let i = 0; i < 12; i++) { t += 5000; if (MT.push(S, artWin(t), ctxOf(settings({ limitMin: 2 }))).nudge) fired = true; }
+  assert.equal(fired, false, 'tab gate: the article tab does not look like a feed');
+});
+
+test('meter: keep going spends an override and snoozes; repeated Got it waits; That\'s wrong quiets only while one is left', () => {
+  const T = new Date(2026, 10, 5, 9).getTime(), st = settings({ overridesPerHour: 2 });
+  const S = MT.newMeter();
+  let r = runUntilNudge(S, st, T);
+  assert.equal(MT.applyAction(S, 'keep', r.t, 'reddit.com', st).ok, true);
+  const r2 = runUntilNudge(S, st, r.t);
+  assert.ok(r2.t - r.t >= st.snoozeMin * 60000, 'no nudge during the snooze');
+  const w = MT.applyAction(S, 'wrong', r2.t, 'reddit.com', st);
+  assert.equal(w.quiet, true, 'one "Keep going" was left, so "That\'s wrong" buys quiet');
+  const r3 = runUntilNudge(S, st, r2.t);
+  assert.ok(r3.t - r2.t >= 10 * 60000, 'site quiet for 10 minutes');
+  assert.equal(MT.applyAction(S, 'keep', r3.t, 'reddit.com', st).ok, false, 'two per hour, both spent');
+  const w2 = MT.applyAction(S, 'wrong', r3.t + 1, 'reddit.com', st);
+  assert.equal(w2.quiet, false, 'no "Keep going" left: recorded and learned, but no quiet (rule-wrong)');
+  const S2 = MT.newMeter(), st2 = settings({ overridesPerHour: 4 });
+  const a = runUntilNudge(S2, st2, T);
+  MT.applyAction(S2, 'ack', a.t, 'reddit.com', st2, { latencySec: 6 });
+  const b = runUntilNudge(S2, st2, a.t, feedWin, 400, {});
+  assert.ok(b.nudge, 'nudged again');
+  assert.equal(b.nudge.allowAck, false, 'a "Got it" followed by more scrolling: the next nudge has no free dismiss');
+});
+
+test('response map: a tune-out switches tactics, returns start half full, and repeats make the site rest', () => {
+  const T = new Date(2026, 10, 5, 9).getTime(), st = settings({ overridesPerHour: 3 });
+  const S = MT.newMeter();
+  const ctxS = ctxOf(st);
+  let t = T, n1 = null;
+  for (let i = 0; i < 400 && !n1; i++) { t += 5000; n1 = MT.push(S, feedWin(t), ctxS).nudge; }
+  assert.equal(n1.ctx.key, 'feed/fresh'); assert.equal(n1.allowAck, true);
+  MT.markShown(S, 'reddit.com', 'card', t);
+  MT.applyAction(S, 'ack', t, 'reddit.com', st, { latencySec: 2 });
+  let spent = null;
+  for (let i = 0; i < 3; i++) { t += 5000; spent = MT.push(S, feedWin(t), ctxS).spent || spent; }
+  assert.ok(spent && spent.left === 2, '"Got it" plus a minute more of scrolling spends a "Keep going": ' + JSON.stringify(spent));
+  let n2 = null;
+  for (let i = 0; i < 400 && !n2; i++) { t += 5000; n2 = MT.push(S, feedWin(t), ctxS).nudge; }
+  assert.equal(n2.ctx.key, 'feed/habituated');
+  assert.ok(n2.level >= 2 && n2.allowAck === false);
+  assert.deepEqual(n2.plan.excludeKinds, ['card'], 'never the kind you just tuned out');
+  assert.equal(n2.plan.requireAfter, true, 'the page changes if you stay');
+  assert.ok(n2.typed === false, 'one reflex is not yet two');
+  // two more tune-outs within the hour, and the site rests
+  let rest = null;
+  for (let k = 0; k < 3 && !rest; k++) {
+    MT.applyAction(S, 'wrong', t, 'reddit.com', settings({ overridesPerHour: 0 }));
+    for (let i = 0; i < 400 && !rest; i++) {
+      t += 5000;
+      const r = MT.push(S, feedWin(t), ctxS);
+      if (r.block && r.block.fresh) rest = r.block;
+      else if (r.nudge) break;
+    }
+  }
+  assert.ok(rest && rest.kind === 'rest' && rest.minutes === 10, 'third tune-out within the hour rests the site for 10 minutes: ' + JSON.stringify(rest));
+  t += 5000;
+  assert.equal(MT.push(S, feedWin(t), ctxS).block.kind, 'rest', 'still resting');
+  assert.equal(MT.liftBlock(S, 'reddit.com', t, st).ok, false, 'each tune-out spent a "Keep going": none left to lift it');
+  assert.equal(MT.liftBlock(S, 'reddit.com', t, settings({ overridesPerHour: 4 })).ok, true, 'with one left, a "Keep going" lifts it');
+  assert.equal(MT.push(S, feedWin(t + 5000), ctxS).block, null);
+  // leaving on a nudge, then coming back within 30 minutes: the meter starts half full and the context is "came back"
+  const S3 = MT.newMeter();
+  let t3 = T, n = null;
+  for (let i = 0; i < 400 && !n; i++) { t3 += 5000; n = MT.push(S3, feedWin(t3), ctxS).nudge; }
+  MT.applyAction(S3, 'close', t3, 'reddit.com', st);
+  t3 += 5 * U.MIN;
+  let ret = false, back = null;
+  for (let i = 0; i < 400 && !back; i++) { t3 += 5000; const r = MT.push(S3, feedWin(t3), ctxS); ret = ret || r.ret; back = r.nudge; }
+  assert.ok(ret, 'the return is noticed');
+  assert.equal(back.ctx.key, 'feed/back'); assert.equal(back.allowAck, false);
+});
+
+test('response map: responses are told apart by behaviour, and the map is consistent', () => {
+  assert.deepEqual(PO.checkMap(), []);
+  const c = PO.classify;
+  assert.equal(c({ action: 'close', leftSec: 2 }), 'left');
+  assert.equal(c({ action: 'close', leftSec: 2, back10: true }), 'cameBack');
+  assert.equal(c({ action: 'back', leftSec: 3, movedFeed: true }), 'movedFeed');
+  assert.equal(c({ action: 'ack', latencySec: 6, leftSec: 200 }), 'leftLater');
+  assert.equal(c({ action: 'ack', latencySec: 6, keptScrolling: true }), 'tunedOut');
+  assert.equal(c({ action: 'ack', latencySec: 1.5 }), 'tunedOut', 'a reflex');
+  assert.equal(c({ action: 'ack', latencySec: 8, settledShare: 0.9 }), 'settled');
+  assert.equal(c({ action: null, keptScrolling: false, settledShare: 0 }), 'tunedOut', 'no answer and still there');
+  assert.equal(c({ action: 'keep' }), 'keptGoing');
+  assert.equal(c({ action: 'close', leftSec: 2, paused: true }), 'pushedBack');
+  assert.equal(c({ action: 'wrong', leftSec: 2 }), 'wrong');
+  assert.equal(PO.rewardOf('wrong'), null);
+  assert.equal(PO.rewardOf('left'), 1);
+  // every gene value the map names exists, and every context has a node
+  for (const n of PO.NODES.filter((x) => x.gene && x.gene.indexOf(':') > 0)) {
+    const [g, v] = n.gene.split(':');
+    assert.ok(N.GENES[g] && N.GENES[g].map(String).indexOf(v) >= 0, n.id + ' ' + n.gene);
+  }
+  assert.equal(PO.CONTEXTS.length, P.CONTEXTS);
+  // gentle never rests or locks
+  const h = PO.newSiteHist(), now = 1e12; h.tuned = [now - 1000, now - 2000, now - 3000];
+  const pl = PO.plan({ level: 1 }, { state: 'habituated' }, h, { strictness: 'gentle' }, now, 'd');
+  assert.equal(pl.rest, 0); assert.equal(pl.level, 1);
+});
+
+test('migration: v0.4 answers become examples with the page shape of the minute before', () => {
+  const t0 = new Date(2026, 9, 20, 15).getTime();
+  const wins = [];
+  for (let i = 0; i < 12; i++) wins.push({ t: t0 + i * 5000, dur: 5, host: 'www.reddit.com', itemsInView: 6, mediaShare: 0.7, textShare: 0.05, itemsSeen: 1, shapeSamples: 5 });
+  wins.push({ t: t0, dur: 5, host: 'www.reddit.com', synthetic: true, itemsInView: 0, mediaShare: 0, textShare: 0, itemsSeen: 0, shapeSamples: 5 });
+  const fb = [{ t: t0 + 60000, kind: 'nudge-shown', host: 'www.reddit.com' }, { t: t0 + 61000, kind: 'nudge-action', action: 'ack', host: 'www.reddit.com' },
+    { t: t0 + 62000, kind: 'user', action: 'drifting', host: 'www.reddit.com' }, { t: t0 + 63000, kind: 'user', action: 'focused', host: 'newtab' }];
+  const ex = MG.examples(wins, fb);
+  assert.equal(ex.length, 2, 'the answer on a new tab has no windows and is skipped');
+  assert.deepEqual(ex.map((e) => e.label), ['ack', 'drifting']);
+  assert.equal(ex[0].site, 'reddit.com');
+  assert.ok(Math.abs(ex[0].f.itemsInView - 6) < 1e-9 && Math.abs(ex[0].f.itemsSeen - 0.2) < 1e-9, 'synthetic windows are ignored');
+  assert.equal(MG.signature(fb), 'v0:3:' + (t0 + 61000) + ':' + (t0 + 63000));
+  assert.equal(MG.looksLikeWindows(wins), true); assert.equal(MG.looksLikeFeedback(wins), false);
+});
+
+test('meter: breaks and pauses hold the meter; a task intent fills it twice as fast', () => {
+  const T = new Date(2026, 10, 5, 9).getTime();
+  let S = MT.newMeter();
+  const none = runUntilNudge(S, settings(), T, feedWin, 100, { intent: { kind: 'break' } });
+  assert.equal(none.nudge, null);
+  assert.ok(S.day.breakSec > 0 && S.day.driftSec === 0);
+  S = MT.newMeter();
+  const fast = runUntilNudge(S, settings({ limitMin: 4 }), T, feedWin, 400, { intent: { kind: 'task' } });
+  assert.ok(fast.t - T <= 130000, 'here-for-one-thing halves the limit: ' + (fast.t - T));
+});
+
+test('nudge rendering never leaves a placeholder and falls back when there is no tab to go back to', () => {
+  for (const v of N.STARTER_CATALOG.variants) {
+    const out = N.render(v, { site: 'reddit.com', mins: 6, limit: 5, scrollPx: 30000, viewportH: 900, plan: 'stand up and stretch', backTitle: '' });
+    assert.ok(!/\{\w+\}/.test(out.title + out.body), out.title + out.body);
+    if (v.g.primary === 'back') assert.equal(out.primary, 'close');
+  }
+  assert.equal(N.validateCatalog({ version: 1, variants: [{ id: 1, g: { kind: 'evil', tone: 'warm', delay: 0, primary: 'close' }, a: 1, b: 1 }] }), null);
+  const ok = N.validateCatalog({ version: 2, variants: [{ id: 9, g: { kind: 'card', tone: 'warm', delay: 3, primary: 'close' }, a: 4, b: 2, extra: '<script>' }] });
+  assert.equal(ok, null, 'a 1.0 variant (no after-effect gene) is dropped');
+  const ok2 = N.validateCatalog({ version: 2, variants: [{ id: 9, g: { kind: 'card', tone: 'warm', delay: 3, primary: 'close', after: 'grey' }, a: 4, b: 2, extra: '<script>' }] });
+  assert.deepEqual(Object.keys(ok2.variants[0]).sort(), ['a', 'b', 'c', 'g', 'id']);
+  const grey = N.render(ok2.variants[0], { site: 'x.com', mins: 3, limit: 5 });
+  assert.equal(grey.after, 'grey'); assert.match(grey.afterLine, /x\.com goes grey/);
+});
+
+test('a known video category replaces the site terms, both when scoring and when learning', () => {
+  const l = L.newLearner();
+  const f = { itemsInView: 0.5, mediaShare: 0.55, textShare: 0.05, itemsSeen: 0 };
+  const z = M.standardize(M.inputs(f), M.SEED);
+  const ex = { z, site: 'youtube.com', hb: 3, cat: 'Education', global: M.globalLogit(z, M.SEED) };
+  for (let i = 0; i < 5; i++) L.learn(l, ex, 'wrong', 1e12 + i, 0);
+  assert.equal(l.personal.site['youtube.com'], undefined, 'answers on lecture pages do not move the youtube.com offset');
+  assert.ok(l.personal.cat['Education'] < 0);
+  l.personal.site['youtube.com'] = 1.5; // e.g. learned from Shorts
+  const s = M.score(f, { site: 'youtube.com', cat: 'Education', prior: 0.8 }, M.SEED, l.personal);
+  assert.equal(s.parts.site, 0); assert.equal(s.parts.prior, 0);
+  assert.ok(M.score(f, { site: 'youtube.com' }, M.SEED, l.personal).parts.site === 1.5, 'without a category the site offset applies');
+});
+
+test('the shared model learns from its own prediction, not the residual after the personal layer', () => {
+  const l = L.newLearner();
+  const z = M.standardize(M.inputs({ itemsInView: 6, mediaShare: 0.7, textShare: 0.06, itemsSeen: 0.25 }), M.SEED);
+  const ex = { z, site: 'pinterest.com', hb: 2, global: M.globalLogit(z, M.SEED) };
+  l.personal.site['pinterest.com'] = -2; // the personal layer already says "fine for this person"
+  L.learn(l, ex, 'wrong', 1e12, 0);
+  const gBias = l.acc.g0[4];
+  assert.ok(gBias > 0.9, 'global error stays large (the global model alone still says feed): ' + gBias);
+});
+
+test('only randomly picked nudges are reported, and over-long updates are refused', () => {
+  const rng = U.seeded(4), b = B.newBandit(), cat = N.STARTER_CATALOG;
+  let ex = 0;
+  for (let i = 0; i < 2000; i++) { const v = B.choose(b, cat, 2, rng); if (v.explore) ex++; }
+  assert.ok(Math.abs(ex / 2000 - B.EXPLORE) < 0.03, 'explore share ' + ex / 2000);
+  const t = new Date(2026, 10, 5, 12).getTime();
+  B.logEvent(b, { t, id: 1, level: 1, r: 1, x: true }, t);
+  B.logEvent(b, { t, id: 2, level: 1, r: 0, x: false }, t);
+  assert.deepEqual(B.eventsOn(b, U.dayKey(t)).map((e) => e.id), [1]);
+  const long = { schema: 3, client: 't', g: [7, 7, -7, 7, 0], s: [0, 0], sv: 1, e: [] };
+  assert.match(P.validateReport(long), /too long/);
+  let refused = 0;
+  for (let i = 0; i < 5000; i++) {
+    const r = P.buildReport({ gradient: [1, 0, 0, 0, 0], examples: 9, siteCount: 10, siteCategoryOf: () => 0 }, rng);
+    if (P.validateReport(r, { siteCount: 10 })) refused++;
+  }
+  assert.equal(refused, 0, 'honest updates are never refused by the length check');
+});
+
+test('the map exports as an Obsidian vault whose every [[link]] resolves, plus a page and a canvas', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { execFileSync } = require('node:child_process');
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'dgmap-'));
+  execFileSync(process.execPath, [path.join(__dirname, '../../tools/map-export.js'), out]);
+  const vault = path.join(out, 'DriftGuard map');
+  const files = [];
+  const walk = (d) => { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) { if (f !== '.obsidian') walk(p); } else if (f.endsWith('.md')) files.push(p); } };
+  walk(vault);
+  assert.equal(files.length, PO.NODES.length + 1, 'one note per node plus the home note');
+  const names = new Set(files.map((f) => path.basename(f, '.md')));
+  for (const f of files) for (const m of fs.readFileSync(f, 'utf8').matchAll(/\[\[([^\]|]+)(\|[^\]]+)?\]\]/g)) assert.ok(names.has(m[1]), path.basename(f) + ' links to a missing note: ' + m[1]);
+  const canvas = JSON.parse(fs.readFileSync(path.join(vault, 'DriftGuard map.canvas'), 'utf8'));
+  for (const n of canvas.nodes.filter((x) => x.type === 'file')) assert.ok(fs.existsSync(path.join(vault, n.file)), n.file);
+  const graph = JSON.parse(fs.readFileSync(path.join(vault, '.obsidian', 'graph.json'), 'utf8'));
+  assert.equal(graph.colorGroups.length, 7);
+  assert.ok(/10x Blocker Response Map/.test(fs.readFileSync(path.join(out, 'index.html'), 'utf8')));
+});
+
+test('after a failure, devices wait longer each time and spread out, so an outage does not end in a stampede', () => {
+  const mid = (f) => U.backoffMs(f, () => 0.5);
+  assert.equal(mid(1), 5 * U.MIN);
+  assert.equal(mid(2), 10 * U.MIN);
+  assert.equal(mid(7), 320 * U.MIN);
+  assert.equal(mid(30), 6 * U.HOUR, 'never more than 6 hours');
+  const rng = U.seeded(9), first = Array.from({ length: 200 }, () => U.backoffMs(1, rng));
+  assert.ok(Math.min(...first) >= 2.5 * U.MIN && Math.max(...first) <= 7.5 * U.MIN);
+  assert.ok(Math.max(...first) - Math.min(...first) > 3 * U.MIN, 'retries are spread out, not synchronised');
+});
+
+test('the stated privacy level of the model update is the exact one for the Gaussian mechanism', () => {
+  // reference values from scipy (analytic Gaussian mechanism, sensitivity 2, delta 1e-5)
+  assert.ok(Math.abs(P.gaussianEpsilon(2, 1e-5) - 4.377) < 0.005);
+  assert.ok(Math.abs(P.gaussianEpsilon(4, 1e-5) - 1.993) < 0.005);
+  assert.equal(P.budget().model, 4.38);
+});
+
+test('bypass paths are closed: ignoring, "That\'s wrong" without a Keep going, breaks, and the typed sentence', () => {
+  const T = new Date(2026, 10, 5, 9).getTime(), st = settings({ overridesPerHour: 2 });
+  const ctxS = ctxOf(st);
+  // 1. ignoring a corner card while scrolling on is a tune-out, like "Got it" followed by scrolling
+  let S = MT.newMeter(), t = T, n = null;
+  for (let i = 0; i < 400 && !n; i++) { t += 5000; n = MT.push(S, feedWin(t), ctxS).nudge; }
+  assert.equal(n.level, 1);
+  MT.markShown(S, 'reddit.com', 'card', t);
+  MT.watchNudge(S, 'reddit.com', 'n1', t); // what the background does when it shows a nudge
+  let spent = null;
+  for (let i = 0; i < 3; i++) { t += 5000; spent = MT.push(S, feedWin(t), ctxS).spent || spent; }
+  assert.ok(spent && spent.pid === 'n1', 'no answer plus scrolling: tuned out, a "Keep going" spent');
+  let n2 = null;
+  for (let i = 0; i < 400 && !n2; i++) { t += 5000; n2 = MT.push(S, feedWin(t), ctxS).nudge; }
+  assert.equal(n2.ctx.key, 'feed/habituated');
+  assert.deepEqual(n2.plan.excludePrimary, ['break'], 'no break offered after a tune-out');
+  assert.equal(n2.plan.noBreakChip, true);
+  // 2. "That's wrong" with no "Keep going" left only halves the meter, like "Got it"
+  const S2 = MT.newMeter(), lim = st.limitMin * 60;
+  S2.meter = lim; S2.overrides = [t, t];
+  const w = MT.applyAction(S2, 'wrong', t, 'reddit.com', st, {});
+  assert.equal(w.quiet, false);
+  assert.equal(S2.meter, lim * 0.5, 'half the limit, not a fresh start');
+  assert.ok(S2.watch['reddit.com'], 'and more scrolling after it is a tune-out');
+  // 3. one free break an hour from a fresh nudge; the next costs a "Keep going"; none left, no break
+  const S3 = MT.newMeter();
+  const b1 = MT.applyAction(S3, 'break', t, 'reddit.com', st, { fresh: true });
+  assert.ok(b1.ok && !b1.spent, 'the first break is free');
+  const b2 = MT.applyAction(S3, 'break', t + 60000, 'reddit.com', st, { fresh: true });
+  assert.ok(b2.ok && b2.spent && S3.overrides.length === 1, 'the second costs a "Keep going"');
+  const b3 = MT.applyAction(S3, 'break', t + 120000, 'reddit.com', st, { fresh: false });
+  assert.ok(b3.ok && b3.spent && S3.overrides.length === 2, 'after a tune-out every break costs one');
+  assert.equal(MT.applyAction(S3, 'break', t + 180000, 'reddit.com', st, { fresh: true }).ok, false, 'none left: no break');
+  // 4. two tune-outs on a site (within 3 hours) make "Keep going" ask for the typed sentence
+  const h = PO.newSiteHist(); h.tuned = [t - 2 * U.HOUR, t - 60000];
+  const pl = PO.plan({ level: 2, typed: false, breaks: 0 }, { state: 'habituated', medium: 'feed' }, h, st, t, U.dayKey(t));
+  assert.equal(pl.typed, true);
+  const pl1 = PO.plan({ level: 2, typed: false, breaks: 0 }, { state: 'habituated', medium: 'feed' }, Object.assign(PO.newSiteHist(), { tuned: [t - 60000] }), st, t, U.dayKey(t));
+  assert.equal(pl1.typed, false, 'one tune-out is not yet two');
+  // the chooser honours the break exclusion, and survives a hostile catalog
+  const cat = N.validateCatalog({ version: 9, variants: N.STARTER_CATALOG.variants.map((v) => Object.assign({}, v, { a: 1e308, b: 1e308, c: Array(6).fill([1e308, 1e308]) })) });
+  const rng = U.seeded(3);
+  for (let i = 0; i < 200; i++) {
+    const v = B.choose(B.newBandit(), cat, 2, rng, 1, { excludePrimary: ['break'] });
+    assert.ok(v && v.g && v.g.primary !== 'break', 'a variant with genes, never a break: ' + JSON.stringify(v && v.g));
+  }
+});
+
+test('block list: a trailing dot is the same site; forgetting a site you drift on waits out the cooling-off', () => {
+  const c = K.newCommit(), t = 1e12;
+  K.propose(c, { blockList: ['reddit.com'] }, t);
+  assert.equal(K.blocked(c, 'www.reddit.com.'), 'reddit.com');
+  assert.equal(K.blocked(c, 'old.reddit.com.'), 'reddit.com');
+  const at = K.proposeForget(c, 'x.com', t);
+  assert.equal(at, t + 10 * U.MIN);
+  assert.deepEqual(K.tick(c, t + 5 * U.MIN), [], 'not yet');
+  assert.deepEqual(K.tick(c, t + 11 * U.MIN), ['forget:x.com']);
+  assert.equal(c.settings['forget:x.com'], undefined, 'nothing leaks into the settings');
+});
+
+test('support: never on a nudge, a closed site or the picture shield; only the popup, "All set", and the rare ask after "Back to …"', () => {
+  const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..', '..');
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const SUPPORT = /tipUrl|TIP_URL|TIP_PK|DG_TIP|support\.html|buy me a coffee|support it ♥|Support ♥|supportAsk/i;
+  for (const f of ['extension/shield.js', 'extension/src/core/nudges.js', 'extension/src/core/policy.js', 'extension/src/core/meter.js']) {
+    assert.ok(!SUPPORT.test(read(f)), f + ' must never mention the support link');
+  }
+  // the page script has the ask, and nothing else of its own mentions support; it never holds the link (the background opens it)
+  const cs = read('extension/content.js');
+  const body = (name) => { const i = cs.indexOf('\n  function ' + name + '('); assert.ok(i >= 0, name + ' exists'); const j = cs.indexOf('\n  function ', i + 12); return cs.slice(i, j < 0 ? undefined : j); };
+  for (const f of ['showNudge', 'showBlock', 'paintShield', 'showIntentBar', 'showAsk', 'showBreakOver']) assert.ok(!/support|♥/i.test(body(f)), f + ' must never mention support');
+  assert.ok(/Is it helping\?/.test(body('showSupportAsk')), 'the ask asks first');
+  assert.ok(!/tipUrl|TIP_URL|TIP_PK|DG_TIP|support\.html|gumroad|https?:\/\//i.test(body('showSupportAsk')), 'the ask holds no link');
+  // the background asks only right after "Back to …" on a nudge or a closed site, and from one place
+  const bg = read('extension/background.js');
+  assert.equal((bg.match(/(?<!function )maybeAskSupport\(s, /g) || []).length, 2, 'asked from two places only: "Back to …" on a nudge and on a closed site');
+  assert.equal((bg.match(/type: 'supportAsk'/g) || []).length, 1, 'sent from one place');
+  const cfg = read('extension/config.js');
+  const shipped = (cfg.match(/TIP_URL: '([^']*)'/) || [])[1];
+  assert.ok(shipped === '' || /^https:\/\/[^\s?#']+$/.test(shipped), 'TIP_URL is empty or one plain https link, with nothing added to it: ' + shipped);
+  assert.ok(/TIP_PK_URL: ''/.test(cfg), 'the shipped source keeps TIP_PK_URL empty until a rupee checkout exists');
+  const qr = (cfg.match(/TIP_PK_QR: '([^']*)'/) || [])[1];
+  assert.ok(qr !== undefined, 'config.js has a TIP_PK_QR line');
+  assert.ok(qr === '' || fs.existsSync(path.join(root, 'extension', qr)), 'a Raast QR named in config.js is really in the build: ' + qr);
+  const mf = JSON.parse(read('extension/manifest.json'));
+  assert.deepEqual(mf.permissions.slice().sort(), ['alarms', 'contextMenus', 'storage', 'tabs'], 'a plain link needs no new permission');
+});
+
+test('support links: only plain https, so a typing slip hides a link rather than sending someone somewhere wrong', () => {
+  require('../../extension/tip.js');
+  const T = globalThis.DG_TIP;
+  const none = { abroad: '', pkUrl: '', qr: '', name: '' };
+  assert.deepEqual(T({}), none);
+  assert.deepEqual(T(undefined), none);
+  for (const bad of ['http://example.com/tip', 'javascript:alert(1)', 'https://a b.example/', ' https://x.example']) {
+    assert.equal(T({ TIP_URL: bad }).abroad, '', bad);
+    assert.equal(T({ TIP_PK_URL: bad }).pkUrl, '', bad);
+  }
+  assert.deepEqual(T({ TIP_URL: 'https://pay.example/a', TIP_PK_URL: 'https://pay.example/pk' }), { abroad: 'https://pay.example/a', pkUrl: 'https://pay.example/pk', qr: '', name: '' });
+});
+
+test('"Lock it on": the lock file sets exactly the browser\'s documented policies, and the undo file removes exactly them', () => {
+  const LF = require('../../extension/src/core/lockfile.js');
+  const ID = 'abcdefghijklmnopabcdefghijklmnop';
+  // a small .reg reader: the key, and each "name"=value under it
+  const read = (text) => {
+    assert.ok(!/[^\r]\n/.test(text), 'Windows line ends only');
+    const lines = text.split('\r\n'), out = { header: lines[0], key: '', values: {} };
+    for (const l of lines) {
+      const k = l.match(/^\[(.+)\]$/); if (k) out.key = k[1];
+      const v = l.match(/^"([^"]+)"=(.*)$/); if (v) out.values[v[1]] = v[2];
+    }
+    return out;
+  };
+  const unq = (s) => JSON.parse(s.replace(/^"|"$/g, '').replace(/\\"/g, '"').replace(/\\\\/g, '\\'));
+  const c = read(LF.lockReg({ browser: 'chrome', id: ID, updateUrl: 'https://clients2.google.com/service/update2/crx' }));
+  assert.equal(c.header, 'Windows Registry Editor Version 5.00');
+  assert.equal(c.key, 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Google\\Chrome');
+  assert.deepEqual(unq(c.values.ExtensionSettings), { [ID]: { installation_mode: 'force_installed', update_url: 'https://clients2.google.com/service/update2/crx', toolbar_pin: 'force_pinned' } });
+  assert.deepEqual([c.values.IncognitoModeAvailability, c.values.BrowserGuestModeEnabled, c.values.BrowserAddPersonEnabled], ['dword:00000001', 'dword:00000000', 'dword:00000000']);
+  const e = read(LF.lockReg({ browser: 'edge', id: ID, updateUrl: '' }));
+  assert.equal(e.key, 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge');
+  assert.deepEqual(unq(e.values.ExtensionSettings), { [ID]: { installation_mode: 'force_installed', update_url: 'https://edge.microsoft.com/extensionwebstorebase/v1/crx', toolbar_state: 'force_shown' } });
+  assert.deepEqual([e.values.InPrivateModeAvailability, e.values.BrowserGuestModeEnabled, e.values.BrowserAddProfileEnabled], ['dword:00000001', 'dword:00000000', 'dword:00000000']);
+  // installed into Edge from the Chrome Web Store: Edge's settings, Chrome's store address
+  assert.equal(unq(read(LF.lockReg({ browser: 'edge', id: ID, updateUrl: LF.STORE_URL.chrome })).values.ExtensionSettings)[ID].update_url, LF.STORE_URL.chrome);
+  assert.equal(unq(read(LF.lockReg({ browser: 'chrome', id: ID, updateUrl: 'https://evil.example/u.xml' })).values.ExtensionSettings)[ID].update_url, LF.STORE_URL.chrome, 'only the two stores');
+  for (const b of ['chrome', 'edge']) {
+    const set = Object.keys(read(LF.lockReg({ browser: b, id: ID })).values).sort(), undo = read(LF.undoReg({ browser: b }));
+    assert.deepEqual(Object.keys(undo.values).sort(), set, b + ': the undo file removes what the lock set, nothing else');
+    assert.ok(Object.values(undo.values).every((v) => v === '-'));
+    assert.equal(undo.key, read(LF.lockReg({ browser: b, id: ID })).key);
+  }
+  assert.throws(() => LF.lockReg({ browser: 'chrome', id: 'not-an-id' }));
+  assert.throws(() => LF.lockReg({ browser: 'firefox', id: ID }));
+  const bytes = LF.encode('Ab\r\n');
+  assert.deepEqual([...bytes], [0xff, 0xfe, 65, 0, 98, 0, 13, 0, 10, 0], 'UTF-16LE with a byte-order mark, as regedit writes');
+  assert.deepEqual(LF.PLANS, { week: 7, month: 30 });
+});
+
+test('site access taken away: the background knows the same messaging pages as the page script, so chats are never closed', () => {
+  const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..', '..');
+  const list = (f) => { const src = fs.readFileSync(path.join(root, 'extension', f), 'utf8'), m = src.match(/const CHAT = \[([\s\S]*?)\n\s*\];/); assert.ok(m, f + ' has a CHAT list'); return m[1].replace(/\s+/g, ' ').trim(); };
+  assert.equal(list('background.js'), list('content.js'));
+});
+
+test('the Raast QR: only a picture inside the extension, so the support page still loads nothing from the network', () => {
+  require('../../extension/tip.js');
+  const T = globalThis.DG_TIP;
+  for (const ok of ['pay/raast-qr.svg', 'raast.png', 'pay/qr-2.PNG']) assert.equal(T({ TIP_PK_QR: ok }).qr, ok, ok);
+  for (const bad of ['../raast.svg', 'pay/../../x.svg', '/pay/raast.svg', 'https://x.example/qr.svg', '//x.example/qr.svg', 'data:image/svg+xml,<svg/>',
+    'pay\\raast.svg', 'pay/raast.gif', 'pay/raast.svg?x=1', ' pay/raast.svg', 42, null]) assert.equal(T({ TIP_PK_QR: bad }).qr, '', String(bad));
+  assert.equal(T({ TIP_PK_NAME: '  Test \n  Account ' }).name, 'Test Account', 'spaces tidied');
+  assert.equal(T({ TIP_PK_NAME: 'x'.repeat(200) }).name.length, 60, 'kept short');
+  assert.equal(T({ TIP_PK_NAME: 7 }).name, '');
+});
+
+test('easing off never promises that sites stop closing, because they don\'t', () => {
+  const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..', '..');
+  for (const f of ['background.js', 'popup.js', 'options.js']) {
+    const src = fs.readFileSync(path.join(root, 'extension', f), 'utf8');
+    assert.ok(!/typing or rests|no rests/i.test(src), f + ' must not promise no rests while easing off');
+    assert.ok(/can still close/.test(src), f + ' says a site can still close');
+  }
+});

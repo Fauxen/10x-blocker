@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>10x Blocker Response Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a knowledge graph you can roam (left) beside the note you are reading (right); a five-column flow view
+   (situation -> context -> nudge or block -> response -> rule) for reading in order. Stacks on phones. */
+/* 10x Blocker's dark violet theme is the default; a host that asks for light (data-theme="light") gets a light one. */
+:root {
+  --bg: #0d0c12; --panel: #16151b; --canvas: #0b0a0f; --ink: #eeecf3; --muted: #b8b3c6; --faint: #a6a1b4; --line: #2c2a33;
+  --accent: #b197fc; --accent-soft: #221b33; --focus: #c4b5fd;
+  --t-situation: #6d9cf2; --t-context: #67e8f9; --t-intervention: #b197fc; --t-response: #6ee7a0; --t-rule: #e0a948; --t-evidence: #f0658f; --t-reference: #94a3b8;
+  --edge: rgba(238, 236, 243, .10); --edge-hi: rgba(238, 236, 243, .55); --label: #eeecf3; --label-bg: rgba(11, 10, 15, .82);
+  --f-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f6f4fb; --panel: #ffffff; --canvas: #faf9fd; --ink: #1c1630; --muted: #5d5676; --faint: #7d7699; --line: #e2ddef;
+  --accent: #6d28d9; --accent-soft: #efe9fe; --focus: #a78bfa;
+  --t-situation: #2f6fde; --t-context: #0e8aa3; --t-intervention: #6d28d9; --t-response: #0f8f6c; --t-rule: #b7791f; --t-evidence: #d6336c; --t-reference: #64748b;
+  --edge: rgba(28, 22, 48, .13); --edge-hi: rgba(28, 22, 48, .55); --label: #1c1630; --label-bg: rgba(250, 249, 253, .86);
+  color-scheme: light }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body); margin: 0; }
+.wrap { max-width: 1320px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 22px 40px; }
+header.top { display: grid; gap: 10px; margin-bottom: 16px; }
+.eyebrow { font: 500 12px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font: 800 clamp(26px, 3.4vw, 40px)/1.08 var(--f-display); margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+.lede { margin: 0; max-width: 72ch; color: var(--muted); }
+.counts { display: flex; flex-wrap: wrap; gap: 6px 14px; font: 13px/1.4 var(--f-body); color: var(--muted); }
+.counts b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+.bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 4px 0 12px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--panel); }
+.seg button { font: 600 13px var(--f-body); border: 0; background: none; color: var(--muted); padding: 8px 14px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+.search { position: relative; flex: 1 1 220px; min-width: 0; max-width: 360px; }
+.search input { width: 100%; font: 14px var(--f-body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.results { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.14); padding: 4px; display: grid; }
+.results button { text-align: left; border: 0; background: none; color: var(--ink); font: 14px var(--f-body); padding: 7px 9px; border-radius: 7px; cursor: pointer; display: flex; gap: 8px; align-items: baseline; }
+.results button:hover, .results button:focus-visible { background: var(--accent-soft); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font: 13px var(--f-body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px 5px 8px; cursor: pointer; }
+.chip[aria-pressed="false"] { opacity: .45; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--c, var(--faint)); }
+
+main.grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; align-items: start; }
+@media (max-width: 900px) { main.grid { grid-template-columns: minmax(0, 1fr); } }
+.stage { position: relative; background: var(--canvas); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; height: min(74vh, 760px); min-height: 420px; }
+@media (max-width: 900px) { .stage { height: 62vh; min-height: 360px; } }
+canvas#g { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+canvas#g.dragging { cursor: grabbing; }
+.zoom { position: absolute; right: 10px; bottom: 10px; display: grid; gap: 6px; }
+.zoom button { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: 600 16px var(--f-body); cursor: pointer; }
+.hint { position: absolute; left: 12px; bottom: 10px; font: 12px var(--f-body); color: var(--faint); pointer-events: none; }
+
+.flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; background: var(--canvas); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+@media (max-width: 1100px) { .flow { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .flow { grid-template-columns: minmax(0, 1fr); } }
+.col h3 { font: 600 12px/1.2 var(--f-mono); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 2px 2px 8px; display: flex; gap: 6px; align-items: center; }
+.col .items { display: grid; gap: 6px; }
+.item { text-align: left; width: 100%; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 10px; padding: 8px 10px; cursor: pointer; font: 13.5px/1.35 var(--f-body); display: grid; gap: 2px; border-left: 3px solid var(--c); }
+.item small { color: var(--muted); font-size: 12px; }
+.item.dim { opacity: .3; }
+.item.on { outline: 2px solid var(--c); outline-offset: 1px; }
+
+aside.note { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 16px 18px; display: grid; gap: 10px; position: sticky; top: max(12px, env(safe-area-inset-top, 0px)); max-height: calc(100vh - 24px); overflow: auto; }
+@media (max-width: 900px) { aside.note { position: static; max-height: none; } }
+.kind { display: flex; gap: 8px; align-items: center; font: 500 12px/1 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--c); }
+.kind .tag { color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 7px; letter-spacing: .02em; text-transform: none; font-family: var(--f-body); }
+aside.note h2 { font: 800 24px/1.12 var(--f-display); margin: 0; text-wrap: balance; }
+.short { font-weight: 700; margin: 0; }
+.body { margin: 0; color: var(--ink); max-width: 65ch; }
+.src { font-size: 13px; }
+.src a { color: var(--accent); }
+.beliefs { display: grid; gap: 4px; font: 12px var(--f-mono); }
+.beliefs .row { display: grid; grid-template-columns: 112px 1fr 34px; gap: 8px; align-items: center; }
+.beliefs .track { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.beliefs .fill { height: 100%; background: var(--c); border-radius: 999px; }
+.beliefs .num { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.links h4 { font: 600 11px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 6px 0 6px; }
+.links .chips .chip { border-radius: 8px; text-align: left; }
+.foot { margin-top: 18px; color: var(--muted); font-size: 13px; max-width: 90ch; }
+.foot code { font: 12.5px var(--f-mono); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 1px 5px; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="eyebrow">10x Blocker 1.1 · the response map</div>
+    <h1>How people answer a nudge, and what 10x Blocker does next</h1>
+    <p class="lede">Every node is a note. Situations are what 10x Blocker can recognise on a page; contexts are the six cases it learns in; then the nudges and blocks it can use, the ten responses it tells apart by behaviour, and the rules that decide the next move. Evidence comes from one tester's logs (11 days between Oct 16 and Oct 28, 2026), and research notes link to the papers. The extension runs on this exact data.</p>
+    <div class="counts" id="counts"></div>
+  </header>
+
+  <div class="bar">
+    <div class="seg" role="group" aria-label="View">
+      <button id="vGraph" aria-pressed="true">Graph</button><button id="vFlow" aria-pressed="false">Flow</button>
+    </div>
+    <div class="search">
+      <input id="q" type="search" placeholder="Search notes: habituation, rest, video…" aria-label="Search the map" autocomplete="off">
+      <div class="results" id="results" hidden></div>
+    </div>
+    <div class="chips" id="filters" aria-label="Show types"></div>
+  </div>
+
+  <main class="grid">
+    <section aria-label="Map">
+      <div class="stage" id="stage">
+        <canvas id="g" aria-label="Graph of the response map. Use the Flow view or search for a keyboard-friendly list."></canvas>
+        <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Fit the map">⤢</button></div>
+        <div class="hint">Drag to pan · scroll or pinch to zoom · click a node</div>
+      </div>
+      <div class="flow" id="flow" hidden></div>
+    </section>
+    <aside class="note" id="note" aria-live="polite"></aside>
+  </main>
+
+  <p class="foot">The same map ships as an Obsidian vault in the source zip (<code>map/10x Blocker map/</code>: open the folder as a vault; the graph is coloured by type and <code>10x Blocker map.canvas</code> lays out the flow). It is generated from <code>extension/src/core/policy.js</code> by <code>node tools/map-export.js</code>, so it cannot drift from what the code does. Tester numbers are one person's, Oct 16–28 2026; starting beliefs are worth 4 nudges and fade as real results arrive.</p>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const DATA = {"types":[{"type":"situation","label":"Situations","color":"#2f6fde"},{"type":"context","label":"Contexts","color":"#7a4fd6"},{"type":"intervention","label":"Nudges and blocks","color":"#d9480f"},{"type":"response","label":"Responses","color":"#0f8f6c"},{"type":"rule","label":"Rules","color":"#b7791f"},{"type":"evidence","label":"Evidence","color":"#d6336c"},{"type":"reference","label":"Research","color":"#64748b"}],"groups":{"message":"Message","after":"If you stay","exit":"Way out","friction":"Friction","block":"Block","commitment":"Commitment"},"nodes":[{"id":"sit-scroll-feed","type":"situation","title":"Endless feed of posts","short":"Cards flowing past, new ones loading, little to read.","body":"Reddit, X, Instagram, Facebook, LinkedIn and every feed nobody listed. Seen from page shape: several card-like items on screen, much of it pictures, little text, new items appearing while you scroll. It becomes a feed context; the first nudge is a corner card, a repeat dims the page.","group":"","url":"","key":""},{"id":"sit-short-video","type":"situation","title":"Short-video feed","short":"Shorts, Reels, TikTok: one clip after another.","body":"Mostly video, one item at a time, a new one every few seconds. Because a video plays most of the time it counts as a video context, so the lock also pauses the clip, and \"blur\" hides what comes next.","group":"","url":"","key":""},{"id":"sit-image-grid","type":"situation","title":"Image grid","short":"Pinterest, image search, shopping thumbnails.","body":"A grid of pictures scores as a feed, and for most people it is one. For someone doing design work it is not: one \"That's wrong\" teaches that, per site.","group":"","url":"","key":""},{"id":"sit-video-hopping","type":"situation","title":"Video after video","short":"Home page, sidebar, autoplay: the rabbit hole.","body":"The video itself may be fine; the hopping is the problem. Recommendations and autoplay are what people say take control away, so the \"blur\" after-effect hides recommendations instead of fighting each video.","group":"","url":"","key":""},{"id":"sit-long-video","type":"situation","title":"One long video","short":"A lecture and a film look the same to page shape.","body":"A playing video fills the screen whatever it is, so page shape alone flagged about half of the tester's video minutes. The video's category word (Education, Gaming...), your answers about the site and the time of day decide. Expect a few \"That's wrong\" on lectures that have no category.","group":"","url":"","key":""},{"id":"sit-news","type":"situation","title":"News scroll","short":"Headline after headline, refreshing for more.","body":"News pages often carry more text than social feeds, which lowers their score; the day-one site leanings and your own answers make up the difference.","group":"","url":"","key":""},{"id":"sit-shopping","type":"situation","title":"Shopping browse","short":"Product grid after product grid.","body":"Looks like an image grid. \"What did you come for?\" fits it well: a purchase has an end, browsing does not.","group":"","url":"","key":""},{"id":"sit-work-lookalike","type":"situation","title":"Work that looks like a feed","short":"PDF previews, notebooks, AI chats, search results.","body":"Overleaf's preview and notebook tools render as a run of similar picture-like blocks; chat transcripts repeat. Day-one site leanings cover the big tools, and on a site that is not a known feed one \"That's wrong\" is enough.","group":"","url":"","key":""},{"id":"sit-planned-break","type":"situation","title":"A planned break","short":"You said \"a 10-minute break\" on arrival.","body":"Left completely alone until it ends, then one card says the break is over, with one 2-minute extension. Break time is counted separately from drift.","group":"","url":"","key":""},{"id":"sit-one-thing","type":"situation","title":"Came for one thing","short":"You said \"one specific thing\" on arrival.","body":"The meter fills twice as fast, because a feed is exactly what you said you would avoid. The nudge reminds you what the visit was for.","group":"","url":"","key":""},{"id":"sit-over-budget","type":"situation","title":"Over the daily budget","short":"More feed time today than you allowed yourself.","body":"The meter fills 1.5 times faster and a repeat nudge asks you to type why you are continuing.","group":"","url":"","key":""},{"id":"sit-late-night","type":"situation","title":"Late at night","short":"Some people drift more after dark.","body":"The time of day is one of the things learned per person (night, morning, midday, afternoon, evening, late evening). If late evenings are when you drift, nudges come a little sooner then.","group":"","url":"","key":""},{"id":"sit-relapse","type":"situation","title":"Back right after leaving","short":"You closed it, and 10 minutes later you are back.","body":"In the tester logs this happened after 5 of 12 closes. It is its own context: no free dismiss, \"Back to ...\" first, and a second return within the hour makes the site rest.","group":"","url":"","key":""},{"id":"sit-tuned-out","type":"situation","title":"Tuning nudges out","short":"\"Got it\" in two seconds, or no answer at all, then more scrolling.","body":"The nudge stopped being read. In the tester logs it took two days. It is its own context: a different kind of nudge, at level 2, without the free dismiss, and the page changes if you stay.","group":"","url":"","key":""},{"id":"sit-blocklist","type":"situation","title":"A site on your own block list","short":"Sites you never want to drift on.","body":"Blocked outright, with a way back to work. Opening one anyway costs a \"Keep going\" and a typed reason; taking a site off the list waits out your cooling-off.","group":"","url":"","key":""},{"id":"sit-chat","type":"situation","title":"Chatting or writing","short":"DMs on a feed site, WhatsApp Web, Discord, email, or typing into any text box.","body":"A message list full of avatars looks like a feed to the page-shape model. Talking is not drifting: no nudge, no question, and a resting site stays open on its messaging pages.","group":"","url":"","key":""},{"id":"sit-adult","type":"situation","title":"Adult pictures","short":"An adult site, or a post a site marks NSFW.","body":"Recognised in the browser from the site's own rating tags and its name; nothing about it is sent. Sites you list in Settings or from the popup are blurred the same way.","group":"","url":"","key":""},{"id":"ctx-feed-fresh","type":"context","title":"Scroll feed, fresh","short":"A feed, and nothing unusual on this site recently.","body":"The default. First nudge in an hour: a corner card; a repeat: the page dims. All nudge kinds are open; the chooser starts neutral and learns from you.","group":"","url":"","ctx":0,"key":"feed/fresh","beliefs":[["kind:card",30],["kind:mirror",30],["kind:intent",30],["kind:breath",30],["kind:future",30],["tone:warm",30],["tone:plain",30],["tone:direct",27],["delay:0",30],["delay:3",30],["delay:6",27],["primary:close",30],["primary:back",33],["primary:break",27],["after:none",30],["after:grey",30],["after:blur",30]]},{"id":"ctx-feed-habituated","type":"context","title":"Scroll feed, habituated","short":"A nudge here was dismissed or ignored and the scrolling went on.","body":"No \"Got it\": you leave, or spend a \"Keep going\". Level 2 at least, never the kind of nudge you just tuned out, and the page greys or blurs if you stay. A third tune-out within the hour rests the site. Check-in cards start with a low belief here: the tester's wore out in two days.","group":"","url":"","ctx":1,"key":"feed/habituated","beliefs":[["kind:card",12],["kind:mirror",30],["kind:intent",30],["kind:breath",33],["kind:future",30],["tone:warm",30],["tone:plain",30],["tone:direct",27],["delay:0",22],["delay:3",30],["delay:6",30],["primary:close",30],["primary:back",33],["primary:break",27],["after:none",10],["after:grey",33],["after:blur",33]]},{"id":"ctx-feed-back","type":"context","title":"Scroll feed, came back","short":"Back on this site within 30 minutes of leaving it on a nudge.","body":"No free dismiss; \"Back to ...\" is favoured; a second return within the hour makes the site rest for 10 minutes (then 20, then 30).","group":"","url":"","ctx":2,"key":"feed/back","beliefs":[["kind:card",15],["kind:mirror",30],["kind:intent",33],["kind:breath",30],["kind:future",30],["tone:warm",30],["tone:plain",30],["tone:direct",27],["delay:0",30],["delay:3",30],["delay:6",27],["primary:close",30],["primary:back",40],["primary:break",20],["after:none",20],["after:grey",30],["after:blur",33]]},{"id":"ctx-video-fresh","type":"context","title":"Video, fresh","short":"A video playing for most of the last minute; nothing unusual recently.","body":"Single videos are a judgment call, so the first nudge is gentle. \"Blur\" hides the recommendations rather than the video.","group":"","url":"","ctx":3,"key":"video/fresh","beliefs":[["kind:card",30],["kind:mirror",22],["kind:intent",30],["kind:breath",30],["kind:future",30],["tone:warm",30],["tone:plain",30],["tone:direct",27],["delay:0",30],["delay:3",30],["delay:6",27],["primary:close",30],["primary:back",33],["primary:break",27],["after:none",30],["after:grey",27],["after:blur",35]]},{"id":"ctx-video-habituated","type":"context","title":"Video, habituated","short":"A nudge on this video site was dismissed and watching went on.","body":"Pauses the video (level 2), drops the free dismiss and the kind you tuned out, and hides what plays next if you stay.","group":"","url":"","ctx":4,"key":"video/habituated","beliefs":[["kind:card",12],["kind:mirror",20],["kind:intent",30],["kind:breath",33],["kind:future",30],["tone:warm",30],["tone:plain",30],["tone:direct",27],["delay:0",30],["delay:3",30],["delay:6",27],["primary:close",30],["primary:back",33],["primary:break",27],["after:none",10],["after:grey",30],["after:blur",36]]},{"id":"ctx-video-back","type":"context","title":"Video, came back","short":"Back on the video site within 30 minutes of leaving it on a nudge.","body":"Like the feed version: \"Back to ...\" first, and a second return within the hour rests the site.","group":"","url":"","ctx":5,"key":"video/back","beliefs":[["kind:card",15],["kind:mirror",20],["kind:intent",33],["kind:breath",30],["kind:future",30],["tone:warm",30],["tone:plain",30],["tone:direct",27],["delay:0",30],["delay:3",30],["delay:6",27],["primary:close",30],["primary:back",40],["primary:break",20],["after:none",20],["after:grey",30],["after:blur",35]]},{"id":"int-card","type":"intervention","title":"Check-in card","short":"\"Still with you?\" with your minutes on the feed.","body":"The plain nudge. Works as a first nudge; wears out fastest when repeated (tester: closes fell to 0-1 a day after two days).","group":"message","url":"","key":""},{"id":"int-mirror","type":"intervention","title":"Your numbers","short":"\"21 screens in 6 minutes\": the scroll made visible.","body":"Self-monitoring: the distance you scrolled, in screens and metres. Needs scrolling to say anything, so it starts lower on video.","group":"message","url":"","key":""},{"id":"int-intent","type":"intervention","title":"What did you come for?","short":"Three chips: got it, this is a break, nothing really.","body":"Turns the nudge into a one-tap question about purpose. \"This is a break\" starts a 5-minute planned break; the other two end the visit.","group":"message","url":"","key":""},{"id":"int-breath","type":"intervention","title":"One breath","short":"A 5-second breathing circle before the other buttons work.","body":"A built-in pause: the delay that made one sec work, without a lecture. Starts with a higher belief where nudges have been tuned out, because it cannot be dismissed in two seconds.","group":"message","url":"","key":""},{"id":"int-future","type":"intervention","title":"Future you","short":"\"You, an hour from now: glad you kept scrolling?\"","body":"Asks you to judge the next stretch of time instead of the last one.","group":"message","url":"","key":""},{"id":"int-tone","type":"intervention","title":"Tone: warm, plain or direct","short":"The same nudge in three voices.","body":"Never shaming. Controlling language triggers reactance, so after a pushback the warm voice is used on that site for the rest of the day.","group":"message","url":"","key":""},{"id":"int-delay","type":"intervention","title":"Delay on the other buttons","short":"0, 3 or 6 seconds before \"Got it\" and \"Keep going\" work.","body":"The healthy button never waits. The others can, which is the friction that one sec found works.","group":"friction","url":"","key":""},{"id":"int-after-grey","type":"intervention","title":"Colour off","short":"If you stay, the page turns grey for a while.","body":"A soft block: everything still works, it is just less rewarding. Lasts until you leave the site for 5 minutes, at most 20 minutes.","group":"after","url":"","key":""},{"id":"int-after-blur","type":"intervention","title":"Blur what is next","short":"If you stay, new posts and recommendations blur as they appear.","body":"Targets the mechanism instead of the page: the next post, the sidebar of recommendations. What you came for stays readable.","group":"after","url":"","key":""},{"id":"int-after-none","type":"intervention","title":"Page left as it is","short":"If you stay, nothing changes.","body":"The 1.0 behaviour. Starts with a low belief where nudges have been tuned out, and is not allowed there.","group":"after","url":"","key":""},{"id":"int-close","type":"intervention","title":"Close this tab","short":"The big button. Never waits.","body":"The healthy choice is the first and biggest button and is never delayed: in one sec, the easy way out had the strongest effect.","group":"exit","url":"","key":""},{"id":"int-back","type":"intervention","title":"Back to ...","short":"Switches to the tab you were working in.","body":"Shown when there is a recent work tab in the window. Favoured when you came back to a feed you had just left.","group":"exit","url":"","key":""},{"id":"int-break","type":"intervention","title":"Make it a 5-minute break","short":"Turns drifting into a bounded, planned break.","body":"Respects that a break is legitimate, and gives it an end. Offered only on a fresh site and once an hour; another break that hour costs a \"Keep going\", so it cannot become an unlimited snooze.","group":"exit","url":"","key":""},{"id":"int-keep","type":"intervention","title":"Keep going","short":"5 minutes, 2 per hour, with a growing countdown.","body":"The honest way to continue. A nudge ignored or dismissed with \"Got it\", followed by more scrolling, spends one too, and \"That's wrong\" only buys quiet while one is left.","group":"exit","url":"","key":""},{"id":"int-wrong","type":"intervention","title":"That's wrong","short":"Teaches 10x Blocker that this is not a feed for you.","body":"Always learned from. On a site that is not a known feed, one tap is enough; known feeds need several.","group":"exit","url":"","key":""},{"id":"int-lock","type":"intervention","title":"Dim and pause","short":"Level 2: page dimmed, scrolling paused, video paused.","body":"Stops the scroll until you choose. In the tester logs a bigger block alone did not help (9% closes against 18% for the corner card), so it is paired with a different message rather than repeated.","group":"friction","url":"","key":""},{"id":"int-countdown","type":"intervention","title":"Growing countdowns","short":"\"Keep going\" waits 10, 20, 40, then 60 seconds.","body":"Each override in an hour costs a little more time than the last.","group":"friction","url":"","key":""},{"id":"int-no-ack","type":"intervention","title":"No \"Got it\"","short":"After tuning out: leave, or spend a \"Keep going\".","body":"The free dismiss is what became a 2-second reflex. Removing it makes every continuation a choice.","group":"friction","url":"","key":""},{"id":"int-typed","type":"intervention","title":"Type to continue","short":"Level 3: \"Keep going\" asks you to type a short sentence.","body":"Over budget, on Strict after two nudges, or after tuning nudges out twice on a site. The sentence is always the same (\"I choose to keep scrolling\"), so nothing personal is typed into a page the website could watch; a tap says roughly why (work, a break, a message, other), and only that kind is counted, on the device.","group":"friction","url":"","key":""},{"id":"int-rest","type":"intervention","title":"Closed for a while","short":"The site closes for 10, then 20, then 30 minutes.","body":"After coming back twice, or tuning nudges out three times, within an hour; the screen says which. The page is covered with a countdown; \"Back to ...\" and \"Close\" are free, \"Keep going\" costs one and a typed reason. When the time is up it asks, with the way out first, rather than putting the feed back by itself. A weak lockout with growing durations: in GoalKeeper that was the most preferred option and still cut use.","group":"block","url":"","key":""},{"id":"int-block-list","type":"intervention","title":"Your block list","short":"Sites blocked outright, by your own choice.","body":"Adding a site is instant. Removing one waits out the cooling-off, like every change that makes 10x Blocker laxer.","group":"block","url":"","key":""},{"id":"int-arrival","type":"intervention","title":"What's this visit for?","short":"One tap on arrival: one thing, a break, just browsing.","body":"Asked on sites that tend to become feeds. Replaces \"turn the blocker off for legitimate use\".","group":"commitment","url":"","key":""},{"id":"int-plan","type":"intervention","title":"Your plan","short":"\"When 10x Blocker taps me on the shoulder, I will...\"","body":"Your own if-then plan, shown on every nudge.","group":"commitment","url":"","key":""},{"id":"int-cooloff","type":"intervention","title":"Cooling-off","short":"Laxer settings wait 10 minutes to 24 hours.","body":"Stricter changes are instant. The urge usually passes before a laxer change lands. There is no \"none\", and a loosening asked for right after a nudge waits at least an hour.","group":"commitment","url":"","key":""},{"id":"int-shield","type":"intervention","title":"Picture shield","short":"Pictures and videos blurred, the page still usable.","body":"On adult sites, posts marked NSFW, and sites you chose. Blurred before the page draws, so nothing flashes up. Close or \"Back to ...\" first; \"Show them\" takes the typed sentence and a \"Keep going\", and pausing does not lift it.","group":"block","url":"","key":""},{"id":"int-budget-line","type":"intervention","title":"Daily feed budget","short":"Past it, nudges come faster and ask why.","body":"Set by you on a calm day.","group":"commitment","url":"","key":""},{"id":"int-break-over","type":"intervention","title":"Break is over","short":"A gentle stop when a planned break ends.","body":"Close, 2 more minutes (once), or \"it is not a break any more\".","group":"commitment","url":"","key":""},{"id":"int-ask","type":"intervention","title":"Is this on purpose?","short":"One-tap question, only when 10x Blocker is unsure.","body":"At most 3 a day, never during a video. Uncertainty sampling: the answers that teach the most.","group":"commitment","url":"","key":""},{"id":"resp-left","type":"response","title":"Left","short":"Left the site within 90 seconds and stayed away.","body":"The nudge worked. Its genes get full credit and the meter resets.","group":"","url":"","key":""},{"id":"resp-left-later","type":"response","title":"Left later","short":"Stayed a while, then left within 10 minutes.","body":"Half credit.","group":"","url":"","key":""},{"id":"resp-settled","type":"response","title":"Settled","short":"Stayed, but stopped scrolling a feed.","body":"Opened one post and read it, or picked one video. Counts as most of a success.","group":"","url":"","key":""},{"id":"resp-came-back","type":"response","title":"Came straight back","short":"Left, and back on the site within 10 minutes.","body":"A quarter of credit, and the site is in the \"came back\" context for 30 minutes.","group":"","url":"","key":""},{"id":"resp-moved-feed","type":"response","title":"Moved to another feed","short":"Left, and drifting on a different site within 5 minutes.","body":"The meter is one meter across sites, so it carries over; the nudge gets a quarter of credit.","group":"","url":"","key":""},{"id":"resp-tuned-out","type":"response","title":"Tuned it out","short":"\"Got it\" (or nothing), and the scrolling went on.","body":"Ignoring a nudge or dismissing it, then more feed scrolling within a minute (two 5-second windows with scrolling), or a reflex dismissal in 3 seconds or less. Reloading the page does not get around it: a dimmed nudge comes back after a reload. No credit; the site becomes \"habituated\".","group":"","url":"","key":""},{"id":"resp-kept-going","type":"response","title":"Kept going on purpose","short":"Spent a \"Keep going\".","body":"An honest choice, not a failure of detection, but not a success for the nudge either.","group":"","url":"","key":""},{"id":"resp-break","type":"response","title":"Made it a break","short":"Turned the moment into a planned break.","body":"Half credit: the drift got an end.","group":"","url":"","key":""},{"id":"resp-wrong","type":"response","title":"Said it was wrong","short":"Tapped \"That's wrong\": this is not a feed for them.","body":"A detection error, not a nudge failure, so the nudge is not scored. The page shape is learned from.","group":"","url":"","key":""},{"id":"resp-pushed-back","type":"response","title":"Pushed back","short":"Paused 10x Blocker or loosened a setting within 5 minutes.","body":"Reactance. No credit, and nudges on that site go soft for the rest of the day.","group":"","url":"","key":""},{"id":"rule-switch","type":"rule","title":"After tuning out: switch","short":"Different kind, level 2, page changes if you stay.","body":"The next nudge on that site is never the kind you just tuned out, comes at level 2 or more, has no \"Got it\", and greys or blurs the page if you stay. Polymorphic warnings resist habituation; the same warning repeated does not.","group":"","url":"","key":""},{"id":"rule-no-free-dismiss","type":"rule","title":"No free dismiss after a tune-out or a return","short":"\"Got it\" disappears in habituated and came-back contexts.","body":"Every continuation becomes a choice that costs a \"Keep going\".","group":"","url":"","key":""},{"id":"rule-spend","type":"rule","title":"Ignoring or dismissing, then scrolling, spends a \"Keep going\"","short":"Within a minute of a nudge or of \"Got it\", more feed = one \"Keep going\" used.","body":"You are told on the page when it happens. With none left, the site simply counts as habituated.","group":"","url":"","key":""},{"id":"rule-typed","type":"rule","title":"Tuned out twice: type to continue","short":"Two tune-outs on a site within 3 hours make \"Keep going\" ask for a typed sentence.","body":"Typing is slower than a reflex, which is the point. The ladder on one site: the first tune-out switches the nudge, the second makes continuing take typing, a third within the hour rests the site.","group":"","url":"","key":""},{"id":"rule-reward","type":"rule","title":"Credit what worked","short":"Left = 1, settled = 0.75, left later or break = 0.5.","body":"The nudge chooser keeps a belief per gene and per context; every result updates it. Only randomly chosen nudges are reported to the network.","group":"","url":"","key":""},{"id":"rule-relapse","type":"rule","title":"Came back: start half full","short":"The meter restarts at half, \"Back to ...\" first, no free dismiss.","body":"Because 5 of 12 tester closes were followed by a return within half an hour.","group":"","url":"","key":""},{"id":"rule-rest","type":"rule","title":"Came back twice or tuned out three times: rest the site","short":"10 minutes, then 20, then 30 within 12 hours.","body":"Within an hour. A weak lockout with growing durations instead of a nudge every two minutes: \"Back to ...\" and \"Close\" stay free, and only a \"Keep going\" with a typed reason opens it early.","group":"","url":"","key":""},{"id":"rule-carry","type":"rule","title":"Moving to another feed carries the meter","short":"One meter across all sites.","body":"Leaving Reddit for Instagram is not a fresh start.","group":"","url":"","key":""},{"id":"rule-wrong","type":"rule","title":"\"That's wrong\" teaches, but is not an exit","short":"Always learned; quiet only while a \"Keep going\" is left.","body":"On a site that is not a known feed, one tap moves its score below the line. Known feeds need several consistent answers, so \"That's wrong\" cannot be used as a free way out.","group":"","url":"","key":""},{"id":"rule-soften","type":"rule","title":"Pushback: soften","short":"Warm tone, no new countdowns, for the rest of the day on that site.","body":"Pressure that feels controlling backfires. One soft day is cheaper than an uninstall.","group":"","url":"","key":""},{"id":"rule-ease","type":"rule","title":"Annoyed: ease off for the day","short":"Pushback twice in a day (pausing or loosening a rule right after a nudge) makes every nudge gentler until tomorrow.","body":"The warm voice, no waits, no typed sentence, a free \"Got it\", never above level 2, and the next nudge only after a full limit; closing a site you keep returning to still happens. A toast says so. At most 2 easing days in any 7, and \"That's wrong\" does not count (two taps used to buy a soft day). People switch a blocker off in the moment it annoys them; an easier day now and then is cheaper than that.","group":"","url":"","key":""},{"id":"rule-free-time","type":"rule","title":"One daily allowance of free time","short":"Every minute handed out outside the rules comes out of your daily feed budget.","body":"A \"Keep going\", a break (planned, from the arrival bar or from a nudge), a pause, the quiet after \"That's wrong\", \"Show them\", opening a closed or blocked site. Each way out used to be limited on its own while nothing added them up: planned breaks could be pressed again and again, arrival-bar breaks hopped from site to site, and asking for a pause every 25 minutes gave 15 of them. Used up: no breaks, \"Keep going\" is 2 typed minutes, a pause waits an hour. Back at midnight.","group":"","url":"","key":""},{"id":"rule-talk","type":"rule","title":"Talking is not drifting","short":"A chat, or typing in a text box, never fills the meter or gets a nudge.","body":"A nudge that is due waits until 20 seconds after the typing stops. Interrupting someone mid-message is the fastest way to get the extension removed.","group":"","url":"","key":""},{"id":"rule-private","type":"rule","title":"Private windows: the same rules, nothing kept","short":"Nudges and closures work there as usual, from memory only.","body":"Only if you allow 10x Blocker in private windows. What it needs about them is kept apart in memory, never learned from or saved, and wiped when the last private window closes. Plain numbers that name no site are shared with normal windows (the meter, the hour's \"Keep going\" count, the day's free time, easing off), and a private window counts the nudges and feed time of the normal ones today, so switching to one is neither a fresh start nor more free time. A site closed in a normal window stays closed in a private one; one closed privately stays closed only there.","group":"","url":"","key":""},{"id":"rule-hot-wait","type":"rule","title":"Heat of the moment: wait longer","short":"Loosening within 15 minutes of a nudge or a rest, or with the meter past half, waits at least an hour.","body":"That is when loosening buys time instead of reflecting a calm decision. The two quick pauses a day stay instant, so the small way out is always there and the drastic ones (disabling, removing) are not tempting.","group":"","url":"","key":""},{"id":"rule-break","type":"rule","title":"Breaks are left alone, then end","short":"No nudges during a planned break; one card when it is over.","body":"One 2-minute extension, then it is drift again.","group":"","url":"","key":""},{"id":"rule-break-budget","type":"rule","title":"One free break an hour, and only on a fresh site","short":"After a tune-out or a return, \"Make it a break\" is not offered.","body":"A break from a nudge is otherwise an unlimited 5-minute snooze. The first one in an hour is free; another costs a \"Keep going\". Breaks you plan on arrival are not limited.","group":"","url":"","key":""},{"id":"rule-first","type":"rule","title":"The first nudge counts most","short":"Repeat nudges change, they do not repeat.","body":"Tester closes came a median 3.0 minutes into a visit; \"Got it\" at 6.8 minutes. A late, repeated nudge is the one that gets dismissed.","group":"","url":"","key":""},{"id":"rule-explore","type":"rule","title":"15% random picks","short":"An honest sample for the network.","body":"A micro-randomised trial: random picks show how each nudge works for people in general, unskewed by the chooser's preferences. Only these are reported, with the context.","group":"","url":"","key":""},{"id":"rule-fade","type":"rule","title":"Starting beliefs fade","short":"Map beliefs, then the network's, then yours.","body":"Each context starts from the beliefs in this map (worth 4 nudges), which fade as the network's results for that context arrive (capped at 8 nudges' worth), which are swamped by your own.","group":"","url":"","key":""},{"id":"ev-reflex","type":"evidence","title":"\"Got it\" became a reflex","short":"102 taps, a median of 2.0 s after the nudge appeared.","body":"75% of \"Got it\" taps came within 3 seconds: too fast to have read the card.","group":"","url":"","key":""},{"id":"ev-stayed","type":"evidence","title":"After \"Got it\", the scrolling went on","short":"88% still on the site 20 s to 3 min later.","body":"90 of 102. The next nudge on the same site came a median 3.1 minutes later, and 60 of the 102 led to another nudge there within 10 minutes.","group":"","url":"","key":""},{"id":"ev-close-works","type":"evidence","title":"\"Close this tab\" worked","short":"Left in 12 of 14; next nudge there a median 69 min later.","body":"Against 3.1 minutes after \"Got it\".","group":"","url":"","key":""},{"id":"ev-came-back","type":"evidence","title":"But half came back","short":"5 of the 12 who left were back 5-30 minutes later.","body":"Leaving once is not the end of a habit loop.","group":"","url":"","key":""},{"id":"ev-wore-out","type":"evidence","title":"The same card wore out in two days","short":"12 closes on Oct 20; 0-1 a day after.","body":"Meanwhile \"Got it\" ran at 3 to 27 a day. Same card, same wording, every time.","group":"","url":"","key":""},{"id":"ev-lock","type":"evidence","title":"A bigger block alone did not help","short":"Full-screen lock: 9% closes. Corner card: 18%.","body":"10 of 111 against 4 of 22. The lock came later, on repeat nudges, when the habit had set in.","group":"","url":"","key":""},{"id":"ev-first","type":"evidence","title":"The first nudge works best","short":"Closes: a median 3.0 min into a visit. \"Got it\": 6.8 min.","body":"Of 133 nudges, the first of a visit ended in a close 9 times out of 64; later ones 5 out of 69.","group":"","url":"","key":""},{"id":"ev-wrong","type":"evidence","title":"False alarms were on tools","short":"6 \"That's wrong\": 2 AI chats, 1 notebook tool, 3 videos.","body":"Day-one site leanings now cover AI assistants, notebooks and PDF editors.","group":"","url":"","key":""},{"id":"ev-detector","type":"evidence","title":"The page-shape model holds up","short":"AUC 0.87 on 829 windows the person labelled later.","body":"The v0.4 detector was fitted on one morning of labelled browsing. Over the following 11 days of recordings it scored AUC 0.87 on windows labelled by the person's own later answers (0.90 counting the morning it was fitted on). Refitting on all of them scored 0.85 on sites held out of the fit, and adding scroll, key, click or video counts dropped that to 0.76, so the detector ships as it is.","group":"","url":"","key":""},{"id":"ev-video","type":"evidence","title":"Video is a judgment call","short":"Page shape flagged 55% of playing-video windows.","body":"Whatever was playing. Of the windows with a category and an explicit answer, Education was on purpose 18 times out of 20 and Film & Animation drifting 15 out of 15.","group":"","url":"","key":""},{"id":"ev-work-lookalike","type":"evidence","title":"Some work looks like a feed","short":"Overleaf: 86% of active windows flagged.","body":"Its PDF preview is a column of similar picture-like pages. Google pages were flagged 76% of the time, and this tester mostly answered \"drifting\" there.","group":"","url":"","key":""},{"id":"ev-unanswered","type":"evidence","title":"Some nudges get no answer","short":"9 of 133.","body":"The tab was switched or closed with the nudge still up. Counted by what happened next, like everything else.","group":"","url":"","key":""},{"id":"ref-onesec","type":"reference","title":"one sec (PNAS 2023)","short":"Friction plus an easy way out cut app openings by 57%.","body":"Grüning, Riedel & Lorenz-Spreen, \"Directing smartphone use through the self-nudge app one sec\", PNAS 2023. 280 participants, 6 weeks; 36% of opening attempts were abandoned at the pop-up. In the online experiment the option to dismiss had the strongest effect and a delay helped; a deliberation message alone did not.","group":"","url":"https://doi.org/10.1073/pnas.2213114120","key":""},{"id":"ref-anderson2015","type":"reference","title":"Polymorphic warnings (CHI 2015)","short":"Warnings that change resist habituation.","body":"Anderson, Kirwan, Jenkins, Eargle, Howard & Vance, \"How polymorphic warnings reduce habituation in the brain: insights from an fMRI study\", CHI 2015.","group":"","url":"https://doi.org/10.1145/2702123.2702322","key":""},{"id":"ref-vance2018","type":"reference","title":"Tuning out warnings (MIS Quarterly 2018)","short":"Habituation to repeated warnings, in the brain and in the field.","body":"Vance, Jenkins, Anderson, Bjornn & Kirwan, \"Tuning out security warnings: a longitudinal examination of habituation through fMRI, eye tracking, and field experiments\", MIS Quarterly 2018.","group":"","url":"https://doi.org/10.25300/MISQ/2018/14124","key":""},{"id":"ref-goalkeeper","type":"reference","title":"GoalKeeper lockouts (IMWUT 2019)","short":"Lockouts cut use more than warnings; the hard one stressed people.","body":"Kim, Jung, Ko & Lee, \"GoalKeeper: exploring interaction lockout mechanisms for regulating smartphone use\", IMWUT 2019. Against baseline on weekdays: a warning dialog about 32 min/day less (not significant), a weak lockout with growing durations about 50 min less, a lockout until midnight about 74 min less but with the most frustration and coercion. The weak lockout was the most preferred.","group":"","url":"https://doi.org/10.1145/3314403","key":""},{"id":"ref-lyngs2020","type":"reference","title":"Removing the Facebook feed (CHI 2020)","short":"Feed removal and goal reminders helped people stay on task.","body":"Lyngs et al., \"'I just want to hack myself to not get distracted': evaluating design interventions for self-control on Facebook\", CHI 2020. 58 students, 6 weeks. Both helped participants stay on task; reminders were often annoying, and some missed the feed's information.","group":"","url":"https://doi.org/10.1145/3313831.3376672","key":""},{"id":"ref-lukoff2021","type":"reference","title":"YouTube and sense of agency (CHI 2021)","short":"Recommendations and autoplay take control away; search and playlists give it back.","body":"Lukoff et al., \"How the design of YouTube influences user sense of agency\", CHI 2021. People wanted control when they had a specific goal and were happy to let the app lead when relaxing.","group":"","url":"https://doi.org/10.1145/3411764.3445467","key":""},{"id":"ref-holte2023","type":"reference","title":"Grayscale (Current Psychology 2023)","short":"A grey screen reduced problematic phone use and screen time.","body":"Holte, Giesen & Ferraro, \"Color me calm: grayscale phone setting reduces anxiety and problematic smartphone use\", Current Psychology 2023. 133 students; 63 switched to grayscale between two lab visits.","group":"","url":"https://doi.org/10.1007/s12144-021-02020-y","key":""},{"id":"ref-allcott","type":"reference","title":"Digital addiction (AER 2022)","short":"People want limits; self-control problems drive about 31% of use.","body":"Allcott, Gentzkow & Song, \"Digital addiction\", American Economic Review 2022. Letting people set limits on their future use reduced social media use.","group":"","url":"https://doi.org/10.1257/aer.20210867","key":""},{"id":"ref-gollwitzer","type":"reference","title":"If-then plans (2006 meta-analysis)","short":"Implementation intentions help people act on goals.","body":"Gollwitzer & Sheeran, \"Implementation intentions and goal achievement: a meta-analysis of effects and processes\", Advances in Experimental Social Psychology 2006.","group":"","url":"https://doi.org/10.1016/S0065-2601(06)38002-1","key":""},{"id":"ref-steindl","type":"reference","title":"Reactance (2015)","short":"Controlling pressure makes people resist.","body":"Steindl, Jonas, Sittenthaler, Traut-Mattausch & Greenberg, \"Understanding psychological reactance\", Zeitschrift für Psychologie 2015.","group":"","url":"https://doi.org/10.1027/2151-2604/a000222","key":""},{"id":"ref-lyngs2019","type":"reference","title":"Digital self-control tools (CHI 2019)","short":"Blocking, friction, self-monitoring, goals, rewards.","body":"Lyngs et al., \"Self-control in cyberspace: applying dual systems theory to a review of digital self-control tools\", CHI 2019.","group":"","url":"https://doi.org/10.1145/3290605.3300361","key":""},{"id":"ref-nahum","type":"reference","title":"Just-in-time adaptive interventions (2018)","short":"The right support at the right moment, tailored by context.","body":"Nahum-Shani et al., \"Just-in-time adaptive interventions (JITAIs) in mobile health\", Annals of Behavioral Medicine 2018.","group":"","url":"https://doi.org/10.1007/s12160-016-9830-8","key":""},{"id":"ref-klasnja","type":"reference","title":"Micro-randomised trials (2015)","short":"Randomise at each decision point to learn what works when.","body":"Klasnja et al., \"Microrandomized trials: an experimental design for developing just-in-time adaptive interventions\", Health Psychology 2015.","group":"","url":"https://doi.org/10.1037/hea0000305","key":""}],"links":[["sit-scroll-feed","ctx-feed-fresh"],["sit-scroll-feed","int-card"],["sit-scroll-feed","int-lock"],["sit-scroll-feed","ev-detector"],["sit-scroll-feed","ref-onesec"],["sit-short-video","ctx-video-fresh"],["sit-short-video","int-after-blur"],["sit-short-video","int-lock"],["sit-image-grid","ctx-feed-fresh"],["sit-image-grid","int-wrong"],["sit-image-grid","rule-wrong"],["sit-image-grid","ev-work-lookalike"],["sit-video-hopping","ctx-video-fresh"],["sit-video-hopping","int-after-blur"],["sit-video-hopping","ref-lukoff2021"],["sit-video-hopping","ev-video"],["sit-long-video","ctx-video-fresh"],["sit-long-video","ev-video"],["sit-long-video","int-wrong"],["sit-news","ctx-feed-fresh"],["sit-news","int-mirror"],["sit-shopping","ctx-feed-fresh"],["sit-shopping","int-intent"],["sit-work-lookalike","int-wrong"],["sit-work-lookalike","rule-wrong"],["sit-work-lookalike","ev-work-lookalike"],["sit-work-lookalike","ev-wrong"],["sit-planned-break","int-arrival"],["sit-planned-break","int-break-over"],["sit-planned-break","rule-break"],["sit-one-thing","int-arrival"],["sit-one-thing","int-intent"],["sit-one-thing","ref-gollwitzer"],["sit-over-budget","int-typed"],["sit-over-budget","int-budget-line"],["sit-over-budget","ref-allcott"],["sit-late-night","rule-fade"],["sit-relapse","ctx-feed-back"],["sit-relapse","ctx-video-back"],["sit-relapse","ev-came-back"],["sit-relapse","rule-relapse"],["sit-relapse","int-rest"],["sit-tuned-out","ctx-feed-habituated"],["sit-tuned-out","ctx-video-habituated"],["sit-tuned-out","ev-reflex"],["sit-tuned-out","ev-wore-out"],["sit-tuned-out","rule-switch"],["sit-blocklist","int-block-list"],["sit-blocklist","int-cooloff"],["sit-blocklist","int-typed"],["sit-chat","rule-talk"],["sit-adult","int-shield"],["ctx-feed-fresh","sit-scroll-feed"],["ctx-feed-fresh","sit-image-grid"],["ctx-feed-fresh","sit-news"],["ctx-feed-fresh","sit-shopping"],["ctx-feed-fresh","int-card"],["ctx-feed-fresh","int-lock"],["ctx-feed-fresh","resp-tuned-out"],["ctx-feed-fresh","resp-left"],["ctx-feed-habituated","sit-tuned-out"],["ctx-feed-habituated","rule-switch"],["ctx-feed-habituated","int-breath"],["ctx-feed-habituated","int-after-grey"],["ctx-feed-habituated","int-after-blur"],["ctx-feed-habituated","ev-wore-out"],["ctx-feed-habituated","ref-anderson2015"],["ctx-feed-back","sit-relapse"],["ctx-feed-back","rule-relapse"],["ctx-feed-back","int-back"],["ctx-feed-back","int-rest"],["ctx-feed-back","ev-came-back"],["ctx-video-fresh","sit-long-video"],["ctx-video-fresh","sit-video-hopping"],["ctx-video-fresh","sit-short-video"],["ctx-video-fresh","int-after-blur"],["ctx-video-fresh","ref-lukoff2021"],["ctx-video-habituated","sit-tuned-out"],["ctx-video-habituated","rule-switch"],["ctx-video-habituated","int-after-blur"],["ctx-video-habituated","int-lock"],["ctx-video-back","sit-relapse"],["ctx-video-back","rule-relapse"],["ctx-video-back","int-rest"],["ctx-video-back","int-back"],["int-card","ev-wore-out"],["int-card","ev-lock"],["int-card","ctx-feed-fresh"],["int-mirror","ref-lyngs2019"],["int-mirror","sit-news"],["int-intent","sit-shopping"],["int-intent","sit-one-thing"],["int-intent","ref-gollwitzer"],["int-intent","ctx-feed-back"],["int-breath","ref-onesec"],["int-breath","ctx-feed-habituated"],["int-tone","ref-steindl"],["int-tone","rule-soften"],["int-delay","ref-onesec"],["int-after-grey","ref-holte2023"],["int-after-grey","ctx-feed-habituated"],["int-after-blur","ref-lyngs2020"],["int-after-blur","ref-lukoff2021"],["int-after-blur","sit-video-hopping"],["int-after-none","ctx-feed-habituated"],["int-close","ref-onesec"],["int-close","ev-close-works"],["int-back","ctx-feed-back"],["int-break","sit-planned-break"],["int-break","resp-break"],["int-keep","rule-spend"],["int-keep","resp-kept-going"],["int-wrong","rule-wrong"],["int-wrong","resp-wrong"],["int-lock","ev-lock"],["int-lock","ref-goalkeeper"],["int-countdown","int-keep"],["int-no-ack","ev-reflex"],["int-no-ack","rule-no-free-dismiss"],["int-typed","rule-typed"],["int-typed","sit-over-budget"],["int-rest","ref-goalkeeper"],["int-rest","rule-rest"],["int-rest","sit-relapse"],["int-block-list","sit-blocklist"],["int-block-list","int-cooloff"],["int-arrival","sit-planned-break"],["int-arrival","sit-one-thing"],["int-arrival","ref-gollwitzer"],["int-plan","ref-gollwitzer"],["int-cooloff","ref-allcott"],["int-cooloff","rule-hot-wait"],["int-shield","sit-adult"],["int-shield","int-typed"],["int-budget-line","sit-over-budget"],["int-budget-line","ref-allcott"],["int-break-over","sit-planned-break"],["int-break-over","rule-break"],["int-ask","rule-fade"],["resp-left","rule-reward"],["resp-left","ev-close-works"],["resp-left-later","rule-reward"],["resp-settled","rule-reward"],["resp-came-back","rule-relapse"],["resp-came-back","sit-relapse"],["resp-came-back","ev-came-back"],["resp-moved-feed","rule-carry"],["resp-tuned-out","rule-switch"],["resp-tuned-out","rule-spend"],["resp-tuned-out","rule-typed"],["resp-tuned-out","ev-reflex"],["resp-tuned-out","ev-stayed"],["resp-kept-going","int-keep"],["resp-kept-going","int-countdown"],["resp-break","rule-break"],["resp-wrong","rule-wrong"],["resp-wrong","ev-wrong"],["resp-pushed-back","rule-soften"],["resp-pushed-back","ref-steindl"],["rule-switch","resp-tuned-out"],["rule-switch","int-no-ack"],["rule-switch","int-after-grey"],["rule-switch","int-after-blur"],["rule-switch","ref-anderson2015"],["rule-switch","ref-vance2018"],["rule-no-free-dismiss","int-no-ack"],["rule-no-free-dismiss","ctx-feed-habituated"],["rule-no-free-dismiss","ctx-feed-back"],["rule-spend","resp-tuned-out"],["rule-spend","int-keep"],["rule-typed","resp-tuned-out"],["rule-typed","int-typed"],["rule-reward","resp-left"],["rule-reward","resp-settled"],["rule-reward","resp-left-later"],["rule-reward","rule-explore"],["rule-relapse","resp-came-back"],["rule-relapse","int-back"],["rule-relapse","ev-came-back"],["rule-rest","int-rest"],["rule-rest","ref-goalkeeper"],["rule-rest","resp-tuned-out"],["rule-rest","resp-came-back"],["rule-carry","resp-moved-feed"],["rule-wrong","resp-wrong"],["rule-wrong","int-wrong"],["rule-wrong","ev-wrong"],["rule-soften","resp-pushed-back"],["rule-soften","ref-steindl"],["rule-soften","int-tone"],["rule-ease","resp-pushed-back"],["rule-ease","rule-soften"],["rule-free-time","int-cooloff"],["rule-free-time","int-budget-line"],["rule-free-time","resp-kept-going"],["rule-talk","sit-chat"],["rule-private","rule-carry"],["rule-private","rule-free-time"],["rule-private","int-rest"],["rule-hot-wait","int-cooloff"],["rule-hot-wait","resp-pushed-back"],["rule-break","resp-break"],["rule-break","int-break-over"],["rule-break-budget","int-break"],["rule-break-budget","resp-break"],["rule-break-budget","rule-break"],["rule-first","ev-first"],["rule-first","rule-switch"],["rule-explore","ref-klasnja"],["rule-explore","ref-nahum"],["rule-fade","rule-explore"],["ev-reflex","resp-tuned-out"],["ev-reflex","int-no-ack"],["ev-stayed","resp-tuned-out"],["ev-stayed","rule-spend"],["ev-close-works","int-close"],["ev-close-works","resp-left"],["ev-came-back","resp-came-back"],["ev-came-back","sit-relapse"],["ev-came-back","rule-relapse"],["ev-wore-out","int-card"],["ev-wore-out","rule-switch"],["ev-wore-out","ref-vance2018"],["ev-lock","int-lock"],["ev-lock","int-card"],["ev-first","rule-first"],["ev-wrong","sit-work-lookalike"],["ev-wrong","rule-wrong"],["ev-detector","sit-scroll-feed"],["ev-video","sit-long-video"],["ev-video","sit-video-hopping"],["ev-work-lookalike","sit-work-lookalike"],["ev-work-lookalike","sit-image-grid"],["ev-unanswered","resp-left"],["ev-unanswered","resp-tuned-out"],["ref-onesec","int-close"],["ref-onesec","int-delay"],["ref-onesec","int-breath"],["ref-anderson2015","rule-switch"],["ref-vance2018","rule-switch"],["ref-vance2018","ev-wore-out"],["ref-goalkeeper","int-rest"],["ref-goalkeeper","int-lock"],["ref-lyngs2020","int-after-blur"],["ref-lukoff2021","int-after-blur"],["ref-lukoff2021","sit-video-hopping"],["ref-lukoff2021","sit-planned-break"],["ref-holte2023","int-after-grey"],["ref-allcott","int-cooloff"],["ref-allcott","int-budget-line"],["ref-gollwitzer","int-plan"],["ref-gollwitzer","int-arrival"],["ref-steindl","rule-soften"],["ref-steindl","int-tone"],["ref-lyngs2019","int-mirror"],["ref-nahum","rule-explore"],["ref-klasnja","rule-explore"]]};
+  const $ = (id) => document.getElementById(id);
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const TYPES = DATA.types, typeOf = Object.fromEntries(TYPES.map((t) => [t.type, t]));
+  const nodes = DATA.nodes.map((n) => Object.assign({}, n, { x: 0, y: 0, vx: 0, vy: 0, deg: 0, pinned: false }));
+  const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+  const links = DATA.links.map(([a, b]) => ({ s: byId[a], t: byId[b] })).filter((l) => l.s && l.t);
+  const nbr = Object.fromEntries(nodes.map((n) => [n.id, new Set()]));
+  const out = Object.fromEntries(nodes.map((n) => [n.id, []])), back = Object.fromEntries(nodes.map((n) => [n.id, []]));
+  for (const l of links) { l.s.deg++; l.t.deg++; nbr[l.s.id].add(l.t.id); nbr[l.t.id].add(l.s.id); out[l.s.id].push(l.t.id); back[l.t.id].push(l.s.id); }
+  const color = (type) => css('--t-' + type) || typeOf[type].color;
+  const radius = (n) => 4 + Math.sqrt(n.deg) * 1.9;
+
+  // ---------------------------------------------------------------- state
+  let shown = new Set(TYPES.map((t) => t.type));
+  let selected = null, hover = null, query = '', view = 'graph';
+  try { const v = localStorage.getItem('dg-map-view'); if (v === 'flow' || v === 'graph') view = v; } catch (e) { /* storage unavailable */ }
+
+  // ---------------------------------------------------------------- counts and filters
+  const plural = { situation: 'situations', context: 'contexts', intervention: 'nudges and blocks', response: 'responses', rule: 'rules', evidence: 'evidence notes', reference: 'papers' };
+  $('counts').innerHTML = TYPES.map((t) => '<span><b>' + nodes.filter((n) => n.type === t.type).length + '</b> ' + plural[t.type] + '</span>').join('') + '<span><b>' + links.length + '</b> links</span>';
+  const filters = $('filters');
+  for (const t of TYPES) {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.setAttribute('aria-pressed', 'true'); b.dataset.type = t.type;
+    b.innerHTML = '<span class="dot" style="--c:var(--t-' + t.type + ')"></span>' + t.label;
+    b.addEventListener('click', () => {
+      if (shown.has(t.type) && shown.size > 1) shown.delete(t.type); else shown.add(t.type);
+      for (const c of filters.children) c.setAttribute('aria-pressed', shown.has(c.dataset.type) ? 'true' : 'false');
+      draw(); renderFlow();
+    });
+    filters.appendChild(b);
+  }
+
+  // ---------------------------------------------------------------- layout: force simulation, settled before the first frame
+  const ORDER = ['situation', 'context', 'intervention', 'response', 'rule', 'evidence', 'reference'];
+  const anchor = {};
+  ORDER.forEach((t, i) => { const a = -Math.PI / 2 + (i / ORDER.length) * Math.PI * 2; anchor[t] = { x: Math.cos(a) * 470, y: Math.sin(a) * 390 }; });
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const n of nodes) { const a = anchor[n.type]; n.x = a.x + (rnd() - 0.5) * 160; n.y = a.y + (rnd() - 0.5) * 160; }
+  function tick(alpha) {
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j]; let dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy || 0.01;
+        if (d2 > 260000) continue;
+        const f = (3800 * alpha) / d2, d = Math.sqrt(d2); dx /= d; dy /= d;
+        a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f;
+      }
+    }
+    for (const l of links) {
+      const dx = l.t.x - l.s.x, dy = l.t.y - l.s.y, d = Math.sqrt(dx * dx + dy * dy) || 0.01;
+      const same = l.s.type === l.t.type, rest = same ? 80 : 150, k = 0.03 * alpha * (d - rest) / d;
+      l.s.vx += dx * k; l.s.vy += dy * k; l.t.vx -= dx * k; l.t.vy -= dy * k;
+    }
+    for (const n of nodes) {
+      const a = anchor[n.type];
+      n.vx += (a.x - n.x) * 0.012 * alpha; n.vy += (a.y - n.y) * 0.012 * alpha;
+      if (n.pinned) { n.vx = n.vy = 0; continue; }
+      n.vx *= 0.82; n.vy *= 0.82; n.x += n.vx; n.y += n.vy;
+    }
+  }
+  for (let i = 0; i < 420; i++) tick(1 - i / 480);
+
+  // ---------------------------------------------------------------- drawing
+  const cv = $('g'), ctx = cv.getContext('2d'), stage = $('stage');
+  let W = 0, H = 0, dpr = 1, cam = { x: 0, y: 0, k: 1 };
+  function fit() {
+    const vis = nodes.filter((n) => shown.has(n.type));
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const n of vis) { x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x); y1 = Math.max(y1, n.y); }
+    const pad = W < 600 ? 22 : 56, k = Math.min((W - pad * 2) / Math.max(1, x1 - x0), (H - pad * 2) / Math.max(1, y1 - y0), 2.2);
+    cam = { k, x: W / 2 - ((x0 + x1) / 2) * k, y: H / 2 - ((y0 + y1) / 2) * k };
+  }
+  function resize() {
+    const r = stage.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1);
+    const first = !W; W = r.width; H = r.height;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    if (first) fit();
+    draw();
+  }
+  const toScreen = (n) => [n.x * cam.k + cam.x, n.y * cam.k + cam.y];
+  const matches = (n) => !query || (n.title + ' ' + n.short + ' ' + n.body).toLowerCase().indexOf(query) >= 0;
+  function focusSet() {
+    const f = selected || hover;
+    if (!f) return null;
+    const s = new Set([f.id]); for (const x of nbr[f.id]) s.add(x); return s;
+  }
+  function draw() {
+    if (view !== 'graph' || !W) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const fs = focusSet(), edge = css('--edge'), edgeHi = css('--edge-hi');
+    // edges
+    for (const l of links) {
+      if (!shown.has(l.s.type) || !shown.has(l.t.type)) continue;
+      const hi = fs && fs.has(l.s.id) && fs.has(l.t.id) && ((selected || hover).id === l.s.id || (selected || hover).id === l.t.id);
+      const [x1, y1] = toScreen(l.s), [x2, y2] = toScreen(l.t);
+      ctx.strokeStyle = hi ? edgeHi : edge; ctx.lineWidth = hi ? 1.6 : 1;
+      if (fs && !hi) ctx.globalAlpha = 0.35;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    // nodes
+    const labels = [];
+    for (const n of nodes) {
+      if (!shown.has(n.type)) continue;
+      const [x, y] = toScreen(n), r = radius(n) * Math.max(0.75, Math.min(1.6, cam.k));
+      const dim = (fs && !fs.has(n.id)) || (query && !matches(n));
+      ctx.globalAlpha = dim ? 0.18 : 1;
+      ctx.fillStyle = color(n.type);
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      if (selected === n) { ctx.lineWidth = 3; ctx.strokeStyle = css('--ink'); ctx.beginPath(); ctx.arc(x, y, r + 4, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+      const big = n.deg >= 9 || n.type === 'context';
+      if (!dim && ((fs && fs.has(n.id)) || (query && matches(n)) || cam.k > 1.35 || (!fs && !query && big && cam.k > 0.55))) labels.push([n, x, y, r]);
+    }
+    // labels on top, with a soft backing so they stay legible over edges; the focused node first, then the rest,
+    // each tried on the right and then the left of its node, and skipped if both would collide with one already drawn
+    ctx.font = '600 12px ' + css('--f-body');
+    ctx.textBaseline = 'middle';
+    const f0 = selected || hover, placed = [];
+    labels.sort((a, b) => (b[0] === f0) - (a[0] === f0) || b[0].deg - a[0].deg);
+    const hit = (r) => placed.some((q) => r[0] < q[0] + q[2] && q[0] < r[0] + r[2] && r[1] < q[1] + q[3] && q[1] < r[1] + r[3]);
+    for (const [n, x, y, r] of labels) {
+      const t = n.title.length > 38 ? n.title.slice(0, 36) + '…' : n.title, w = ctx.measureText(t).width + 8;
+      let box = [x + r + 4, y - 9, w, 18];
+      if (hit(box)) box = [x - r - 4 - w, y - 9, w, 18];
+      if (hit(box) && n !== f0) continue;
+      placed.push(box);
+      ctx.fillStyle = css('--label-bg'); ctx.fillRect(box[0], box[1], box[2], box[3]);
+      ctx.fillStyle = css('--label'); ctx.fillText(t, box[0] + 4, y);
+    }
+  }
+
+  // ---------------------------------------------------------------- interaction
+  function pick(px, py) {
+    let best = null, bd = Infinity;
+    for (const n of nodes) {
+      if (!shown.has(n.type)) continue;
+      const [x, y] = toScreen(n), d = Math.hypot(x - px, y - py), r = radius(n) * Math.max(0.75, Math.min(1.6, cam.k)) + 6;
+      if (d < r && d < bd) { bd = d; best = n; }
+    }
+    return best;
+  }
+  let drag = null, pointers = new Map(), pinch = null;
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('pointerdown', (e) => {
+    cv.setPointerCapture(e.pointerId); pointers.set(e.pointerId, pos(e));
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k: cam.k, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; drag = null; return; }
+    const [x, y] = pos(e), n = pick(x, y);
+    drag = { n, x, y, cx: cam.x, cy: cam.y, moved: false };
+    cv.classList.add('dragging');
+  });
+  cv.addEventListener('pointermove', (e) => {
+    const p = pos(e);
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
+    if (pinch && pointers.size === 2) {
+      const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      zoomAt(pinch.mx, pinch.my, (pinch.k * d) / pinch.d / cam.k); return;
+    }
+    if (drag) {
+      const dx = p[0] - drag.x, dy = p[1] - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+      if (drag.n && drag.moved) { drag.n.x = (p[0] - cam.x) / cam.k; drag.n.y = (p[1] - cam.y) / cam.k; drag.n.pinned = true; }
+      else if (!drag.n) { cam.x = drag.cx + dx; cam.y = drag.cy + dy; }
+      draw(); return;
+    }
+    const n = pick(p[0], p[1]);
+    if (n !== hover) { hover = n; cv.style.cursor = n ? 'pointer' : ''; draw(); }
+  });
+  const end = (e) => {
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    cv.classList.remove('dragging');
+    if (drag && !drag.moved) select(drag.n ? drag.n.id : null, true);
+    drag = null;
+  };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('pointerleave', () => { if (hover) { hover = null; draw(); } });
+  function zoomAt(mx, my, f) {
+    const k = Math.max(0.25, Math.min(4, cam.k * f)); f = k / cam.k;
+    cam.x = mx - (mx - cam.x) * f; cam.y = my - (my - cam.y) * f; cam.k = k; draw();
+  }
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); const [x, y] = pos(e); zoomAt(x, y, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+  $('zin').addEventListener('click', () => zoomAt(W / 2, H / 2, 1.25));
+  $('zout').addEventListener('click', () => zoomAt(W / 2, H / 2, 0.8));
+  $('zfit').addEventListener('click', () => { fit(); draw(); });
+
+  // ---------------------------------------------------------------- the note
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const linkChips = (ids) => '<div class="chips">' + ids.map((id) => { const m = byId[id]; return '<button class="chip" data-go="' + id + '"><span class="dot" style="--c:var(--t-' + m.type + ')"></span>' + esc(m.title) + '</button>'; }).join('') + '</div>';
+  function renderNote(n) {
+    const note = $('note');
+    if (!n) { note.innerHTML = '<p class="body">Pick a node to read its note.</p>'; return; }
+    const t = typeOf[n.type], group = n.group && DATA.groups[n.group] ? '<span class="tag">' + DATA.groups[n.group] + '</span>' : '';
+    let html = '<div class="kind" style="--c:var(--t-' + n.type + ')"><span class="dot" style="--c:var(--t-' + n.type + ')"></span>' + esc(t.label.replace(/s$/, '')) + group + '</div>' +
+      '<h2>' + esc(n.title) + '</h2><p class="short">' + esc(n.short) + '</p><p class="body">' + esc(n.body) + '</p>';
+    if (n.url) html += '<p class="src"><a href="' + esc(n.url) + '" target="_blank" rel="noopener">Read the paper ↗</a></p>';
+    if (n.beliefs) {
+      html += '<div class="links"><h4>Starting beliefs in this context</h4><div class="beliefs" style="--c:var(--t-' + n.type + ')">' +
+        n.beliefs.map(([k, v]) => '<div class="row"><span>' + esc(k.replace(':', ' ')) + '</span><span class="track"><span class="fill" style="width:' + v + '%"></span></span><span class="num">' + v + '%</span></div>').join('') + '</div></div>';
+    }
+    const o = out[n.id].filter((id) => shown.has(byId[id].type)), b = back[n.id].filter((id) => shown.has(byId[id].type) && out[n.id].indexOf(id) < 0);
+    if (o.length) html += '<div class="links"><h4>Links</h4>' + linkChips(o) + '</div>';
+    if (b.length) html += '<div class="links"><h4>Linked from</h4>' + linkChips(b) + '</div>';
+    note.innerHTML = html;
+  }
+  $('note').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) select(b.dataset.go, true, true); });
+  function select(id, fromUser, center) {
+    selected = id && byId[id] ? byId[id] : null;
+    renderNote(selected);
+    if (selected && center && view === 'graph') { const [x, y] = toScreen(selected); cam.x += W / 2 - x; cam.y += H / 2 - y; }
+    draw(); renderFlow();
+    if (fromUser) { try { history.replaceState(null, '', selected ? '#' + selected.id : location.pathname + location.search); } catch (e) { /* framed */ } }
+  }
+
+  // ---------------------------------------------------------------- flow view
+  const FLOW = ['situation', 'context', 'intervention', 'response', 'rule'];
+  function renderFlow() {
+    if (view !== 'flow') return;
+    const box = $('flow'), fs = selected ? new Set([selected.id, ...nbr[selected.id]]) : null;
+    box.innerHTML = FLOW.filter((t) => shown.has(t)).map((t) => '<div class="col"><h3><span class="dot" style="--c:var(--t-' + t + ')"></span>' + typeOf[t].label + '</h3><div class="items">' +
+      nodes.filter((n) => n.type === t && matches(n)).map((n) => '<button class="item' + (fs && !fs.has(n.id) ? ' dim' : '') + (selected === n ? ' on' : '') + '" style="--c:var(--t-' + t + ')" data-go="' + n.id + '">' + esc(n.title) + '<small>' + esc(n.short) + '</small></button>').join('') +
+      '</div></div>').join('');
+  }
+  $('flow').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) select(b.dataset.go === (selected && selected.id) ? null : b.dataset.go, true); });
+  function setView(v) {
+    view = v;
+    $('vGraph').setAttribute('aria-pressed', v === 'graph'); $('vFlow').setAttribute('aria-pressed', v === 'flow');
+    $('stage').hidden = v !== 'graph'; $('flow').hidden = v !== 'flow';
+    try { localStorage.setItem('dg-map-view', v); } catch (e) { /* storage unavailable */ }
+    if (v === 'graph') resize(); else renderFlow();
+  }
+  $('vGraph').addEventListener('click', () => setView('graph'));
+  $('vFlow').addEventListener('click', () => setView('flow'));
+
+  // ---------------------------------------------------------------- search
+  const results = $('results');
+  $('q').addEventListener('input', (e) => {
+    query = e.target.value.trim().toLowerCase();
+    const hits = query ? nodes.filter(matches).slice(0, 8) : [];
+    results.hidden = !hits.length;
+    results.innerHTML = hits.map((n) => '<button data-go="' + n.id + '"><span class="dot" style="--c:var(--t-' + n.type + ')"></span>' + esc(n.title) + '</button>').join('');
+    draw(); renderFlow();
+  });
+  results.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { results.hidden = true; select(b.dataset.go, true, true); } });
+  $('q').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.target.value = ''; query = ''; results.hidden = true; draw(); renderFlow(); } });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.search')) results.hidden = true; });
+
+  // ---------------------------------------------------------------- theme changes, size changes, deep links
+  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  if (window.ResizeObserver) new ResizeObserver(() => { if (view === 'graph') resize(); }).observe(stage); else window.addEventListener('resize', resize);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+  const fromHash = () => { const h = decodeURIComponent((location.hash || '').slice(1)); return byId[h] ? h : null; };
+  window.addEventListener('hashchange', () => { const h = fromHash(); if (h) select(h, false, true); });
+  setView(view);
+  select(fromHash() || 'sit-tuned-out', false);
+  // on a narrow screen, start close enough to the open note's neighbourhood to read its labels
+  if (W && W < 600 && selected) { const [x, y] = toScreen(selected); zoomAt(x, y, 1.7); const [x2, y2] = toScreen(selected); cam.x += W / 2 - x2; cam.y += H / 2 - y2; draw(); }
+})();
+</script>
+</body>
+</html>

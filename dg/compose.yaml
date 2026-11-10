@@ -1,0 +1,49 @@
+# 10x Blocker learning server behind Caddy, which gets and renews the HTTPS certificate on its own. See DEPLOY.md.
+#   cp .env.example .env      then set DG_DOMAIN and ADMIN_TOKEN in .env
+#   docker compose up -d --build
+services:
+  driftguard:
+    build: .
+    image: driftguard-server:1.2.0
+    restart: unless-stopped          # comes back after a crash and after the machine reboots
+    init: true                       # a proper init process forwards docker stop's SIGTERM
+    read_only: true                  # nothing but the data volume is writable
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TRUST_PROXY: "1"               # one proxy (Caddy) in front: take the client address it adds
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      REPORTS_PER_DAY: ${REPORTS_PER_DAY:-10}
+      PER_ROUND_PER_ADDRESS: ${PER_ROUND_PER_ADDRESS:-2}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      STORE_URL: ${STORE_URL:-}
+    volumes:
+      - dgdata:/data                 # state.json and 14 days of backups/
+    expose: ["8787"]                 # reachable only through Caddy, never directly from the internet
+    mem_limit: 256m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      driftguard: { condition: service_healthy }
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DG_DOMAIN: ${DG_DOMAIN:?set DG_DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data             # certificates; keep this volume, or Let's Encrypt limits can bite on rebuilds
+      - caddy_config:/config
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  dgdata:
+  caddy_data:
+  caddy_config:

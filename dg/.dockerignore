@@ -1,0 +1,5 @@
+# Only the server and the shared core go into the image. Never a local state file.
+*
+!server/
+!extension/src/core/
+server/data/
