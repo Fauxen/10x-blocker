@@ -180,11 +180,13 @@ driftguard-server.zip   what gets uploaded to the server (22 entries, forward-sl
 
 ## Running things on this machine
 
-Windows, PowerShell 5.1, not a git repo. Node is at `C:\Program Files\nodejs` and not always on PATH:
+Windows, PowerShell 5.1. Node is at `C:\Program Files\nodejs` and not always on PATH:
 
 ```powershell
-$env:Path = "$env:ProgramFiles\nodejs;$env:Path"
+$env:Path = "$env:ProgramFiles\nodejs;$env:ProgramFiles\Git\cmd;$env:ProgramFiles\GitHub CLI;$env:Path"
 ```
+
+**Git (since 10 Nov 2026, the user asked):** the project folder (`driftguard-v1.1.1-source`, with `dg/` and this file) is a git repo, pushed to the **private** GitHub repo `Fauxen/10x-blocker` (branch `main`). Git and GitHub CLI were installed with winget; `gh` is signed in as Fauxen. Commits use the GitHub no-reply email, never the user's own. Left out: `*.zip` and what `dg/.gitignore` lists (node_modules, server data, simulator output). **If the repo is ever made public, take this file out first, history included** (it holds the server's IP, SSH user and notes on other projects). Pushing is outward-facing: ask before each push unless the user just asked for it.
 
 Run from `dg/`:
 
