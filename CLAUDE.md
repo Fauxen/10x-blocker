@@ -2,6 +2,8 @@
 
 Chrome/Edge MV3 extension that nudges people out of endless feeds, plus a zero-dependency Node learning server. All code is in `dg/`. This file is the memory that must survive compaction: vision, standing rules, decisions already made, and details the code does not explain. Details of behaviour and evidence are in `dg/README.md`, `dg/DEPLOY.md` and `dg/STORE.md`. Update this file when a decision changes.
 
+`HANDOFF.md` (next to this file, written 11 Nov 2026 at the user's request) is the overview for any AI picking this up cold: vision, state, how it works, how to run it. `AGENTS.md` points other AI tools to both. When the state changes (shipped, server updated, a decision made), update `HANDOFF.md` section 4 too, with the date.
+
 ## The person
 
 An AI student in Lahore, Pakistan. Not a sysadmin: give exact commands, one step at a time.
@@ -57,13 +59,16 @@ What follows from it, for every decision:
 1. **Effortless:** no setup, no accounts, one tap. Nothing that adds a step before it helps.
 2. **Complying is easier than bypassing:** the healthy button is the biggest and never waits. Every way to buy time costs time.
 3. **Never in the way of real use:** chats, typing and work tools are never nudged.
-4. **Private by construction:** the guarantees hold even if the server is hostile. A build set to "Only on this device" makes no network connections.
+4. **Private by construction:** the guarantees hold even if the server is hostile: anything that could reveal browsing is scrambled on the device first, and a report has no account, device id, web addresses or browsing history.
 5. **Kind to someone on a bad day:** no guilt, no shaming copy, a small way out always exists. Being annoyed should end in easing off, not in removal.
 
 ## Decisions already made (don't reopen unless asked)
 
 - **Name:** 10x Blocker. Steel gear with "10x" in the hub, then BLOCKER. Internal identifiers still say DG / driftguard, and that is fine.
-- **Server pointer:** keep it as it is. `DEFAULT_SERVER` stays empty in `extension/config.js` for now ("Not yet"). The user's own copy has the server pasted into Settings. When they say so: set it, bump the version, build the store zip.
+- **Server is hardcoded (user, 11 Nov 2026):** `DEFAULT_SERVER` in `extension/config.js` is the live server, and no screen or saved setting can change it (`serverUrl` is gone from `commit.js`). The tests blank it or point it at a local server in their own copies, and must never reach the live one.
+- **The learning contribution can't be opted out (user, 11 Nov 2026).** No "Only on this device" or "receive only", and no `learning` setting. Nothing leaves before Start (`s.sync.onboarded`), and the setup page says what is sent in one line under the button, because the store's privacy form and policy have to match. The store text, privacy page and listing must never call it optional.
+- **Reports carry more, so false alarms can be seen (user, 11 Nov 2026: "we have cared too much about privacy"; "are we keeping good record"):** `SIGMA` 0.5, was 2 (simulator: 100 people now gain what took 1,000; fake reports do less harm, 74% vs 67.5% at 5% attackers). Report schema 4: 5 randomised site answers instead of 1, plain counts of nudges shown, left and called wrong by rough kind of page and site (`c`, capped at 50, never which site), and an install-age bucket (`a`). The inbox (`/admin`) has "Where it got in the way". After "That's wrong", "Send this site's name" names that one site, only on the person's tap, never in private windows. Extension and server must ship together: the live server refuses schema 4 until the new zip is uploaded.
+- **It must feel like a finished product (user, 11 Nov 2026):** no testing-phase text, and few details. Removed: the "sharing · model v" badge and version in the popup, the v0.4 import card, the server box, "Check now", privacy maths, nudge rankings and per-situation tables, the "Why now" line on nudges, percentages in the popup, and the response map from the extension (`npm run map` still writes `map/`). Notifications are a few words and last 2.5 s, up to 6 s if long. The auto-migration from old v0.4 storage stays, because nobody sees it. Settings has a "Your privacy" card, and the "Privacy" page keeps every report readable, folded away.
 - **Server pages use the extension's colours (user, 10 Nov 2026).** The near-black neutral cards (`#16151b` on `#0d0c12`, text `#eeecf3`, muted `#b8b3c6`, lines `#2c2a33`) replaced the server's purple-tinted ones in `server/pages.js`. The fonts were already the same (system font).
 - **NSFW: no classifier of our own, but no porn from the get-go** (user, 10 Nov 2026, after scrolling Google Images for minutes: "no porno should be available from the get-go, period"). Feeds are still the core and there is still no AI picture classifier. On by default, in `shield.js`: rating tags, adult site names, posts marked NSFW, sites the person lists, plus the search engines' own SafeSearch switched on by address word (Google `safe=active`, Bing `adlt=strict`, DuckDuckGo `kp=1`, each checked in the browser on 10 Nov 2026), and adult words in any site's search (`QUERY_WORDS`, whole words only) blurring that results page. If an engine sends the page back without the word, no loop: that page is blurred instead. SafeSearch stays on during "Show them". Yahoo and Yandex aren't covered (no checked address word).
 - **Closed sites do not reopen by themselves.** At zero the screen says it is open again and asks, with "Back to …" and "Close this tab" first and "Open <site>" last.
@@ -168,7 +173,7 @@ dg/
     background.js       service worker: state, onWindow, onAction, private windows, alarm
     content.js          measures pages (v0.4.3 definitions, do not change) + on-page UI, nudge CSS at the end
     keyguard.js, shield.js   run at document_start
-    popup / options / onboarding / transparency / map / support / feedback / noaccess / share   .html + .js
+    popup / options / onboarding / transparency / support / feedback / noaccess / share   .html + .js
     tip.js              which payment options are really set up (https links, a local QR picture, a name)
     config.js           DEFAULT_SERVER, TIP_URL, TIP_PK_URL, TIP_PK_QR, TIP_PK_NAME
     pay/                the Raast QR picture, once made (tools/raast-qr.js)
@@ -189,15 +194,15 @@ Windows, PowerShell 5.1. Node is at `C:\Program Files\nodejs` and not always on 
 $env:Path = "$env:ProgramFiles\nodejs;$env:ProgramFiles\Git\cmd;$env:ProgramFiles\GitHub CLI;$env:Path"
 ```
 
-**Git (since 10 Nov 2026, the user asked):** the project folder (`driftguard-v1.1.1-source`, with `dg/` and this file) is a git repo, pushed to the **private** GitHub repo `Fauxen/10x-blocker` (branch `main`). Git and GitHub CLI were installed with winget; `gh` is signed in as Fauxen. Commits use the GitHub no-reply email, never the user's own. Left out: `*.zip` and what `dg/.gitignore` lists (node_modules, server data, simulator output). **If the repo is ever made public, take this file out first, history included** (it holds the server's IP, SSH user and notes on other projects). Pushing is outward-facing: ask before each push unless the user just asked for it.
+**Git (since 10 Nov 2026, the user asked):** the project folder (`driftguard-v1.1.1-source`, with `dg/` and this file) is a git repo, pushed to the **private** GitHub repo `Fauxen/10x-blocker` (branch `main`). Git and GitHub CLI were installed with winget; `gh` is signed in as Fauxen. Commits use the GitHub no-reply email, never the user's own. Left out: `*.zip` and what `dg/.gitignore` lists (node_modules, server data, simulator output). **If the repo is ever made public, take this file and `HANDOFF.md` out first, history included** (they hold the server's address, SSH user and notes on other projects). Pushing is outward-facing: ask before each push unless the user just asked for it.
 
 Run from `dg/`:
 
 ```powershell
-npm test     # expect 59/60 on Windows: the SIGTERM test ("docker stop saves the state") always fails here (platform quirk)
+npm test     # expect 66/67 on Windows (11 Nov 2026): the SIGTERM test ("docker stop saves the state") always fails here (platform quirk)
 docker run --rm -v "${PWD}:/app:ro" -w /app node:22-alpine node --test test/unit/server.test.js   # 10/10
 docker run --rm --ipc=host -v "${PWD}:/app:ro" -w /app mcr.microsoft.com/playwright:v1.65.0-noble node test/e2e/run.js   # 46 checks
-docker run --rm --ipc=host -e AUDIT_OUT=/out -v "${PWD}:/app:ro" -v "<out dir>:/out" -w /app mcr.microsoft.com/playwright:v1.65.0-noble node test/e2e/audit.js --no-web   # 403 checks
+docker run --rm --ipc=host -e AUDIT_OUT=/out -v "${PWD}:/app:ro" -v "<out dir>:/out" -w /app mcr.microsoft.com/playwright:v1.65.0-noble node test/e2e/audit.js --no-web   # 390 checks
 ```
 
 - The lock in real Chromium (as root, writes /etc in the container): `docker run --rm --ipc=host -v "${PWD}:/app:ro" -w /app mcr.microsoft.com/playwright:v1.65.0-noble node test/e2e/lock.js` (4 checks).
@@ -207,7 +212,7 @@ docker run --rm --ipc=host -e AUDIT_OUT=/out -v "${PWD}:/app:ro" -v "<out dir>:/
 - After editing JS, run `node --check <file>`. A `//` comment once swallowed call arguments.
 - `.dockerignore` lets only `server/` and `extension/src/core/` into the server image.
 
-Last full results (10 Nov 2026, after "Tell a friend"): unit 64/65, server 10/10, E2E 46, audit `--no-web` 403 with 0 failed (18 in "share", 29 in "support ask", 69 in "support link", 15 in "lock"), lock.js 4/4 in real Chromium (not re-run; the lock didn't change). Not covered: the "Give access back" button's native Chrome prompt (headless can't answer it; the extensions-page path is tested). The audit serves google.com, bing.com and duckduckgo.com locally (host mapping); the real engines were checked by hand with a harmless search only. Not exercised: a real private window, and the 30-day timings in real time (the audit sets the clocks in state). The on-screen QR in screenshots decodes back to the bank's exact code at 1100 and 360 px; no real phone has scanned it. Real websites (last run 8 Nov 2026): 99 checks passed, with X and 9GAG skipped because they would not load in the test container.
+Last full results (11 Nov 2026, after the work-page rule and report changes): unit 66/67, server 10/10, E2E 46, audit `--no-web` 390 with 0 failed, lock.js 4/4 in real Chromium (not re-run; the lock didn't change). Not covered: the "Give access back" button's native Chrome prompt (headless can't answer it; the extensions-page path is tested). The audit serves google.com, bing.com and duckduckgo.com locally (host mapping); the real engines were checked by hand with a harmless search only. Not exercised: a real private window, and the 30-day timings in real time (the audit sets the clocks in state). The on-screen QR in screenshots decodes back to the bank's exact code at 1100 and 360 px; no real phone has scanned it. Real websites (last run 8 Nov 2026): 99 checks passed, with X and 9GAG skipped because they would not load in the test container.
 
 ## Server (live)
 
@@ -250,7 +255,7 @@ unzip -o driftguard-server.zip -d dg && cd dg && sudo docker compose up -d --bui
 
 **Loosening:** stricter is instant, laxer waits the cooling-off. In the heat of the moment (within 15 min of a nudge, a site resting, or meter past half on a feed) it waits at least 1 h. The setup page opened again later goes through the same wait. "Reset what it learned" waits too.
 
-**That's wrong:** always learned from. Buys quiet only while a "Keep going" is left, and only on the first tap in an hour on a site: 10 minutes, then none. After two taps in a day on a site, the button is gone there until midnight (`MT.wrongHidden`), so it is neither a loop nor a way out (user, 10 Nov 2026). On a known feed it counts once a day, for that site only. Image search (Google, Bing, DuckDuckGo, Yahoo, Yandex) counts as a known feed (`imageSearch`, `IMG_PRIOR` 0.8 in `background.js`), because google.com has no leaning and one tap used to excuse all of it. With a server set, the tap ends in a corner card, "Tell us what it got wrong", which opens `feedback.html` in a small 10x Blocker window (never a box on the website, which can watch keys); the text goes through the usual feedback path, prefixed "That's wrong: ", with no site. Never in private windows. On a video, the nudge's reasons drop "pictures or video" and name the category first ("an Entertainment video (usually not what you came for)").
+**That's wrong:** always learned from. Buys quiet only while a "Keep going" is left, and only on the first tap in an hour on a site: 10 minutes, then none. After two taps in a day on a site, the button is gone there until midnight (`MT.wrongHidden`), so it is neither a loop nor a way out (user, 10 Nov 2026). On a known feed it counts once a day, for that site only. Image search (Google, Bing, DuckDuckGo, Yahoo, Yandex) counts as a known feed (`imageSearch`, `IMG_PRIOR` 0.8 in `background.js`), because google.com has no leaning and one tap used to excuse all of it. With a server set, the tap ends in a corner card, "Tell us what it got wrong", which opens `feedback.html` in a small 10x Blocker window (never a box on the website, which can watch keys); the text goes through the usual feedback path, prefixed "That's wrong: ", with no site. The same card's "Send this site's name" sends "That's wrong on <site>", only if tapped. Never in private windows.
 
 **Site access taken away (user, 10 Nov 2026):** Chrome lets anyone take 10x Blocker's access away per site ("On click", "On specific sites"). On a site that tends to become a feed (`feedLike`: FEEDY, a leaning above 0.3, or image search; never time alone), `checkAccess` in `background.js` sends the tab to `noaccess.html`: "Back to …" or "Close this tab" first, "Give 10x Blocker its access back" (Chrome's own prompt; or the extensions page), and opening it for a "Keep going" with the typed sentence (`fx.noAccess`, re-closed by the minute tick). Other sites, a feed site's messages (a `CHAT` list kept equal to content.js's by a unit test), a paused copy and one not set up are left alone. When access returns (`permissions.onAdded`), waiting tabs go back. Tested by switching "Site access" on chrome://extensions in the audit, because `permissions.remove` refuses required hosts.
 
@@ -264,6 +269,8 @@ unzip -o driftguard-server.zip -d dg && cd dg && sudo docker compose up -d --bui
   - Not covered: other browsers, someone with the admin password undoing it by hand, Mac. Tested: `test/e2e/lock.js` installs a packed copy through these exact policies in real Chromium (Linux reads them from /etc instead of the registry) and checks Chrome's own pages; the audit's "lock" section checks the card's states with Chrome's install answer stood in for. Not tested: the registry itself on a real Windows PC, and the store install (needs the published listing).
 
 **Easing off (rule-ease):** a pause or loosening right after a nudge, twice in one day, makes every nudge gentler until midnight, at most 2 days a week. Closures still happen.
+
+**Work that looks like a feed is not a feed (rule-still, built 11 Nov 2026; user asked about Canva, research, picture PDFs, online books):** `stillPage` in `meter.js`. A leaning (`parts.cat + site + prior`) of 0.2 or more counts as usual. A site leaning of -0.75 or below is a known work tool and never fills the meter or fires a nudge, until the person's own answers say otherwise (`DAY_ONE` in `sites.js`, plus university and docs patterns). In between (nobody knows the site) it counts only while things race past: 30 new items a minute, 3,000 px a minute, or 2 address changes; or a video that started the next by itself (10 min), or 3 address changes in 20 min. My default, since the user left it to me: a film on a site with no leaning isn't nudged; a YouTube Entertainment, Gaming or Film video is; a YouTube video whose category can't be found still counts (the tester answered drifting 18 to 2 on those). `content.js` reads the category from the video's own YouTube page once when the tags are missing, because they are only there on a full load (found on just 13% of the tester's video windows before). The real YouTube player stalled in the test browser after a minute, so a real lecture was not watched through.
 
 **Chats and typing (rule-talk):** messaging pages and typing (6+ real key presses in 5 s, key repeats ignored, page must stay put) are never nudged. A due nudge waits 20 s after typing stops. A resting site stays open on its messages.
 
@@ -294,7 +301,7 @@ unzip -o driftguard-server.zip -d dg && cd dg && sudo docker compose up -d --bui
 
 - **Where the learning happens (asked 10 Nov 2026: "are you even confident the extension will learn automatically… or will i be using you to decipher everything?"):** each copy learns on its own device, automatically, from every answer and nudge result (personal detector layer, site offsets, time of day, video category, and which nudge works per situation). The shared server model is a slow, cautious extra for new users, because every report is scrambled on purpose (noise SD = 2 × the largest real update, `SIGMA` 2, `CLIP` 1). Simulator, `--world shifted` (the starting model wrong in places), invented people:
   - 5 people, 30 days: own-copy detection 89% vs the shared starting model's 60%; chosen nudges worked 61% vs 47% at random. 5 or 25 people for a month never moved the shared model. 100 people for 30 days moved it 3 to 4 times. Halving the noise (`--sigma 1`) let 25 people move it once.
-  - The server's first check was lowered from 100 to 20 updates (`minGradients`, with `checkBase` so a saved state restarts its count). At 1,000 people it made no difference with or without a 5% attack; 30 days of pure noise still give 0 steps. The noise level is the real limit, and it stays at 2 (privacy is a vision point) unless the user decides otherwise.
+  - The server's first check was lowered from 100 to 20 updates (`minGradients`, with `checkBase` so a saved state restarts its count). At 1,000 people it made no difference with or without a 5% attack; 30 days of pure noise still give 0 steps. The noise level was the real limit, so on 11 Nov 2026 the user had it lowered to 0.5.
   - `sim/simulate.js --mingrad N` sets that first check.
 
 - One tester's data (one person, 11 days). Detector AUC 0.87 on the 829 windows it was not fitted on; 0.90 includes calibration windows, so 0.87 is the fair number.
@@ -309,11 +316,13 @@ unzip -o driftguard-server.zip -d dg && cd dg && sudo docker compose up -d --bui
 - README says `map/10x Blocker map/`; `tools/map-export.js` still writes `map/DriftGuard map/`.
 - README install section names `driftguard-extension-v1.1.1.zip`; DEPLOY.md names `driftguard-v1.1.1-source.zip`.
 - README's map table counts (rules 15 and so on) predate 1.2. The export gives 106 notes, 257 links.
+- README's "What is new in 1.1" holds several 1.2 features (site access, Lock it on, the "That's wrong" window); they belong under 1.2.
 
 ## Still to do before shipping
 
-1. When the user says so: set `DEFAULT_SERVER`, bump the version, zip `extension/` (with `manifest.json` at the top level), submit with the `STORE.md` text.
-2. Later ideas, not started: proof-of-work report stamps, extension-iframe UI, a Firefox port, a domain they own instead of DuckDNS (about $10 a year).
+1. **Upload the rebuilt `driftguard-server.zip`** (11 Nov 2026): the live privacy page still says reports are optional and the live server refuses the new report format, so it must go up before or with the extension.
+2. When the user says so: bump the version, zip `extension/` (with `manifest.json` at the top level), submit with the `STORE.md` text.
+3. Later ideas, not started: proof-of-work report stamps, extension-iframe UI, a Firefox port, a domain they own instead of DuckDNS (about $10 a year).
 
 ## Other project (not this one)
 

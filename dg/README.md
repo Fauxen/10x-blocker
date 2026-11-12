@@ -7,7 +7,7 @@ It addresses the three things that make other blockers fail:
 | The usual problem | What 10x Blocker does instead |
 |---|---|
 | You have to list sites, then you drift to an unlisted one (news, image grids, shopping) | It watches the **shape** of the page and your behaviour: cards flowing past, mostly pictures, little to read, you scrolling on. That works on any site, including ones nobody listed. Your own block list is there for the few you never want. |
-| You have to switch it off for legitimate use | Each site is judged on its own page, so a feed open next to your document does not count against the document. Chats and anything you are typing are never nudged, and a resting site stays open on its messages. Work tools, references and AI assistants start out trusted. One tap on arrival says what the visit is for. On a site that is not a known feed, one “That’s wrong” is enough. A YouTube lecture and a YouTube rabbit hole are told apart by video category. |
+| You have to switch it off for legitimate use | Each site is judged on its own page, so a feed open next to your document does not count against the document. Chats and anything you are typing are never nudged, and a resting site stays open on its messages. Work tools, references and AI assistants start out trusted. One tap on arrival says what the visit is for. On a site that is not a known feed, one “That’s wrong” is enough. Work that looks like a feed doesn't count: known work tools never fill the meter, and on a site nobody listed only things racing past do. Known feeds, autoplay chains, video after video and leisure videos count, judged by YouTube's category word. |
 | Bypassing is easier than complying | The healthy button is the biggest one and never waits. Ignoring a nudge, or tapping “Got it”, and then scrolling on counts as a “Keep going”, and after that the free dismiss is gone. Reloading the page brings a dimmed nudge back. A site you keep returning to rests for a while. Any setting that makes it laxer waits out a cooling-off (at least 10 minutes, and at least an hour when asked for right after a nudge), and deleting your data does not reset what you committed to for the hour. |
 
 ## What is new in 1.2
@@ -39,7 +39,6 @@ It addresses the three things that make other blockers fail:
 - **A goodbye page.** If a copy that learns with a server is removed, the browser opens the server's goodbye page.
   - **One tap says why.** It is anonymous, stored like feedback, and shown in the inbox.
   - **It points to free helplines** ([Find A Helpline](https://findahelpline.com/)) for anyone removing it on a bad day.
-  - **Not for “Only on this device” copies,** which promise no network connection.
 - **A quiet Support link.** With a support option set, there is one line on the "All set" screen after setup, shown once, a small "Support ♥" in the popup's corner, and one line at the bottom of Settings.
 - **Tell a friend.** A share page with a ready message you can change, and WhatsApp (first), email, Telegram, X, Facebook and "Copy the message". It's reached from "Share" in the popup, the bottom of Settings, the Support page ("Can't pay right now? Telling a friend helps just as much"), and the rare "Is it helping?" card after "Yes". It shares the extension's store page (or `SHARE_URL`), with nothing added to the link and nothing about you; a copy loaded by hand has no Share.
   - **A page inside the extension first, then a card checkout.** The link opens a small page that says what 10x Blocker is and that paying changes nothing, then offers "International" and "From PK". "International" opens the card checkout (`TIP_URL`), where the person types an amount and pays by card, Apple Pay or Google Pay (the browser can fill the card in). "From PK" opens a second view that spells out Pakistan. With a Raast QR set (`TIP_PK_QR`, a picture inside the extension, made with `tools/raast-qr.js` from the QR a bank app gives), it shows the code with three steps: open any bank app, JazzCash or Easypaisa, scan, type an amount in rupees. It's a free, instant bank transfer, with no company in between. The card checkout stays below it for anyone without their phone. Everyone who pays gets the same two-page guide (PDF) to the research behind the nudges: by card it comes with Gumroad's receipt, and after a Raast transfer from "I've sent it: get the guide", which also counts as having supported. Without a QR it offers `TIP_PK_URL` (a checkout in rupees) if set, or else the same card checkout, saying the card is charged in dollars. The person chooses; nothing guesses where they are. Nobody has to copy an account number.
@@ -148,10 +147,7 @@ It addresses the three things that make other blockers fail:
   - **Class-balanced.** Answers mostly come from pages 10x Blocker flagged, and a long scroll produces many “feed” answers, so a plain average kept pushing the shared model towards flagging more. Now each class counts half.
   - **A step needs a real signal.** The server only moves the shared model when a batch of updates shows one. Each report's noise is known exactly, so the batch is tested against pure noise. Without that test, a model updated every few reports wanders on the noise.
   - **Three new canaries:** the typical feed, short-video feed and work page from the recordings. They make the server refuse a step once everyday pages start coming out wrong, not only extreme ones.
-- **One tap to start.** Setup is one button, with the rules folded away. If the build has a learning server, the big button is “Start, and help it learn”; receiving only, or no network at all, are one tap each too.
-- **Brings in what v0.4 learned.**
-  - **Updating in place:** unzip 1.1 over the tester folder and press Reload. 1.1 learns from the old answers it finds in storage on first start, then deletes the raw old recordings, which can be larger than Chrome's normal 10 MB storage limit. The small answer log stays, and exports you already saved are not affected.
-  - **Fresh install:** pick the two v0.4 exports on the settings page.
+- **One tap to start.** Setup is one button, with the rules folded away, and one line under it saying what is sent.
 
   Either way, each old answer is learned with the page shape of the minute before it, and the same history is never learned twice.
 - **Tools.**
@@ -167,9 +163,6 @@ It addresses the three things that make other blockers fail:
 4. The setup page opens. Press the start button. The rules are folded away and can be changed later.
 5. Refresh tabs that were already open. Pin the icon.
 
-**Keeping what the v0.4 tester learned (pick one of the two):**
-- **Update in place.** Unzip 1.1 over your v0.4.3 folder, so the path stays the same, then press **Reload** on its card in `chrome://extensions`. Chrome keeps an unpacked extension's storage when it is reloaded from the same folder. 1.1 learns from your old answers, keeps your old rules (limit, strictness, “Keep going” length and count, waits, video category) then deletes the raw recordings (export them from the v0.4 report page first if you want to keep them).
-- **Fresh install.** Load 1.1 as a new extension. Then go to **Settings → Bring in what the v0.4 tester learned** and pick the windows export and the feedback export from the v0.4 report page.
 
 ## Run your own learning server
 
@@ -187,7 +180,7 @@ It is built to run unattended:
 
 DEPLOY.md lists what was tested in a real container.
 
-To ship a build that learns from the field, put the server's address in `extension/config.js` (`DEFAULT_SERVER`) before you zip the extension. Setup then offers “Start, and help it learn” as its one big button. The same file has `TIP_URL` and `TIP_PK_URL` for the **Support ♥** link (https only; both empty hides it everywhere). Without a `DEFAULT_SERVER`, everything still learns on each device, and anyone can add a server under **Settings → Learning with others**.
+The server's address is fixed in `extension/config.js` (`DEFAULT_SERVER`). No screen can change it.
 
 | Environment variable | Default | Meaning |
 |---|---|---|
@@ -213,9 +206,7 @@ Endpoints: `GET /v1/bundle`, `POST /v1/report`, `POST /v1/feedback` (the popup's
 ## Privacy: exactly what can leave the browser
 
 What each learning option sends:
-- **Only on this device:** 10x Blocker makes no network connections.
-- **Receive improvements:** it only downloads.
-- **Receive and contribute:** it sends at most one report a day, covering your answers since the last one, at a random time in the first hours after midnight.
+- It downloads the shared model every 6 hours. Once setup is done it sends, with no switch to turn it off, at most one report a day, covering your answers since the last one, at a random time in the first hours after midnight.
 
 A report has:
 - no account, no device id, no URLs, no names of sites you visited, no page content and no times;
@@ -224,15 +215,15 @@ A report has:
 It contains only these fields:
 
 ```json
-{"schema":3,"client":"1.1.1","g":[0.41,-1.9,0.33,2.2,-0.6],"s":[38,1],"sv":2,"e":[[61,1,0,1],[187,2,1,0]]}
+{"schema":4,"client":"1.2.0","g":[0.41,-0.9,0.33,0.2,-0.6],"s":[[38,1],[4,0],[90,0],[121,2],[7,0]],"sv":2,"e":[[61,1,0,1],[187,2,1,0]],"c":[[0,0,3,2,0],[2,2,1,0,1]],"a":7}
 ```
 
 A report is built once a day, with all its noise drawn once. If sending fails, the same bytes are tried again later, never a newly noised copy, because averaging many copies would wash the noise out. The answers it covers are taken out of the running total when it is built, so no answer is in two reports.
 
 - **`g`: the model update.** 5 numbers: the average direction your answers since the last report would move the shared model (each kind of answer, “feed” and “not a feed”, counts half).
-  - It is clipped to length 1, then Gaussian noise with SD 2 is added to each number. This is local differential privacy with ε ≈ 4.4 (δ = 10⁻⁵) per report, by exact accounting for the Gaussian mechanism.
+  - It is clipped to length 1, then Gaussian noise with SD 0.5 is added to each number. That is ε ≈ 24 (δ = 10⁻⁵) per report: a weak formal guarantee, chosen on purpose, because these 5 numbers name no site and stronger noise meant the shared model needed about 1,000 people to improve.
   - It is `null` until you have given 5 answers since the last report, so whether it is present says whether you answered at least 5 times.
-- **`s`: one site fact.** The site is picked at random from a fixed public list of 149 sites (`src/core/sites.js`), whether you visited it or not.
+- **`s`: five site facts.** Each site is picked at random from a fixed public list of 149 sites (`src/core/sites.js`), whether you visited it or not.
   - The answer is one of “not visited”, “mostly on purpose” or “mostly drifting”.
   - The true answer is sent with probability 0.75, otherwise a random other one. That is randomised response with ε = ln 6 ≈ 1.8.
   - Sensitive categories are left out of the list.
@@ -243,9 +234,11 @@ A report is built once a day, with all its noise drawn once. If sending fails, t
   - whether it worked.
 
   Only the “worked” bit is randomised: it is flipped with probability 0.25 (ε = ln 3 ≈ 1.1 each). The nudge, level and context, and how many results there are, are sent as they are. They are coarse, but no ε covers them. They say nothing about which site, or when.
+- **`c`: plain counts for the day.** Rows of rough kind of page (cards, video, one big picture, text, other), rough kind of site (known feed, known work site, other), then nudges shown, left and called wrong, each capped at 50. Not randomised, and never which site. This is how false alarms show up in the inbox.
+- **`a`:** roughly how long it has been installed (under a day, a week, a month, or longer).
 - **`sv`, `client`:** the site list's version and 10x Blocker's version.
 
-These are local guarantees: they hold even if the server is hostile. The privacy budgets add up across days.
+The noise is applied on the device, so it holds even if the server is hostile. The privacy budgets add up across days.
 
 **The goodbye page.** With learning on and a server set, the extension tells the browser which page to open if it is removed: `<server>/bye?v=<version>&d=<0|1|7|30>` (installed for under a day, a week, a month, or longer). Nothing else is in it. A reason tapped there is stored like feedback.
 
@@ -292,7 +285,6 @@ The extension runs on it, and `node tools/map-export.js map` renders it three wa
   - The graph view is coloured by type.
   - `10x Blocker map.canvas` lays out situation → context → nudge or block → response → rule.
 - **`map/index.html`** is the same map as an interactive page: a graph or flow view, filters, search and the notes.
-- **The extension's own copy** opens from **Settings → See the response map**, and it works offline.
 
 What the tester logs said (one person, Oct 16–28 2026, 133 nudges, from `sim/replay.js`):
 - **“Got it” became a reflex.** It was tapped 102 times, a median of 2.0 s after the nudge appeared, and 75% of the time within 3 s.
@@ -419,7 +411,7 @@ The tests run in Node and in real Chromium:
 
   `--no-web` skips the websites.
 - **`npm run visual`:** photographs every on-page screen with nasty data at three window sizes (wide, small, 200% zoom). The data is a very long site name, a messy Urdu + emoji tab title and a mixed Urdu/English plan. It covers:
-  - every on-page screen, the popup, settings, setup, "What it sends" and the goodbye page;
+  - every on-page screen, the popup, settings, setup, the Privacy page and the goodbye page;
   - a page whose security policy forbids inline styles.
 
   It also flags anything that runs off the screen. The output is contact sheets for a person to look at (`VISUAL_OUT`).
@@ -432,7 +424,7 @@ The tests run in Node and in real Chromium:
   - a rest block and the block list;
   - “Back to …”;
   - settings friction;
-  - importing v0.4 exports, and a first start over v0.4.3 storage, which learns from the old answers and then frees the space;
+  - a first start over v0.4.3 storage, which learns from the old answers and then frees the space;
   - storage in use stays small, under 1 MB, after all of the above;
   - a report to a local server, and the transparency page;
   - the server going down: the device waits before trying again instead of retrying every minute, and a report that did not get through is retried byte for byte.
@@ -467,7 +459,7 @@ extension/      the Chrome/Edge extension (Manifest V3, no build step)
     privacy.js  report building, clipping, noise, randomised response, validation
     sites.js    the public site list and the day-one leanings
     migrate.js  v0.4 history -> training examples
-  background.js orchestration; content.js measuring (v0.4.3 definitions) + on-page UI; popup/options/onboarding/transparency/map pages
+  background.js orchestration; content.js measuring (v0.4.3 definitions) + on-page UI; popup/options/onboarding/transparency pages
 server/         core.js (aggregation, robust model steps, priors, per-context nudge results, evolution) + server.js (HTTP, storage)
 sim/            simulate.js (--world real|shifted|base, --flat), experiments.sh, plot.py, replay.js (real recordings)
 tools/          map-export.js + map-page.html (vault, canvas, graph.json, page), check_detector.py

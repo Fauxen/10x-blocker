@@ -45,6 +45,8 @@ async function section(name, fn) {
   // ---------------------------------------------------------------- servers and the extension copy
   const EXT = fs.mkdtempSync(path.join(os.tmpdir(), 'dga-ext-'));
   fs.cpSync(path.join(ROOT, 'extension'), EXT, { recursive: true });
+  // the tests must never reach the live server: this copy (and the copies made from it) starts with none
+  { const c = path.join(EXT, 'config.js'), src = fs.readFileSync(c, 'utf8'); if (!/DEFAULT_SERVER: '[^']*'/.test(src)) throw new Error('config.js has no DEFAULT_SERVER line'); fs.writeFileSync(c, src.replace(/DEFAULT_SERVER: '[^']*'/, "DEFAULT_SERVER: ''")); }
   const cjs = path.join(EXT, 'content.js'), csrc = fs.readFileSync(cjs, 'utf8');
   if (csrc.indexOf("attachShadow({ mode: 'closed' })") < 0) throw new Error('content.js no longer uses a closed shadow root as expected');
   fs.writeFileSync(cjs, csrc.replace("attachShadow({ mode: 'closed' })", "attachShadow({ mode: 'open' })"));
@@ -145,33 +147,23 @@ async function section(name, fn) {
 
   // ================================================================ 1. onboarding: every button saves every field
   await section('onboarding', async () => {
-    const paths = [['startShare', true, 'share'], ['startDownload', true, 'download'], ['startOff', true, 'off'], ['startLocal', false, 'off']];
-    for (const [btn, server, learning] of paths) {
-      await S(() => { ST.commit = K.newCommit(); touch('commit'); });
-      const p = await ctx.newPage(); await p.goto(EXTURL + 'onboarding.html'); await sleep(300);
-      check('onboarding', btn + ': without a server only the plain Start button shows', await p.locator('#startLocal').isVisible() && await p.locator('#startShare').isHidden());
-      await p.$$eval('details', (ds) => ds.forEach((d) => { d.open = true; })); // the detailed options are folded away
-      await p.locator('input[name=strictness][value=strict]').check();
-      await p.$eval('#limitMin', (e) => { e.value = '7'; e.dispatchEvent(new Event('input', { bubbles: true })); });
-      await p.fill('#budgetMin', '45'); await p.selectOption('#cooloffMin', '60');
-      await p.fill('#plan', 'stand up and open my notes'); await p.fill('#blockList', 'example.com, test.org');
-      if (server) {
-        await p.fill('#serverUrl', 'http://example.com');
-        await p.click('#' + btn);
-        await sleep(300);
-        check('onboarding', btn + ': a plain http server address is refused', /https/.test(await p.locator('#note').innerText()));
-        await p.fill('#serverUrl', LSURL);
-        check('onboarding', btn + ': typing a server shows the three learning buttons', await p.locator('#startShare').isVisible() && await p.locator('#startLocal').isHidden());
-      }
-      await p.click('#' + btn); await sleep(500);
-      const { s } = await settings();
-      const want = { strictness: 'strict', limitMin: 7, budgetMin: 45, cooloffMin: 60, learning, serverUrl: server ? LSURL : '' };
-      const bad = Object.keys(want).filter((k) => s[k] !== want[k]);
-      check('onboarding', btn + ': saves strictness, limit, budget, cooling-off, learning and server', !bad.length, { bad, s });
-      check('onboarding', btn + ': saves the plan and the block list', /notes/.test(s.plan) && s.blockList.join() === 'example.com,test.org', { plan: s.plan, bl: s.blockList });
-      check('onboarding', btn + ': shows the "All set" screen', /All set/.test(await p.locator('main').innerText()));
-      await p.close();
-    }
+    await S(() => { ST.commit = K.newCommit(); touch('commit'); });
+    const p = await ctx.newPage(); await p.goto(EXTURL + 'onboarding.html'); await sleep(300);
+    check('onboarding', 'one plain Start button, and no way to opt out or pick a server', await p.locator('#start').isVisible() && await p.locator('#serverUrl, #startShare, #startDownload, #startOff').count() === 0);
+    check('onboarding', 'it says what is sent, right under the button', /one small anonymous report/.test(await p.locator('#startCard').innerText()));
+    await p.$$eval('details', (ds) => ds.forEach((d) => { d.open = true; })); // the detailed options are folded away
+    await p.locator('input[name=strictness][value=strict]').check();
+    await p.$eval('#limitMin', (e) => { e.value = '7'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.fill('#budgetMin', '45'); await p.selectOption('#cooloffMin', '60');
+    await p.fill('#plan', 'stand up and open my notes'); await p.fill('#blockList', 'example.com, test.org');
+    await p.click('#start'); await sleep(500);
+    const { s } = await settings();
+    const want = { strictness: 'strict', limitMin: 7, budgetMin: 45, cooloffMin: 60 };
+    const bad = Object.keys(want).filter((k) => s[k] !== want[k]);
+    check('onboarding', 'Start saves strictness, limit, budget and cooling-off', !bad.length, { bad, s });
+    check('onboarding', 'Start saves the plan and the block list', /notes/.test(s.plan) && s.blockList.join() === 'example.com,test.org', { plan: s.plan, bl: s.blockList });
+    check('onboarding', 'Start shows the "All set" screen', /All set/.test(await p.locator('main').innerText()));
+    await p.close();
     await S(() => { ST.commit = K.newCommit(); ST.sync.onboarded = Date.now(); touch('commit', 'sync'); });
   });
   // where the onboarding section leaves things, for runs that skip it (--only)
@@ -238,26 +230,23 @@ async function section(name, fn) {
     st = await settings();
     check('settings', 'after the cooling-off the looser values apply', st.s.limitMin === 9 && st.s.strictness === 'gentle' && st.s.cooloffMin === 10 && st.s.useWaits === true && st.s.shieldAdult === false && !st.s.blockList.includes('audit.com') && !Object.keys(st.pending).length, st);
     check('settings', 'after the cooling-off the forgotten site is gone', await S(() => !('drift-audit.com' in ST.learner.personal.site)));
-    // learning with others (saves by itself)
+    // the daily report: no switch, no server box, and it goes regardless of anything an old copy saved
     await p.reload(); await sleep(500);
-    await p.locator('input[name=learning][value=download]').check(); await sleep(500);
-    check('settings', 'picking a learning option saves it at once', (await settings()).s.learning === 'download' && /Saved/.test(await p.locator('#syncNote').innerText()));
-    await p.fill('#serverUrl', 'http://example.com'); await p.locator('#plan').click(); await sleep(400);
-    check('settings', 'an http server address is refused', /https/.test(await p.locator('#syncNote').innerText()) && (await settings()).s.serverUrl === '');
-    await p.fill('#serverUrl', LSURL); await p.locator('#plan').click(); await sleep(500);
-    check('settings', 'the server address saves when you leave the box', (await settings()).s.serverUrl === LSURL);
-    await p.click('#syncNow'); await sleep(2500);
-    check('settings', 'Check now downloads from the server ("Up to date.")', /Up to date/.test(await p.locator('#syncNote').innerText()), await p.locator('#syncNote').innerText());
-    await p.locator('input[name=learning][value=share]').check(); await sleep(400);
-    await p.click('#syncNow'); await sleep(2500);
-    check('settings', 'Check now with "Receive and contribute" sends the report too', await S(() => ST.outbox.length > 0 && ST.outbox[ST.outbox.length - 1].status === 200), await S(() => ST.outbox.slice(-1)));
-    check('settings', 'learning choice survives Check now and a reload', (await settings()).s.learning === 'share' && (await p.reload(), await sleep(400), await p.locator('input[name=learning]:checked').getAttribute('value')) === 'share');
+    check('settings', 'no learning options, server box or tester import on the page', await p.locator('input[name=learning], #serverUrl, #syncNow, #v0import, #openMap, #ranking, #byContext').count() === 0);
+    check('settings', 'it says how it looks after your privacy', /stays in this browser/.test(await p.locator('#privacyLine').innerText()));
+    const sent = await S(async (u) => {
+      const keep = CFG.DEFAULT_SERVER; CFG.DEFAULT_SERVER = u;
+      ST.commit.settings.learning = 'off'; ST.commit.settings.serverUrl = 'http://127.0.0.1:9'; // what an old copy might have saved
+      ST.learner.acc.k = Math.max(ST.learner.acc.k, 5); ST.sync.reportedDay = '';
+      await syncTick(ST, Date.now(), true);
+      CFG.DEFAULT_SERVER = keep; delete ST.commit.settings.learning; delete ST.commit.settings.serverUrl;
+      const last = ST.outbox[ST.outbox.length - 1];
+      return { bundle: !!ST.sync.bundleAt, status: last && last.status, url: last && last.url };
+    }, LSURL);
+    check('settings', 'the report goes to the fixed server even if an old copy saved "off" or another address', sent.bundle && sent.status === 200 && sent.url.startsWith(LSURL), sent);
     // links, export, reset, wipe
     let np = ctx.waitForEvent('page'); await p.click('#openTransp'); let q = await np; await q.waitForLoadState(); await sleep(500);
-    check('settings', '"See exactly what is sent" opens the transparency page with the report', /transparency/.test(q.url()) && /schema/.test(await q.locator('body').innerText()));
-    await q.close();
-    np = ctx.waitForEvent('page'); await p.click('#openMap'); q = await np; await q.waitForLoadState(); await sleep(500);
-    check('settings', '"See the response map" opens the map', /map\.html/.test(q.url()) && (await q.locator('body').innerText()).length > 200);
+    check('settings', '"See what it sends" opens the privacy page with the report', /transparency/.test(q.url()) && /schema/.test(await q.locator('#outbox').textContent()));
     await q.close();
     const dl = p.waitForEvent('download', { timeout: 5000 }).catch(() => null); await p.click('#export'); const d = await dl;
     let exp = null; if (d) { try { exp = JSON.parse(fs.readFileSync(await d.path(), 'utf8')); } catch (e) { exp = null; } }
@@ -277,7 +266,7 @@ async function section(name, fn) {
   // ---------------------------------------------------------------- settings for the rest of the audit
   await S(() => run((s) => {
     Object.assign(s.commit.settings, { limitMin: 20, strictness: 'standard', overridesPerHour: 4, snoozeMin: 5, cooloffMin: 10, askIntent: false, askQuestions: false,
-      plan: 'stand up and open my notes', learning: 'off', blockList: [], shieldAdult: true, blurList: [] });
+      plan: 'stand up and open my notes', blockList: [], shieldAdult: true, blurList: [] });
     s.commit.pending = {}; touch('commit');
   }));
   const work = await openPage('https://www.work-audit.com:' + WEB + '/article.html');
@@ -328,18 +317,19 @@ async function section(name, fn) {
     check('popup', 'the waiting pause is listed with a cancel link', await cancel.count() === 1);
     if (await cancel.count()) { await cancel.click(); await sleep(500); }
     check('popup', 'cancel removes the waiting pause', !(await S(() => ST.commit.pause.pending)));
-    await S(() => run((s) => { s.commit.settings.serverUrl = 'http://localhost:' + 8791; touch('commit'); }));
+    await S(() => { CFG.DEFAULT_SERVER = 'http://localhost:' + 8791; });
+    check('popup', 'no "sharing" badge or version in the corner', await pop.locator('#net, #ver').count() === 0);
     await pop.fill('#fbText', 'audit: feedback from the popup');
     await pop.keyboard.press('Enter'); await sleep(1500);
     const fb = await adminFeedback();
     check('popup', 'feedback bar: Enter sends it to the server and clears the box', fb && fb.items.some((x) => x.text === 'audit: feedback from the popup') && await pop.locator('#fbText').inputValue() === '', { note: await pop.locator('#fbNote').innerText() });
-    await S(() => run((s) => { s.commit.settings.serverUrl = ''; touch('commit'); }));
+    await S(() => { CFG.DEFAULT_SERVER = ''; });
     await pop.fill('#fbText', 'no server'); await pop.click('#fbSend'); await sleep(600);
-    check('popup', 'feedback bar without a server says so instead of pretending to send', /no server/.test(await pop.locator('#fbNote').innerText()), await pop.locator('#fbNote').innerText());
+    check('popup', 'feedback bar without a server says so instead of pretending to send', /Could not send/.test(await pop.locator('#fbNote').innerText()), await pop.locator('#fbNote').innerText());
     let np = ctx.waitForEvent('page'); await pop.click('#settings'); let q = await np.catch(() => null);
     check('popup', 'Settings link opens the settings page', q && /options\.html/.test(q.url())); if (q) await q.close();
     np = ctx.waitForEvent('page'); await pop.click('#transp'); q = await np.catch(() => null);
-    check('popup', '"What it sends" opens the transparency page', q && /transparency\.html/.test(q.url())); if (q) await q.close();
+    check('popup', '"Privacy" opens the privacy page', q && /transparency\.html/.test(q.url())); if (q) await q.close();
     await pop.close(); await f.p.close();
   });
 
@@ -656,6 +646,13 @@ async function section(name, fn) {
       const c = (await calls()).find((x) => x[0] === 'intent');
       check('cards', 'intent bar "' + sel + '" saves that intent and closes the bar', c && c[1] === want[0] && c[2] === want[1] && await hasUI(f.p, '.bar') === 0, c);
     }
+    // one tap on "5 min": a few words, gone in a few seconds
+    await reset(); await S((i) => sendTab(i, { type: 'intentAsk', breaks: [5, 10, 15] }), f.id); await sleep(400);
+    await ui('[data-intent=break5]').click(); await sleep(500);
+    const brk = await f.p.locator('driftguard-ui .toast').last().innerText().catch(() => '');
+    check('cards', 'the "5 min" break says only a few words', /^5-minute break\.$/.test(brk), brk);
+    await sleep(2600);
+    check('cards', '...and it is gone within about 3 seconds', await hasUI(f.p, '.toast') === 0);
     await reset(); await S((i) => sendTab(i, { type: 'intentAsk', breaks: [5, 10, 15] }), f.id); await sleep(400);
     await ui('.bar .x').click(); await sleep(400);
     check('cards', 'intent bar x closes it and saves nothing', !(await calls()).some((x) => x[0] === 'intent') && await hasUI(f.p, '.bar') === 0);
@@ -715,9 +712,9 @@ async function section(name, fn) {
     await ob.locator('input[name=strictness][value=gentle]').check();
     await ob.$eval('#limitMin', (e) => { e.value = '15'; e.dispatchEvent(new Event('input', { bubbles: true })); });
     await ob.fill('#plan', 'stand up and open my notes');
-    await ob.click('#startLocal'); await sleep(600);
+    await ob.click('#start'); await sleep(600);
     st = await settings();
-    check(A, 'the setup page opened again later sends looser choices through the cooling-off', st.s.strictness === 'strict' && st.s.limitMin === 5 && !!st.pending.strictness && !!st.pending.limitMin && /already set/.test(await ob.locator('main').innerText()), st);
+    check(A, 'the setup page opened again later sends looser choices through the cooling-off', st.s.strictness === 'strict' && st.s.limitMin === 5 && !!st.pending.strictness && !!st.pending.limitMin && /wait out your cooling-off/.test(await ob.locator('main').innerText()), st);
     await ob.close(); await p.close();
     await S(() => run((s) => { s.commit.pending = {}; s.meter.nudges = []; Object.assign(s.commit.settings, { limitMin: 20, strictness: 'standard', plan: 'stand up and open my notes' }); touch('commit', 'meter'); }));
   });
@@ -858,12 +855,9 @@ async function section(name, fn) {
     const A = 'goodbye';
     await S(() => { self.__uninstall = undefined; });
     const p = await ctx.newPage(); await p.goto(EXTURL + 'options.html'); await sleep(500);
-    await p.fill('#serverUrl', LSURL); await p.locator('#plan').click(); await sleep(600);
-    const u0 = await S(() => (self.__uninstall === undefined ? 'unchanged' : self.__uninstall));
-    check(A, '"Only on this device" with a server: no goodbye page (it promises no network connection)', u0 === '' || (u0 === 'unchanged' && await S(() => uninstallSet === '')), u0);
-    await p.locator('input[name=learning][value=download]').check(); await sleep(600);
+    await S((u) => run((s) => { CFG.DEFAULT_SERVER = u; updateUninstall(s, Date.now()); }), LSURL);
     const u = await S(() => self.__uninstall);
-    check(A, 'learning with a server: removing it opens the goodbye page, with only the version and how long it was installed', typeof u === 'string' && /^http:\/\/localhost:8791\/bye\?v=\d+\.\d+\.\d+&d=(0|1|7|30)$/.test(u), u);
+    check(A, 'removing it opens the goodbye page, with only the version and how long it was installed', typeof u === 'string' && /^http:\/\/localhost:8791\/bye\?v=\d+\.\d+\.\d+&d=(0|1|7|30)$/.test(u), u);
     const g = await ctx.newPage(); await g.goto(u);
     check(A, 'the goodbye page loads with the reasons and a pointer to free helplines', /has been removed/.test(await g.locator('h1').innerText()) && await g.locator('.reasons button').count() === 8 && /findahelpline\.com/.test(await g.content()));
     await g.fill('#t', 'audit: it nudged me during a call');
@@ -873,9 +867,8 @@ async function section(name, fn) {
       (r) => { let b = ''; r.on('data', (d) => { b += d; }); r.on('end', () => { try { resolve(JSON.parse(b)); } catch (e) { resolve(null); } }); }).on('error', () => resolve(null)));
     check(A, 'the server has the reason and the text, for the inbox', gb && gb.counts['wrong-time'] === 1 && gb.items[0].text === 'audit: it nudged me during a call', gb);
     await g.close();
-    await p.fill('#serverUrl', ''); await p.locator('#plan').click(); await sleep(600);
+    await S(() => run((s) => { CFG.DEFAULT_SERVER = ''; updateUninstall(s, Date.now()); }));
     check(A, 'without a server there is no goodbye page', (await S(() => self.__uninstall)) === '');
-    await p.locator('input[name=learning][value=off]').check(); await sleep(400);
     await p.close();
   });
 
@@ -958,7 +951,7 @@ async function section(name, fn) {
     check(A, 'when the last private tab closes, everything about private windows is wiped, from memory and session storage', wipe.gone && wipe.sess, wipe);
     const p = await ctx.newPage(); await p.goto(EXTURL + 'options.html'); await sleep(600);
     const pl = await p.locator('#privLine').innerText();
-    check(A, 'Settings says private windows are not protected yet, how to allow it, and that it keeps nothing there', /not protected yet/.test(pl) && /Allow in InPrivate/.test(pl) && /from memory only/.test(pl) && /forgotten when the last private window closes/.test(pl), pl);
+    check(A, 'Settings says private windows are not covered yet, how to allow it, and that it keeps nothing there', /Not covered yet/.test(pl) && /Allow in InPrivate/.test(pl) && /keeps nothing/.test(pl), pl);
     await p.click('#openExt'); await sleep(1200);
     const opened = await S(async () => (await chrome.tabs.query({})).some((t) => /^chrome:\/\/extensions\/\?id=/.test(t.url || t.pendingUrl || '')));
     check(A, '"Open 10x Blocker’s extension page" opens its details page, where the switch is', opened);
@@ -1172,7 +1165,7 @@ async function section(name, fn) {
     await r.w.p.locator('driftguard-ui [data-sup=yes]').click(); await sleep(300);
     await r.w.p.locator('driftguard-ui [data-sup=did]').click(); await sleep(300);
     const thanks = await r.w.p.locator('driftguard-ui .toast').innerText().catch(() => '');
-    check(A, '"I already did": thanks, it won\'t ask again, and it is remembered', /won’t ask again/.test(thanks) && !!(await askState()).supported && await supText(r.w.p) === '', thanks);
+    check(A, '"I already did": thanks, it won\'t ask again, and it is remembered', /Thank you/.test(thanks) && !!(await askState()).supported && await supText(r.w.p) === '', thanks);
     await done(r);
     await S(() => run((s) => { s.sync.supportAsk.last = Date.now() - 100 * 86400000; s.sync.supportAsk.times = 1; s.stats.responses.left = 90; touch('sync', 'stats'); }));
     r = await backOnce();
@@ -1192,7 +1185,7 @@ async function section(name, fn) {
     r = await backOnce();
     await r.w.p.locator('driftguard-ui [data-sup=no]').click(); await sleep(300);
     const toastText = await r.w.p.locator('driftguard-ui .toast').innerText().catch(() => '');
-    check(A, '"Not really": thanks, what can change, and no money asked for', /Thanks for saying/.test(toastText) && /won’t ask this again for a while/.test(toastText) && !/♥|support/i.test(toastText) && await supText(r.w.p) === '', toastText);
+    check(A, '"Not really": thanks, what can change, and no money asked for', /Thanks for saying/.test(toastText) && !/♥|support/i.test(toastText) && await supText(r.w.p) === '', toastText);
     check(A, '...and it is remembered', (await askState()).said === 'no');
     await done(r);
     await S(() => run((s) => { s.sync.supportAsk.last = Date.now() - 40 * 86400000; s.stats.responses.left = 40; touch('sync', 'stats'); }));
@@ -1296,7 +1289,7 @@ async function section(name, fn) {
     await S((o) => self.__deliver(o.tab, o.n), { tab: f.id, n: N }); await sleep(400);
     await f.p.locator('driftguard-ui [data-action=wrong]').click(); await sleep(500);
     const t2 = await toastOf(f.p);
-    check(A, 'second tap in the hour: no more quiet, and it says the button is gone for today', /no more quiet/.test(t2) && /gone on this site until tomorrow/.test(t2), t2);
+    check(A, 'second tap in the hour: no more quiet', /Thanks, noted/.test(t2) && !/Quiet/.test(t2), t2);
     await S((o) => self.__deliver(o.tab, o.n), { tab: f.id, n: N }); await sleep(400);
     check(A, 'the next nudge there has no "That\'s wrong", and the healthy button is still first', await hasUI(f.p, '[data-action=wrong]') === 0 && await hasUI(f.p, '.primary') === 1);
     await f.p.locator('driftguard-ui .primary').click().catch(() => {}); await sleep(300);
@@ -1306,7 +1299,7 @@ async function section(name, fn) {
     await g.p.close();
     // with a server: the tap ends in a small card offering to say what went wrong, in 10x Blocker's own window
     await reset(); await clear();
-    await S((u) => run((s) => { s.commit.settings.serverUrl = u; touch('commit'); }), LSURL);
+    await S((u) => { CFG.DEFAULT_SERVER = u; }, LSURL);
     const f2 = await feed(0);
     await S((o) => self.__deliver(o.tab, o.n), { tab: f2.id, n: N }); await sleep(400);
     await f2.p.locator('driftguard-ui [data-action=wrong]').click(); await sleep(500);
@@ -1316,7 +1309,7 @@ async function section(name, fn) {
     if (OUT) await f2.p.screenshot({ path: path.join(OUT, 'wrong-card.png') });
     const [win] = await Promise.all([ctx.waitForEvent('page'), f2.p.locator('driftguard-ui [data-wrong=tell]').click()]);
     await win.waitForLoadState('domcontentloaded'); await sleep(300);
-    check(A, 'it opens 10x Blocker\'s own small window, saying what is sent', win.url() === EXTURL + 'feedback.html' && /not the site, not the page/.test(await win.locator('#note').innerText()), win.url());
+    check(A, 'it opens 10x Blocker\'s own small window, saying what is sent', win.url() === EXTURL + 'feedback.html' && /without the site or the page/.test(await win.locator('#note').innerText()), win.url());
     await win.fill('#t', 'audit: it nudged me on a recipe');
     if (OUT) { await win.setViewportSize({ width: 460, height: 400 }); await win.screenshot({ path: path.join(OUT, 'wrong-window.png') }); }
     const closed = new Promise((r) => win.once('close', () => r(true)));
@@ -1325,18 +1318,27 @@ async function section(name, fn) {
     const fbk = await adminFeedback();
     check(A, 'the server has it, marked as a "That\'s wrong" note, with no site in it', !!fbk && (fbk.items || []).some((x) => x.text === 'That’s wrong: audit: it nudged me on a recipe'), fbk && (fbk.items || []).slice(-2));
     check(A, '...and the window closes itself', await Promise.race([closed, sleep(3000).then(() => win.isClosed())]));
-    await S(() => run((s) => { s.commit.settings.serverUrl = ''; touch('commit'); }));
+    // one tap names the site, and the day's counts reach the inbox with no site in them
+    await reset(); await clear();
+    const fs1 = await feed(0);
+    await S((o) => self.__deliver(o.tab, o.n), { tab: fs1.id, n: N }); await sleep(400);
+    await fs1.p.locator('driftguard-ui [data-action=wrong]').click(); await sleep(500);
+    await fs1.p.locator('driftguard-ui [data-wrong=site]').click(); await sleep(900);
+    const named = await adminFeedback();
+    check(A, '"Send this site\'s name" sends that one site, and says so', !!named && (named.items || []).some((x) => /^That’s wrong on \S+$/.test(x.text)) && /Sent/.test(await toastOf(fs1.p)), named && (named.items || []).slice(-2));
+    const use = await S(async (u) => { const today = U.dayKey(Date.now()), y = U.dayKey(Date.now() - U.DAY); ST.stats.usage[y] = ST.stats.usage[today]; ST.sync.reportedDay = ''; ST.sync.pending = null; ST.sync.retryAt = 0;
+      await syncTick(ST, Date.now(), true); const last = ST.outbox[ST.outbox.length - 1]; return { c: last.payload.c, a: last.payload.a, status: last.status, raw: JSON.stringify(last.payload) }; }, LSURL);
+    check(A, 'the daily report carries the counts of nudges called wrong, with no site in it', use.status === 200 && use.c.some((r) => r[4] >= 1) && !/127\.0\.0\.1|localhost|audit/.test(use.raw), use);
+    const inbox = await new Promise((resolve) => http.get({ host: '127.0.0.1', port: LS, path: '/v1/admin/usage', headers: { Authorization: 'Bearer ' + TOKEN } }, (r) => { let b = ''; r.on('data', (d) => { b += d; }); r.on('end', () => { try { resolve(JSON.parse(b)); } catch (e) { resolve(null); } }); }).on('error', () => resolve(null)));
+    check(A, 'the inbox shows false alarms by kind of page', !!inbox && inbox.rows.some((r) => r.wrong >= 1 && r.page && r.site), inbox);
+    await fs1.p.close();
+    await S(() => { CFG.DEFAULT_SERVER = ''; });
     await f2.p.close(); await f.p.close(); await clear();
-    // on a video, the reasons never say "pictures or video"
+    // a nudge doesn't explain the detector
     const f3 = await feed(0);
-    await S((o) => self.__deliver(o.tab, o.n), { tab: f3.id, n: Object.assign({ ctxKey: 'video/fresh' }, N) }); await sleep(400);
-    const whyV = await f3.p.locator('driftguard-ui .why').last().innerText().catch(() => '');
-    await f3.p.locator('driftguard-ui .primary').click().catch(() => {}); await sleep(300);
-    const f4 = await feed(0);
-    await S((o) => self.__deliver(o.tab, o.n), { tab: f4.id, n: N }); await sleep(400);
-    const whyF = await f4.p.locator('driftguard-ui .why').last().innerText().catch(() => '');
-    check(A, 'reasons: a feed may say "pictures or video", a video never does', /pictures or video/.test(whyF) && /^Why now:/.test(whyV) && !/pictures or video/.test(whyV), { whyV, whyF });
-    await f4.p.close().catch(() => {}); await f3.p.close().catch(() => {});
+    await S((o) => self.__deliver(o.tab, o.n), { tab: f3.id, n: N }); await sleep(400);
+    check(A, 'a nudge has no "Why now" line', !/Why now/.test(await cardText(f3.p)), await cardText(f3.p));
+    await f3.p.close().catch(() => {});
   });
 
   // ================================================================ site access taken away: a feed site counts as closed
@@ -1399,13 +1401,13 @@ async function section(name, fn) {
     // feedback to an address that is not a 10x Blocker server (it answers 404 to everything)
     const nope = http.createServer((q, s) => { s.writeHead(404); s.end(); }).listen(8768);
     const f0 = await feed(0);
-    await S(() => run((s) => { s.commit.settings.serverUrl = 'http://localhost:8768'; touch('commit'); }));
+    await S(() => { CFG.DEFAULT_SERVER = 'http://localhost:8768'; });
     let pop = await ctx.newPage();
     await pop.addInitScript((tid) => { const q = chrome.tabs.query.bind(chrome.tabs); chrome.tabs.query = async (o) => (o && o.active ? [await chrome.tabs.get(tid)] : q(o)); }, f0.id);
     await pop.goto(EXTURL + 'popup.html'); await sleep(800);
     await pop.fill('#fbText', 'audit: to a server that is not one'); await pop.click('#fbSend'); await sleep(1500);
-    check(A, 'feedback the server refuses (404) says "Not sent", never "Sent"', /Not sent: the server answered 404/.test(await pop.locator('#fbNote').innerText()), await pop.locator('#fbNote').innerText());
-    await S(() => run((s) => { s.commit.settings.serverUrl = ''; s.sync.feedback = []; touch('commit', 'sync'); }));
+    check(A, 'feedback the server refuses (404) says "Not sent", never "Sent"', /Not sent/.test(await pop.locator('#fbNote').innerText()), await pop.locator('#fbNote').innerText());
+    await S(() => run((s) => { CFG.DEFAULT_SERVER = ''; s.sync.feedback = []; touch('sync'); }));
     nope.close(); await pop.close(); await f0.p.close();
     // number boxes left empty or out of range
     const o = await ctx.newPage(); await o.goto(EXTURL + 'options.html'); await sleep(500);
@@ -1443,10 +1445,10 @@ async function section(name, fn) {
     await S((i) => { askFor.delete(i); return sendTab(i, { type: 'ask' }); }, f.id); await sleep(400);
     await ui(f.p, '[data-ask=yes]').click(); await sleep(600);
     check(A, 'a too-late answer gets no "Thanks, it learns from that"', !(await f.p.locator('driftguard-ui .toast').count()) && !(await calls()).some((c) => c[0] === 'learn'));
-    // "One specific thing" says what it changes
+    // "One specific thing" gets a short acknowledgement
     await S((i) => sendTab(i, { type: 'intentAsk', breaks: [5, 10, 15] }), f.id); await sleep(400);
     await ui(f.p, '[data-intent=task]').click(); await sleep(600);
-    check(A, '"One specific thing" says it will nudge sooner if it turns into scrolling', /sooner/.test(await f.p.locator('driftguard-ui .toast').last().innerText().catch(() => '')));
+    check(A, '"One specific thing" gets a short acknowledgement', /^Got it\.$/.test(await f.p.locator('driftguard-ui .toast').last().innerText().catch(() => '')));
     await f.p.close();
     // the popup's "I'm drifting" in the first seconds on a page
     f = await feed(0); await S((i) => snaps.delete(i), f.id);
@@ -1642,7 +1644,7 @@ async function section(name, fn) {
       check(A, 'before setup is finished: no link in the popup', await pop.locator('#tip').isHidden());
       await pop.close();
 
-      await ob.click('#startLocal'); await sleep(500);
+      await ob.click('#start'); await sleep(500);
       const done = await ob.locator('main').innerText();
       check(A, 'after Start: one quiet line on the "All set" screen', /All set/.test(done) && /free and has no ads/.test(done) && /support it ♥/.test(done), done);
       const a = ob.locator('main a');
@@ -1659,7 +1661,7 @@ async function section(name, fn) {
       await opened.close(); await ob.close();
 
       const ob2 = await c2.newPage(); await ob2.goto(URL2 + 'onboarding.html'); await sleep(400);
-      await ob2.click('#startLocal'); await sleep(500);
+      await ob2.click('#start'); await sleep(500);
       const again = await ob2.locator('main').innerText();
       check(A, 'finishing setup a second time does not ask again', /All set/.test(again) && !ASK.test(again), again);
       await ob2.close();
@@ -1738,7 +1740,7 @@ async function section(name, fn) {
       const URL3 = 'chrome-extension://' + new URL(sw3.url()).host + '/', SP = URL3 + 'support.html';
       await sleep(800);
       const ob = await c3.newPage(); await ob.goto(URL3 + 'onboarding.html'); await sleep(400);
-      await ob.click('#startLocal'); await sleep(500);
+      await ob.click('#start'); await sleep(500);
       check(A, 'rupee checkout set too: the "All set" line opens the same support page', await ob.locator('main a').getAttribute('href') === SP);
       await ob.close();
       let pop = await c3.newPage(); await pop.goto(URL3 + 'popup.html'); await sleep(900);
@@ -1804,7 +1806,7 @@ async function section(name, fn) {
       const URL4 = 'chrome-extension://' + new URL(sw4.url()).host + '/', SP = URL4 + 'support.html';
       await sleep(800);
       const ob = await c4.newPage(); await ob.goto(URL4 + 'onboarding.html'); await sleep(400);
-      await ob.click('#startLocal'); await sleep(500); await ob.close();
+      await ob.click('#start'); await sleep(500); await ob.close();
       const pop = await c4.newPage(); await pop.goto(URL4 + 'popup.html'); await sleep(900);
       check(A, 'QR set: the popup link opens the same support page', await pop.locator('#tip').getAttribute('href') === SP);
       await pop.close();
@@ -1880,7 +1882,7 @@ async function section(name, fn) {
       p = await c5.newPage(); await p.goto(U5 + 'popup.html'); await sleep(900);
       check(A, 'before setup: no Share (like Support)', await p.locator('#share').isHidden());
       await p.close();
-      const ob = await c5.newPage(); await ob.goto(U5 + 'onboarding.html'); await sleep(400); await ob.click('#startLocal'); await sleep(500); await ob.close();
+      const ob = await c5.newPage(); await ob.goto(U5 + 'onboarding.html'); await sleep(400); await ob.click('#start'); await sleep(500); await ob.close();
       p = await c5.newPage(); await p.goto(U5 + 'popup.html'); await sleep(900);
       const sh = p.locator('#share');
       const fit = await p.evaluate(() => { const vw = document.documentElement.clientWidth, a = document.getElementById('share').getBoundingClientRect(), b = document.getElementById('tip').getBoundingClientRect(); return { vw, ok: a.right <= vw && b.right <= vw && a.top === b.top }; });
@@ -2019,7 +2021,7 @@ async function section(name, fn) {
     const after = await f.p.evaluate(() => { const h = document.querySelector('driftguard-ui'), r = h && h.shadowRoot;
       return { block: !!(r && r.querySelector('.block')), overflow: getComputedStyle(document.documentElement).overflow, toast: r && r.querySelector('.toast') ? r.querySelector('.toast').textContent : '' }; });
     check(A, 'after an update or switch-off, the screen comes down and the page scrolls again (no dead buttons)', !after.block && after.overflow !== 'hidden', after);
-    check(A, '...and it says why, with what to do', /updated or switched off/.test(after.toast), after.toast);
+    check(A, '...and it says why, with what to do', /until you reload/.test(after.toast), after.toast);
   });
   for (const o of ONLY || []) if (!matched.has(o)) check('only', 'a section called "' + o + '" exists (sections: ' + allSections.filter((n) => !/^web: /.test(n)).join(', ') + ', web)', false);
   const by = {};

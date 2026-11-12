@@ -3,19 +3,10 @@ const ask = (msg) => new Promise((res) => chrome.runtime.sendMessage(msg, (r) =>
 (async () => {
   const t = await ask({ type: 'transparency' });
   if (!t) return;
-  $('mode').textContent = t.mode === 'share' ? 'You chose to receive and contribute. Server: ' + (t.server || 'not set yet') + '.' :
-    t.mode === 'download' ? 'You chose to receive improvements only, so nothing is sent. Server: ' + (t.server || 'not set yet') + '.' :
-      'You chose to learn only on this device. 10x Blocker makes no network connections.';
-  $('epsModel').textContent = 'ε ≈ ' + t.budget.model + ', δ = ' + t.budget.delta;
-  $('epsSite').textContent = 'ε = ' + t.budget.site;
-  $('epsN').textContent = 'ε = ' + t.budget.perNudge + ' each';
-  $('maxN').textContent = t.budget.maxNudges;
-  $('bundle').textContent = t.bundle ? 'At ' + new Date(t.bundle.at).toLocaleString() + ': model v' + t.bundle.model + ', priors for ' + t.bundle.priors +
-    ' sites, nudge catalog v' + t.bundle.catalog + (t.bundle.rejected ? '. The model in it was refused by this device: ' + t.bundle.rejected : '') + '.' : 'Nothing downloaded yet.';
   const box = $('outbox');
   if (!t.outbox.length) {
     const p = document.createElement('p'); p.className = 'small muted';
-    p.textContent = 'Nothing has been sent from this browser.' + (t.mode === 'share' ? ' Answers waiting for the next report: ' + t.pendingGradient + '.' : '');
+    p.textContent = 'Nothing has been sent yet.';
     box.appendChild(p);
   }
   for (const r of t.outbox) {

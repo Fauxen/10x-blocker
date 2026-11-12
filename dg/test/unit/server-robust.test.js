@@ -8,7 +8,7 @@ const NET = require('../../server/net.js');
 const S = require('../../extension/src/core/sites.js');
 
 const SERVER = path.join(__dirname, '../../server/server.js');
-const report = (o) => Object.assign({ schema: 3, client: 't', g: null, s: [0, 0], sv: S.VERSION, e: [] }, o);
+const report = (o) => Object.assign({ schema: 4, client: 't', g: null, s: [[0, 0]], sv: S.VERSION, e: [], c: [], a: 0 }, o);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function start(env, dir) {

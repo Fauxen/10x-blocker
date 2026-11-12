@@ -55,19 +55,6 @@ test('score: feed high, article low, prior fades with own answers', () => {
   per.nSite['x.com'] = 12;
   const faded = M.score({ itemsInView: 2, mediaShare: 0.3, textShare: 0.25, itemsSeen: 0.1 }, { site: 'x.com', prior: 0.8 }, M.SEED, per);
   assert.ok(withPrior.parts.prior === 0.8 && Math.abs(faded.parts.prior - 0.2) < 1e-9);
-  assert.ok(M.reasons(feed).length >= 1);
-});
-
-test('reasons on a video: never "pictures or video" (it always is), and the category first, by name', () => {
-  const s = { contrib: [0.9, 1.2, 0.6, 0], parts: { site: 0, prior: 0.4, hour: 0, cat: 0.6 } };
-  const page = M.reasons(s);
-  assert.ok(page.includes('most of the screen is pictures or video'), 'a feed page still says it');
-  const vid = M.reasons(s, { video: true, cat: 'Entertainment' });
-  assert.equal(vid[0], 'an Entertainment video (usually not what you came for)');
-  assert.ok(!vid.includes('most of the screen is pictures or video'));
-  assert.equal(M.reasons(s, { video: true, cat: 'Film & Animation' })[0], 'a Film & Animation video (usually not what you came for)');
-  assert.equal(M.reasons(s, { video: true, cat: '<b>made up</b>' })[0], 'this kind of video usually is not what you came for', 'only YouTube\'s own words are named');
-  assert.ok(M.reasons(s, { video: true, cat: 'Entertainment' }).length <= 3);
 });
 
 test('learner: "That\'s wrong" on a known feed counts once a day, only for that site; global gradient restarts on a new model', () => {
@@ -171,7 +158,15 @@ test('privacy: report shape, validation, and unbiased estimators', () => {
   const r = P.buildReport({ gradient: [0.5, -2, 0.1, 0, 3], examples: 12, siteCount: S.LIST.length,
     siteVersion: S.VERSION, siteCategoryOf: () => 2, events: [{ gene: 3, level: 1, ctx: 0, r: 1 }, { gene: 404, level: 2, ctx: 4, r: 0 }], client: '1.1.0' }, rng);
   assert.equal(P.validateReport(r, { siteCount: S.LIST.length }), null);
-  assert.equal(Object.keys(r).sort().join(','), 'client,e,g,s,schema,sv', 'no number the server chose, no answer count');
+  assert.equal(Object.keys(r).sort().join(','), 'a,c,client,e,g,s,schema,sv', 'no number the server chose, no answer count');
+  assert.equal(r.s.length, 5); assert.equal(new Set(r.s.map((x) => x[0])).size, 5, 'five different sites');
+  assert.match(P.validateReport(Object.assign({}, r, { c: [[9, 0, 1, 0, 0]] })), /counts/, 'kind of page out of range');
+  assert.match(P.validateReport(Object.assign({}, r, { c: [[0, 0, 999, 0, 0]] })), /counts/, 'counts are capped');
+  assert.match(P.validateReport(Object.assign({}, r, { c: [['reddit.com', 0, 1, 0, 0]] })), /counts/, 'no site can ride along in the counts');
+  assert.match(P.validateReport(Object.assign({}, r, { a: 3 })), /age/);
+  assert.deepEqual(P.buildReport({ gradient: null, examples: 0, siteCount: 10, siteCategoryOf: () => 0, usage: [[0, 2, 900, 1, 2]], age: 7 }, rng).c, [[0, 2, 50, 1, 2]], 'capped when built');
+  assert.equal(P.pageKind({ itemsInView: 5, mediaShare: 0.7 }, false), 0); assert.equal(P.pageKind({}, true), 1); assert.equal(P.pageKind({ itemsInView: 0, mediaShare: 0.8 }, false), 2); assert.equal(P.pageKind({ textShare: 0.6 }, false), 3);
+  assert.deepEqual([P.siteKind(0.8), P.siteKind(-1.5), P.siteKind(0)], [0, 1, 2]);
   assert.equal(r.g.length, 5); assert.equal(r.e.length, 2);
   assert.deepEqual(r.e.map((e) => e.slice(0, 3)), [[3, 1, 0], [404, 2, 4]], 'nudge genes, level, context; the last number is the randomised bit');
   assert.match(P.validateReport(Object.assign({}, r, { e: [[405, 1, 0, 1]] })), /event/, 'gene index out of range');
@@ -190,19 +185,20 @@ test('privacy: report shape, validation, and unbiased estimators', () => {
   const est = P.kRREstimate(counts, P.CFG.EPS_SITE).map((c) => c / n);
   assert.ok(Math.abs(est[0] - 0.6) < 0.02 && Math.abs(est[1] - 0.2) < 0.02 && Math.abs(est[2] - 0.2) < 0.02, JSON.stringify(est));
   const bud = P.budget();
-  assert.ok(bud.model > 4 && bud.model < 5 && Math.abs(bud.site - Math.log(6)) < 0.01);
+  assert.ok(bud.model > 20 && bud.model < 30 && Math.abs(bud.site - Math.log(6)) < 0.01);
 });
 
-test('commit: stricter is instant, laxer waits, privacy is instant, cooling-off guards itself', () => {
+test('commit: stricter is instant, laxer waits, cooling-off guards itself, and no setting can switch off the report', () => {
   const c = K.newCommit(), t = 1e12;
   let r = K.propose(c, { limitMin: 3 }, t);
   assert.deepEqual(r.applied, ['limitMin']);
   r = K.propose(c, { limitMin: 15, strictness: 'strict' }, t);
   assert.deepEqual(r.applied, ['strictness']); assert.equal(r.delayed[0].key, 'limitMin');
   assert.equal(c.settings.limitMin, 3);
-  r = K.propose(c, { learning: 'share', serverUrl: 'https://dg.example.org/path' }, t);
-  assert.deepEqual(r.applied.sort(), ['learning', 'serverUrl']); assert.equal(c.settings.serverUrl, 'https://dg.example.org');
-  assert.equal(K.sanitize('serverUrl', 'http://evil.example'), '', 'plain http only for localhost');
+  r = K.propose(c, { learning: 'off', serverUrl: 'https://elsewhere.example' }, t);
+  assert.deepEqual(r.applied, [], 'the daily report has no off switch, and the server has no setting');
+  assert.ok(!('learning' in c.settings) && !('serverUrl' in c.settings));
+  assert.ok(!('learning' in K.clampSettings({ learning: 'off' })), 'an old saved choice is dropped');
   r = K.propose(c, { cooloffMin: 60 }, t);
   assert.deepEqual(r.applied, ['cooloffMin'], 'a longer cooling-off is stricter, so it applies at once');
   r = K.propose(c, { cooloffMin: 10 }, t);
@@ -681,7 +677,7 @@ test('only randomly picked nudges are reported, and over-long updates are refuse
   B.logEvent(b, { t, id: 1, level: 1, r: 1, x: true }, t);
   B.logEvent(b, { t, id: 2, level: 1, r: 0, x: false }, t);
   assert.deepEqual(B.eventsOn(b, U.dayKey(t)).map((e) => e.id), [1]);
-  const long = { schema: 3, client: 't', g: [7, 7, -7, 7, 0], s: [0, 0], sv: 1, e: [] };
+  const long = { schema: P.SCHEMA, client: 't', g: [2, 2, -2, 2, 0], s: [[0, 0]], sv: 1, e: [], c: [], a: 0 };
   assert.match(P.validateReport(long), /too long/);
   let refused = 0;
   for (let i = 0; i < 5000; i++) {
@@ -689,6 +685,49 @@ test('only randomly picked nudges are reported, and over-long updates are refuse
     if (P.validateReport(r, { siteCount: 10 })) refused++;
   }
   assert.equal(refused, 0, 'honest updates are never refused by the length check');
+});
+
+test('work that looks like a feed is not one; known feeds, racing past, autoplay, hopping and leisure videos still count', () => {
+  const T = new Date(2026, 10, 5, 9).getTime(), st = settings({ limitMin: 2 });
+  const shape = { dur: 5, activeSecs: 3, itemsSeen: 0, itemsInView: 1, mediaShare: 0.95, textShare: 0, shapeSamples: 5, scrollPx: 0, scrollEvents: 0 };
+  const ctxFor = (extra) => ({ settings: st, paused: false, intent: null, score: (f, site) => M.score(f, Object.assign({ site }, extra), M.SEED) });
+  const watch = (host, site, extra, each) => { const S = MT.newMeter(); let t = T, nudged = false, last = null;
+    for (let i = 0; i < 120; i++) { t += 5000; last = MT.push(S, Object.assign({ ts: t, host, site }, shape, each ? each(i) : {}), ctxFor(extra)); nudged = nudged || !!last.nudge; }
+    return { nudged, meter: S.meter, last }; };
+  const video = { videoSecs: 5 };
+  let r = watch('viewer.example', 'viewer.example', {});
+  assert.ok(r.last.p >= 0.5 && r.last.still && !r.nudged && r.meter === 0, 'a PDF or drawing board looks like pictures but never fills the meter');
+  r = watch('stream.example', 'stream.example', {}, () => video);
+  assert.ok(r.last.still && !r.nudged, 'a film on a site with no leaning');
+  r = watch('www.youtube.com', 'youtube.com', { cat: 'Education' }, () => video);
+  assert.ok(r.last.still && !r.nudged, 'a lecture');
+  r = watch('www.youtube.com', 'youtube.com', { cat: 'Entertainment' }, () => video);
+  assert.ok(!r.last.still && r.nudged, 'an entertainment video still counts');
+  r = watch('www.youtube.com', 'youtube.com', { prior: 0.3 }, () => video);
+  assert.ok(!r.last.still && r.nudged, 'a video with no known category, on a site that leans feed, still counts');
+  r = watch('stream.example', 'stream.example', {}, (i) => (i === 30 ? Object.assign({ urlChanges: 1, urlAutoChanges: 1 }, video) : video));
+  assert.ok(r.nudged, 'one video starting the next by itself counts');
+  r = watch('stream.example', 'stream.example', {}, (i) => (i % 20 === 0 ? Object.assign({ urlChanges: 1 }, video) : video));
+  assert.ok(r.nudged, 'opening one video after another counts');
+  r = watch('recycled.example', 'recycled.example', {}, () => ({ scrollPx: 900, scrollEvents: 12 }));
+  assert.ok(!r.last.still && r.nudged, 'heavy scrolling counts even where no cards can be seen');
+  r = watch('viewer.example', 'viewer.example', {}, () => ({ scrollPx: 100, scrollEvents: 2 }));
+  assert.ok(r.last.still && !r.nudged, 'reading down a document does not');
+  r = watch('www.reddit.com', 'reddit.com', { prior: 0.8 });
+  assert.ok(!r.last.still && r.nudged, 'a pause on a feed site is still the feed');
+  // the cases people asked about: scrolling a panel of templates on a known tool, and paging through pictures at a person's pace
+  const paging = (i) => ({ itemsSeen: i % 3 === 0 ? 2 : 0, itemsInView: 4, scrollPx: i % 3 === 0 ? 500 : 0, scrollEvents: i % 3 === 0 ? 4 : 0 });
+  r = watch('www.canva.com', 'canva.com', { prior: -1.5 }, () => ({ itemsSeen: 3, itemsInView: 6, scrollPx: 900, scrollEvents: 10 }));
+  assert.ok(r.last.still && !r.nudged && r.meter === 0, 'a known work tool never fills, even at speed');
+  r = watch('reader.example', 'reader.example', {}, paging);
+  assert.ok(r.last.still && !r.nudged, 'a picture book or slides at a reading pace, on a site nobody listed');
+  r = watch('fastgrid.example', 'fastgrid.example', {}, () => ({ itemsSeen: 3, itemsInView: 6, scrollPx: 600, scrollEvents: 10 }));
+  assert.ok(!r.last.still && r.nudged, 'an unlisted feed racing past is still caught');
+  // a full meter from a feed can't fire on the PDF you moved to, and that PDF wears it down
+  const S = MT.newMeter(); S.meter = 200; S.lastTs = T;
+  const a = MT.push(S, Object.assign({ ts: T + 5000, host: 'viewer.example', site: 'viewer.example' }, shape), ctxFor({}));
+  const b = MT.push(S, Object.assign({ ts: T + 10000, host: 'viewer.example', site: 'viewer.example' }, shape), ctxFor({}));
+  assert.ok(!a.nudge && !b.nudge && S.meter < 200);
 });
 
 test('the map exports as an Obsidian vault whose every [[link]] resolves, plus a page and a canvas', () => {
@@ -724,7 +763,7 @@ test('the stated privacy level of the model update is the exact one for the Gaus
   // reference values from scipy (analytic Gaussian mechanism, sensitivity 2, delta 1e-5)
   assert.ok(Math.abs(P.gaussianEpsilon(2, 1e-5) - 4.377) < 0.005);
   assert.ok(Math.abs(P.gaussianEpsilon(4, 1e-5) - 1.993) < 0.005);
-  assert.equal(P.budget().model, 4.38);
+  assert.equal(P.budget().model, 24.38);
 });
 
 test('bypass paths are closed: ignoring, "That\'s wrong" without a Keep going, breaks, and the typed sentence', () => {

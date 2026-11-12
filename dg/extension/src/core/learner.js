@@ -7,7 +7,7 @@
  * Two things are learned from each example:
  *  1. your personal layer, on this device only (weights, site offsets, time-of-day, video category), and
  *  2. a running gradient for the shared global model. Only the averaged, clipped and noised gradient is ever
- *     sent, and only if you turned learning on (see privacy.js).
+ *     sent (see privacy.js).
  *
  * Questions are asked only when the model is unsure (uncertainty sampling), at most a few times a day. */
 (function (root, factory) {

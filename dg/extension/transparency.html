@@ -3,34 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>What 10x Blocker sends</title>
+  <title>Your privacy in 10x Blocker</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body class="page-bg">
 <main class="page">
   <header>
     <img class="logo" src="icons/logo.svg" alt="10x Blocker">
-    <h1>What 10x Blocker sends</h1>
-    <p class="muted" id="mode"></p>
+    <h1>Your privacy</h1>
+    <p class="muted">What 10x Blocker learns about you stays in this browser.</p>
   </header>
   <section class="card">
-    <h2>What a report can contain</h2>
-    <p class="small">At most one report a day, covering your answers since the last one, sent at a random time in the first hours after midnight. It is built once: if sending fails, the very same report is tried again later, never a newly noised one. It has no account, no device id, no URLs, no names of sites you visited, no page content, no times, and no number chosen by the server. The server does see your IP address when the report arrives, as with any web request; it is used only for rate limiting and never stored.</p>
+    <h2>What it sends</h2>
+    <p class="small">One small report a day, so every copy gets better and we can see where it gets in the way. It holds:</p>
     <ul class="small">
-      <li><b>Model update</b>: 5 numbers. The average direction your answers would move the shared model, clipped and then noised so that no single answer can be read back out (<span id="epsModel"></span>). Left out until you have given enough answers since the last report.</li>
-      <li><b>One site fact</b>: one site picked at random from a fixed public list of popular sites, visited or not, with the answer “not visited / mostly on purpose / mostly drifting” replaced by a random answer with a fixed probability (<span id="epsSite"></span>).</li>
-      <li><b>Nudge results</b>: for up to <span id="maxN"></span> of the nudges that were picked at random: which kind of nudge it was (its number in the fixed list, the same for everyone), the level, which of six coarse situations it was shown in, and whether it worked. Only the “worked” bit is randomly flipped (<span id="epsN"></span>). The rest, and how many results there are, is sent as it is.</li>
-      <li><b>Versions</b>: which site list your device has, and 10x Blocker’s version number.</li>
+      <li>how many nudges you got, left or called wrong that day, by rough kind of page (cards, video, one big picture, text) and of site (known feed, known work site, other), and roughly how long you've had it;</li>
+      <li>a few numbers about how the feed detector did, answers about 5 random sites from a fixed public list, and whether a few nudges worked. These are scrambled on this device before they leave.</li>
     </ul>
-    <p class="note">ε (epsilon) is the standard measure of how much a mechanism can reveal: smaller is more private. These are local guarantees, so they hold even if the server is not trustworthy. Downloads (the shared model) reveal nothing beyond the fact that a 10x Blocker user fetched it.</p>
+    <p class="small">It has no account, no device id, no web addresses, no browsing history, nothing from the pages you read and nothing you type. The server sees your IP address, as any website does, and doesn’t store it.</p>
+    <p class="small">After “That’s wrong”, “Send this site’s name” sends that one site’s name, only if you tap it. Private windows are never included.</p>
   </section>
   <section class="card">
-    <h2>Last download from the server</h2>
-    <p id="bundle" class="small muted"></p>
-  </section>
-  <section class="card">
-    <h2>Reports sent from this browser</h2>
-    <div id="outbox"></div>
+    <h2>Reports from this browser</h2>
+    <details id="reports">
+      <summary class="small">Read them, exactly as sent</summary>
+      <div id="outbox"></div>
+    </details>
   </section>
 </main>
 <script src="transparency.js"></script>

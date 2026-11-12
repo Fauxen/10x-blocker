@@ -101,21 +101,6 @@
     return { p: U.sigmoid(l), logit: l, z, contrib, parts };
   }
 
-  const PHRASES = ['lots of posts or cards on screen at once', 'most of the screen is pictures or video',
-    'very little text to read', 'new posts keep loading in'];
-  // o: { video: a video context, cat: the video's category word }. On a video the screen is always "pictures or
-  // video", so that phrase is dropped there, and the category, when it counted, comes first and by name.
-  function reasons(s, o) {
-    const video = !!(o && o.video), cat = (o && typeof o.cat === 'string' && CATEGORIES.indexOf(o.cat) >= 0) ? o.cat : '';
-    const out = [];
-    if (s.parts.cat > 0.3) out.push(cat ? (/^[AEIOU]/.test(cat) ? 'an ' : 'a ') + cat + ' video (usually not what you came for)' : 'this kind of video usually is not what you came for');
-    out.push(...s.contrib.map((c, i) => [c, PHRASES[i]]).filter((t) => t[0] > 0.4 && !(video && t[1] === PHRASES[1])).sort((a, b) => b[0] - a[0]).slice(0, 2).map((t) => t[1]));
-    if (s.parts.site > 0.5) out.push('this site often turns into scrolling for you');
-    else if (s.parts.prior > 0.3) out.push('this site often turns into scrolling for people');
-    if (s.parts.hour > 0.4) out.push('you tend to drift at this time of day');
-    return out.slice(0, 3);
-  }
-
   // A model from the server is only used if it reads features exactly like this device does and stays in bounds.
   function validateModel(m) {
     if (!m || m.schema !== SCHEMA) return 'wrong feature schema';
@@ -139,5 +124,5 @@
   }
 
   return { SCHEMA, NAMES, SEED, BOUNDS, CANARIES, CATEGORY_PRIOR, CATEGORIES, inputs, standardize, globalLogit,
-    newPersonal, score, reasons, validateModel, canaryFailures };
+    newPersonal, score, validateModel, canaryFailures };
 });

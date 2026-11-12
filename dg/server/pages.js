@@ -66,7 +66,7 @@ function home(d) {
   return head('10x Blocker learning server', 'Where copies of the 10x Blocker browser extension learn from each other, anonymously.') +
     brand(`<span class="status${d.ok ? '' : ' bad'}"><i></i>${d.ok ? 'Online' : 'Online, but saving has failed'}</span>`) + `
 <h1>Where 10x Blocker learns</h1>
-<p class="lead">10x Blocker is a browser extension that notices when a page has turned into an endless feed and nudges you back out. Copies that opt in send one small, anonymous report a day to this server, and every copy gets back what the others taught it.</p>
+<p class="lead">10x Blocker is a browser extension that notices when a page has turned into an endless feed and nudges you back out. Every copy sends one small, anonymous report a day to this server, and gets back what the others taught it.</p>
 <div class="stats">
 <div class="stat"><b>${num(d.reports)}</b><span>reports received</span></div>
 <div class="stat"><b>${num(d.inRound)} of ${num(d.minReports)}</b><span>reports this round</span></div>
@@ -78,37 +78,38 @@ function home(d) {
 
 <h2>How it learns</h2>
 <ol class="steps">
-<li>Once a day, a copy set to “Receive and contribute” sends one report about the day before. Its numbers are randomised on the device before they leave, so no single report says much about anyone.</li>
+<li>Once a day, each copy sends one report about the day before. Its numbers are randomised on the device before they leave, so no single report says much about anyone.</li>
 <li>Reports are pooled into rounds. The shared feed detector is checked once 20 reports’ worth of learning has built up, and changes only when the pooled result stands out clearly from the deliberate scrambling and the new version still recognises every test page correctly. With few people that can take a while; each copy also learns on its own device from the first day.</li>
 <li>Every third round, nudge types that clearly do worse are retired and new ones are bred from the winners. Sites on 10x Blocker’s fixed list get a shared starting guess once there is enough evidence about them.</li>
-<li>Every copy with learning on collects the result every 6 hours.</li>
+<li>Every copy collects the result every 6 hours.</li>
 </ol>
 
 <h2 id="privacy">Privacy policy</h2>
 <div class="policy">
-<p class="small muted" style="margin-top:14px">Last updated 10 November 2026</p>
+<p class="small muted" style="margin-top:14px">Last updated 11 November 2026</p>
 <h3>On your device</h3>
 <p>10x Blocker measures the layout of pages (how many card-like items are on screen, how much is pictures or text) and counts of your activity, such as scrolls and clicks. It never records what you type or read. What it learns, your settings and a short daily history stay on your device.</p>
 <p>It can tell a messaging page or a message you are writing from a feed (so it never nudges a chat), from the page’s address and a count of key presses in text boxes, and it can blur the pictures on adult sites, judged from the site’s own rating tags and name. All of that is worked out in your browser, and none of it is sent.</p>
 <p>In private windows (only if you allow 10x Blocker there), it works as usual but keeps what it needs in memory only: nothing about private browsing is saved, learned from or sent, and it is forgotten when the last private window closes.</p>
-<h3>What is sent here, only if you choose</h3>
-<p>If you pick “Receive and contribute”, 10x Blocker sends at most one report a day. It contains:</p>
+<h3>What is sent here</h3>
+<p>Once you press Start, 10x Blocker sends at most one report a day. This is part of how it works and can’t be switched off; removing the extension stops it. A report contains:</p>
 <ul>
 <li>5 noised numbers for the shared feed detector;</li>
-<li>one randomised answer about one randomly picked site from a fixed public list;</li>
-<li>up to 4 nudge results: which of the fixed nudge types was shown, its level and which of six broad situations it was in, with whether it worked randomised.</li>
+<li>randomised answers about 5 randomly picked sites from a fixed public list;</li>
+<li>up to 4 nudge results: which of the fixed nudge types was shown, its level and which of six broad situations it was in, with whether it worked randomised;</li>
+<li>plain counts for the day: how many nudges were shown, left or called wrong, by rough kind of page (cards, video, one big picture, text) and rough kind of site (known feed, known work site, other), and roughly how long 10x Blocker has been installed.</li>
 </ul>
-<p>A report has no account, no device id, no web addresses and no names of sites you visited. You can read every report on the extension’s “What it sends” page. With “Only receive”, your copy only downloads what others taught it and sends nothing.</p>
+<p>A report has no account, no device id, no web addresses and no names of sites you visited. You can read every report on the extension’s Privacy page. Your copy also downloads what others taught it, every 6 hours.</p>
 <h3>Suggestions and complaints</h3>
-<p>If you type a message into the box in the extension’s popup and press send, the text comes here as you wrote it, with the extension’s version number. It is stored with the time to the hour, without your IP address or any identifier, and only the developer can read it. The newest 5,000 messages are kept. The small window that opens from “Tell us what it got wrong”, after you tap “That’s wrong” on a nudge, works the same way: your words are marked as a “That’s wrong” note, and the site or page is not sent.</p>
+<p>If you type a message into the box in the extension’s popup and press send, the text comes here as you wrote it, with the extension’s version number. It is stored with the time to the hour, without your IP address or any identifier, and only the developer can read it. The newest 5,000 messages are kept. The small window that opens from “Tell us what it got wrong”, after you tap “That’s wrong” on a nudge, works the same way: your words are marked as a “That’s wrong” note, and the site or page is not sent. The “Send this site’s name” button sends that one site’s name, only when you tap it, and never from a private window.</p>
 <h3>Search engines</h3>
 <p>On Google, Bing and DuckDuckGo results, 10x Blocker adds the engine’s own SafeSearch setting to the page address, so the search engine filters adult pictures itself. A search whose words are plainly adult has its pictures blurred in your browser. Nothing about your searches is sent to this server.</p>
 <h3>If you remove it</h3>
-<p>When 10x Blocker is removed from a copy that learns with this server (not one set to learn only on its device), the browser opens a goodbye page here. Its address carries the extension’s version and roughly how long it was installed (less than a day, under a week, under a month, or longer). If you tap a reason there, the reason and anything you typed are stored like a suggestion: with the time to the hour, without your IP address or any identifier.</p>
+<p>When 10x Blocker is removed, the browser opens a goodbye page here. Its address carries the extension’s version and roughly how long it was installed (less than a day, under a week, under a month, or longer). If you tap a reason there, the reason and anything you typed are stored like a suggestion: with the time to the hour, without your IP address or any identifier.</p>
 <h3>On this server</h3>
 <p>Like any website, this server sees the IP address a request comes from. It does not store it. To limit how much one network can send, it keeps a scrambled form of the address, in memory only, which can’t be matched across days. A copy of the server’s data is kept for 14 days as a backup.</p>
 <h3>Your choices</h3>
-<p>You can switch sharing off at any time, export your data, or delete it from the extension’s settings page. Reports already sent can’t be picked out and removed, because nothing in them ties them to you.</p>
+<p>You can download your data or delete it from the extension’s settings page. Reports already sent can’t be picked out and removed, because nothing in them ties them to you.</p>
 <p>Nothing is sold, used for advertising or passed to anyone else.</p>
 <p>If your copy shows a “Support ♥” link, it opens a page in the extension. From there, a card checkout run by another company (with its own privacy policy) opens only if you click it, or, from Pakistan, you can scan a Raast QR code with your own bank app. Nothing about you or your browsing goes with either. 10x Blocker never sees your card or bank details. Paying changes nothing in 10x Blocker: every rule stays the same for everyone.</p>
 <p>“Tell a friend” opens WhatsApp, email or another app with a ready message and a link to 10x Blocker, only when you tap it. You can change the message first, and nothing about you goes with it.</p>
@@ -177,6 +178,7 @@ button.primary:hover{background:var(--strong-hover)}
 .bar h2{margin:0 auto 0 0}
 .bar input{flex:0 1 220px}
 .count{font-weight:500;color:var(--muted);font-size:16px}
+table.use{width:100%;border-collapse:collapse;font-size:14px}table.use th,table.use td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}table.use th{color:var(--muted);font-weight:600}
 ul.msgs,ul.log{list-style:none;padding:0;margin:0}
 ul.msgs li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:10px}
 .meta{font-size:13px;color:var(--muted);margin-bottom:4px}
@@ -199,6 +201,7 @@ function admin() {
 <div id="box" hidden>
 <div class="bar"><h2>Feedback <span id="count" class="count"></span></h2><input id="q" type="search" placeholder="Search" aria-label="Search the feedback"><button id="refresh" type="button">Refresh</button><button id="lock" type="button">Lock</button></div>
 <ul id="list" class="msgs"></ul>
+<section class="gap"><div class="bar"><h2>Where it got in the way</h2><span id="useTotals" class="small muted"></span></div><div id="useTable"></div><p id="wrongSites" class="small muted"></p></section>
 <section class="gap"><div class="bar"><h2>Why people removed it <span id="byeCount" class="count"></span></h2></div><div id="byeTally" class="small muted"></div><ul id="byes" class="msgs" style="margin-top:12px"></ul></section>
 <section class="gap"><div class="bar"><h2>Learning log</h2><span id="totals" class="small muted"></span></div><ul id="log" class="log"></ul></section>
 </div>
@@ -225,6 +228,28 @@ const ADMIN_JS = `'use strict';
       li.append(el('div', 'meta', when(f.t) + (f.ver ? '  ·  v' + f.ver : '')), el('p', 'text', f.text));
       ul.append(li);
     }
+  }
+  const PAGE = { cards: 'Cards or posts', video: 'One video', pictures: 'One big picture, PDF or canvas', text: 'Mostly text', other: 'Other' }, SITE = { feed: 'known feed', work: 'known work site', other: 'other site' };
+  async function loadUsage() {
+    try {
+      const r = await fetch('/v1/admin/usage', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+      if (!r.ok) return;
+      const u = await r.json(), box = $('useTable'); box.replaceChildren();
+      const ages = u.ages || {}, still = (ages[7] || 0) + (ages[30] || 0);
+      $('useTotals').textContent = 'Last ' + u.days + ' days: ' + u.reports + ' reports, ' + still + ' from copies installed a week or more';
+      if (!(u.rows || []).length) box.append(el('p', 'small muted', 'No nudges reported yet.'));
+      else {
+        const t = el('table', 'use'), head = el('tr');
+        for (const h of ['Page', 'Site', 'Nudges', 'Left', 'Called wrong']) head.append(el('th', null, h));
+        t.append(head);
+        for (const x of u.rows) { const tr = el('tr'); const pc = x.shown ? ' (' + Math.round(100 * x.wrong / x.shown) + '%)' : ''; for (const c of [PAGE[x.page] || x.page, SITE[x.site] || x.site, x.shown, x.left, x.wrong + pc]) tr.append(el('td', null, String(c))); t.append(tr); }
+        box.append(t);
+      }
+      const tally = {};
+      for (const f of items) { const m = /^That\u2019s wrong on (\S+)/.exec(String(f.text)); if (m) tally[m[1]] = (tally[m[1]] || 0) + 1; }
+      const named = Object.entries(tally).sort((a, b) => b[1] - a[1]);
+      $('wrongSites').textContent = named.length ? 'Sites people named: ' + named.map(([k, n]) => k + ' (' + n + ')').join(', ') : 'Nobody has named a site yet.';
+    } catch (e) { $('useTotals').textContent = 'Could not read the counts.'; }
   }
   async function loadLog() {
     try {
@@ -263,7 +288,7 @@ const ADMIN_JS = `'use strict';
     if (!r.ok) { status('The server answered ' + r.status + '.', true); return false; }
     const b = await r.json();
     items = Array.isArray(b.items) ? b.items : [];
-    draw(); loadByes(); loadLog();
+    draw(); loadUsage(); loadByes(); loadLog();
     status('Updated ' + new Date().toLocaleTimeString([], { timeStyle: 'short' }) + '.');
     return true;
   }

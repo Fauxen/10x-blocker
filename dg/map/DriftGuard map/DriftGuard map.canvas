@@ -826,11 +826,21 @@
    "color": "3"
   },
   {
+   "id": "rule-still",
+   "type": "file",
+   "file": "5 Rules/Work that looks like a feed is not a feed.md",
+   "x": 1840,
+   "y": 2652,
+   "width": 340,
+   "height": 120,
+   "color": "3"
+  },
+  {
    "id": "rule-first",
    "type": "file",
    "file": "5 Rules/The first nudge counts most.md",
    "x": 1840,
-   "y": 2652,
+   "y": 2808,
    "width": 340,
    "height": 120,
    "color": "3"
@@ -840,7 +850,7 @@
    "type": "file",
    "file": "5 Rules/15% random picks.md",
    "x": 1840,
-   "y": 2808,
+   "y": 2964,
    "width": 340,
    "height": 120,
    "color": "3"
@@ -850,7 +860,7 @@
    "type": "file",
    "file": "5 Rules/Starting beliefs fade.md",
    "x": 1840,
-   "y": 2964,
+   "y": 3120,
    "width": 340,
    "height": 120,
    "color": "3"

@@ -28,7 +28,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const cfg = path.join(EXT, 'config.js');
   fs.mkdirSync(path.join(EXT, 'pay'), { recursive: true });
   fs.copyFileSync(path.join(__dirname, '..', 'fixtures', 'raast-sample.svg'), path.join(EXT, 'pay', 'raast-qr.svg')); // fake account
-  fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace(/TIP_URL: '[^']*'/, "TIP_URL: 'https://example.com/coffee'").replace("TIP_PK_URL: ''", "TIP_PK_URL: 'https://example.com/pk'")
+  fs.writeFileSync(cfg, fs.readFileSync(cfg, 'utf8').replace(/DEFAULT_SERVER: '[^']*'/, "DEFAULT_SERVER: ''").replace(/TIP_URL: '[^']*'/, "TIP_URL: 'https://example.com/coffee'").replace("TIP_PK_URL: ''", "TIP_PK_URL: 'https://example.com/pk'")
     .replace("TIP_PK_QR: ''", "TIP_PK_QR: 'pay/raast-qr.svg'").replace("TIP_PK_NAME: ''", "TIP_PK_NAME: 'محمد Test Account with a very long name'"));
 
   const tls =fs.mkdtempSync(path.join(os.tmpdir(), 'dgv-tls-'));
@@ -136,7 +136,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ['intent-bar', async (f) => S((i) => sendTab(i, { type: 'intentAsk', breaks: [5, 10, 15] }), f.id)],
     ['quick-question', async (f) => S((i) => { askFor.set(i, null); return sendTab(i, { type: 'ask' }); }, f.id)],
     ['break-over', async (f) => S((o) => sendTab(o.i, { type: 'breakOver', mins: 15, canExtend: true, planText: o.plan }), { i: f.id, plan: PLAN })],
-    ['toast', async (f) => S((i) => sendTab(i, { type: 'toast', text: 'More scrolling after the nudge, so that counted as a “Keep going” (1 left this hour). Easing off for today: gentler nudges, with no waits or typing. A site you keep returning to can still close for a while. Back to normal tomorrow.' }), f.id)]
+    ['toast', async (f) => S((i) => sendTab(i, { type: 'toast', text: 'Easing off for today: gentler nudges. A site can still close for a while.' }), f.id)]
   ];
   for (const [name, run] of cases) {
     for (const v of VIEWS) {
@@ -186,7 +186,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // the "All set" screen as someone setting up for the first time sees it, with the Support line
     await S(() => { ST.sync.onboarded = 0; touch('sync'); });
     const od = await ctx.newPage(); await od.setViewportSize({ width: 420, height: 800 }); await od.goto(EXTURL + 'onboarding.html'); await sleep(500);
-    await od.click('#startLocal'); await sleep(500);
+    await od.click('#start'); await sleep(500);
     const odw = await od.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
     report.push({ name: 'setup-done', view: 'small', m: { horizontalScroll: odw.sw > odw.cw + 1, scrollWidth: odw.sw } });
     await od.screenshot({ path: path.join(OUT, 'setup-done.png'), fullPage: true }); (shots['setup-done'] = []).push({ view: 'small', file: 'setup-done.png', w: 420, h: 800 });

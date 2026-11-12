@@ -32,7 +32,7 @@
     const shown = !!(blockEl || nudgeEl || shieldEl);
     try { hideBlock(); hideNudge(); hideBar(); hideAsk(); hideShield(); setAfter('none'); } catch (e) { /* best effort */ }
     try { if (window.__dgShield) window.__dgShield.update({ adult: false, blurList: [], offUntil: 0 }); } catch (e) { /* best effort */ }
-    if (shown) toast('10x Blocker was updated or switched off, so this page is back to normal. Reload it to use 10x Blocker here again.');
+    if (shown) toast('10x Blocker is off on this page until you reload it.', 6000); // it asks for something, so it stays a little longer
   }
   const send = (msg) => new Promise((resolve) => {
     if (!alive()) { orphaned(); resolve(null); return; }
@@ -252,7 +252,19 @@
       }
     } catch (e) { /* page structure can be odd; no category then */ }
     if (typeof found === 'string' && YT_CATS.indexOf(found) >= 0) catCache.cat = found;
+    else if (catCache.tries >= 2 && !catCache.asked && document.visibilityState === 'visible') askYouTubeCat(vid);
     return catCache.cat;
+  }
+  // A video reached by clicking around YouTube has no category tags on the page: they are only there on a full load. So
+  // read that video's own page once. It is the site already open asking itself; nothing goes to 10x Blocker.
+  function askYouTubeCat(vid) {
+    catCache.asked = true;
+    fetch('/watch?v=' + encodeURIComponent(vid), { credentials: 'same-origin' }).then((r) => r.text()).then((html) => {
+      for (const m of html.matchAll(/"category":"([^"]+)"/g)) {
+        const c = m[1].replace(/\\u0026/g, '&');
+        if (YT_CATS.indexOf(c) >= 0) { if (catCache.vid === vid) catCache.cat = c; return; }
+      }
+    }).catch(() => { /* no category then */ });
   }
 
   // Messaging pages: talking is not drifting, and a resting site stays open on these (rule-talk). Each entry is a site
@@ -406,9 +418,7 @@
     return { el: h('div', { class: 'typed' }, why, input), input, kind: () => kind };
   }
   const RULE_NOTE = {
-    'rule-switch': 'Different this time: the last nudge on this site was dismissed and the scrolling went on.',
-    'rule-relapse': 'You left this site a little while ago.',
-    'rule-typed': 'Nudges here have been tuned out twice, so carrying on takes a typed sentence.'
+    'rule-relapse': 'You left this site a little while ago.'
   };
 
   // ---------------------------------------------------------------- nudges
@@ -474,7 +484,6 @@
       s.afterLine ? h('p', { class: 'after' }, s.afterLine) : null,
       bWrong,
       ruleNote ? h('p', { class: 'why' }, ruleNote) : null,
-      m.reasons && m.reasons.length ? h('p', { class: 'why' }, 'Why now: ' + m.reasons.join(', ') + '.') : null,
       note);
     const wrap = h('div', { class: 'wrap L' + Math.min(3, m.level) + ' k-' + s.kind }, m.level >= 2 ? h('div', { class: 'dim' }) : null, card);
     nudgeEl = wrap;
@@ -502,7 +511,7 @@
       }, 1000);
     }
     // never the work tab's title here: this note is page text the website can read
-    if (bAck && m.ackCountdown) note.textContent = 'You have tapped “Got it” on this site recently, so it waits a few seconds. The big button never waits.';
+    if (bAck && m.ackCountdown) note.textContent = 'It waits a few seconds this time.';
     if (m.level >= 2) setTimeout(() => primary.focus(), 50);
   }
 
@@ -550,8 +559,7 @@
     // So a closed site with no plan offers something small, as a question. A message works: messaging pages stay open.
     const IDEA = 'A glass of water, a short walk, or a message to someone?';
     const title = h('h2', { id: 'dgb' }, rest ? b.site + ' is closed for ' + b.minutes + ' minutes' : b.site + ' is on your block list');
-    const body = h('p', { class: 'body' }, rest ? (WHY[b.why] || 'You came back to it, or kept scrolling past its nudges, a few times this hour.') +
-      ' It closes for longer each time this happens on the same day.' : 'You chose to block it. Taking it off the list waits out your cooling-off.');
+    const body = h('p', { class: 'body' }, rest ? (WHY[b.why] || 'You came back to it, or kept scrolling past its nudges, a few times this hour.') : 'You chose to block it.');
     const caption = rest ? h('p', { class: 'after', style: 'margin:0' }, 'You can open it again in') : null;
     const keepRow = h('div', { class: 'row' }, bKeep);
     const bOpen = rest ? h('button', { class: 'ghost', 'data-block': 'open', hidden: true, on: { click: () => go('open') } }, 'Open ' + b.site) : null;
@@ -622,9 +630,9 @@
       h('button', { class: 'x corner', 'data-shield': 'tuck', 'aria-label': 'Hide this card (the pictures stay blurred)', on: { click: () => { shieldTucked = true; hideShield(); } } }, '×'),
       h('div', { class: 'brand' }, '10x Blocker'),
       h('h2', { id: 'dgs' }, adult || search ? 'Pictures are blurred here' : 'Pictures on ' + site + ' are blurred'),
-      h('p', { class: 'body' }, adult ? 'This site looks like adult content, so 10x Blocker blurs its pictures and stops its videos. Nothing about it is sent anywhere.'
-        : search ? 'This search looks like it is for adult content, so 10x Blocker blurs the pictures in its results. Nothing about it is sent anywhere.'
-        : 'You asked 10x Blocker to blur the pictures on this site. Taking it off that list waits out your cooling-off.'),
+      h('p', { class: 'body' }, adult ? 'This site looks like adult content.'
+        : search ? 'This search looks like it is for adult content.'
+        : 'You asked 10x Blocker to blur the pictures on this site.'),
       primary,
       (closeRow = shieldInfo.backTitle ? h('div', { class: 'row' }, h('button', { class: 'ghost', 'data-shield': 'close', on: { click: () => go('close') } }, 'Close this tab')) : null),
       typed.el, h('div', { class: 'row' }, bShow), note);
@@ -640,15 +648,12 @@
   function showIntentBar(m) {
     if (nudgeEl || barEl || blockEl) return;
     const r = ui();
-    // each choice says what it changes ("one specific thing" makes nudges come sooner if it turns into scrolling)
-    const SAYS = { task: 'Noted: one thing. If this turns into scrolling, 10x Blocker will nudge you sooner than usual.',
-      browse: 'Noted. Nudges work as usual if this turns into a long scroll.' };
     const pick = async (choice, minutes) => {
       hideBar();
       const r = await send({ type: 'intent', choice, minutes });
       if (choice === 'dismiss' || !r) return;
       if (r.ok === false) { if (r.note) toast(r.note); return; }
-      toast(choice === 'break' ? 'Enjoy the break. 10x Blocker will tell you when the ' + minutes + ' minutes are up.' + (r.line || '') : SAYS[choice] || 'Noted.');
+      toast(choice === 'break' ? minutes + '-minute break.' + (r.line || '') : 'Got it.');
     };
     // only the break lengths that fit in today's free time are offered (none once it is used up)
     const breaks = Array.isArray(m.breaks) ? m.breaks : [5, 10, 15];
@@ -674,7 +679,7 @@
     const answer = async (a) => {
       hideAsk();
       const r = await send({ type: 'ask', answer: a });
-      if (a !== 'dismiss' && r && r.learned) toast('Thanks. 10x Blocker learns from that.');
+      if (a !== 'dismiss' && r && r.learned) toast('Thanks, noted.');
     };
     askEl = h('div', { class: 'ask', role: 'region', 'aria-label': '10x Blocker question' },
       h('span', { class: 'tag' }, '10x Blocker'),
@@ -710,12 +715,12 @@
           tip ? h('button', { class: 'chip love', 'data-sup': 'support', on: { click: () => { say('support'); hideSupport(); } } }, 'Support ♥') : null,
           share ? h('button', { class: 'chip' + (tip ? '' : ' love'), 'data-sup': 'share', on: { click: () => { say('share'); hideSupport(); } } }, 'Tell a friend') : null,
           // 10x Blocker can't see payments, so it takes their word: this is what stops the asks for good
-          tip ? h('button', { class: 'chip', 'data-sup': 'did', on: { click: () => { say('supported'); hideSupport(); toast('Thank you! 10x Blocker won’t ask again.'); } } }, 'Already supported') : null, x());
+          tip ? h('button', { class: 'chip', 'data-sup': 'did', on: { click: () => { say('supported'); hideSupport(); toast('Thank you!'); } } }, 'Already supported') : null, x());
         later(25000);
       } } }, 'Yes'),
       h('button', { class: 'chip', 'data-sup': 'no', on: { click: () => {
         say('no'); hideSupport();
-        toast('Thanks for saying. Settings can make 10x Blocker gentler or stricter, and it won’t ask this again for a while.');
+        toast('Thanks for saying. You can make it gentler in Settings.');
       } } }, 'Not really'),
       x());
     ui().appendChild(supEl);
@@ -732,6 +737,7 @@
     wrongEl = h('div', { class: 'ask wrongnote', role: 'status' },
       h('span', { class: 'tag' }, '10x Blocker'),
       h('span', { class: 'q' }, text),
+      h('button', { class: 'chip', 'data-wrong': 'site', on: { click: async () => { hideWrongOffer(); const r = await send({ type: 'wrongSite' }); toast(r && r.ok ? 'Sent. Thank you!' : 'Not sent.'); } } }, 'Send this site’s name'),
       h('button', { class: 'chip', 'data-wrong': 'tell', on: { click: () => { send({ type: 'wrongNote' }); hideWrongOffer(); } } }, 'Tell us what it got wrong'),
       h('button', { class: 'x', 'aria-label': 'Dismiss', on: { click: hideWrongOffer } }, '×'));
     ui().appendChild(wrongEl);
@@ -766,12 +772,12 @@
   }
 
   // ---------------------------------------------------------------- toast
-  function toast(text) {
+  function toast(text, ms) {
     const r = ui();
     const t = h('div', { class: 'toast', role: 'status' }, text);
     r.appendChild(t);
-    // long enough to read: a longer message stays up longer, between 5 and 12 seconds
-    setTimeout(() => t.remove(), Math.min(12000, Math.max(5000, String(text).length * 65)));
+    // a quick acknowledgement: gone in 2.5 seconds, a little longer only if there is more to read
+    setTimeout(() => t.remove(), ms || Math.min(6000, Math.max(2500, String(text).length * 50)));
   }
 
   chrome.runtime.onMessage.addListener((m, sender, reply) => {

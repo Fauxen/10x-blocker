@@ -7,7 +7,7 @@ const SC = require('../../server/core.js');
 const C = '../../extension/src/core/';
 const U = require(C + 'util.js'), M = require(C + 'model.js'), P = require(C + 'privacy.js'), N = require(C + 'nudges.js'), S = require(C + 'sites.js');
 
-const report = (o) => Object.assign({ schema: 3, client: 't', g: null, s: [0, 0], sv: S.VERSION, e: [] }, o);
+const report = (o) => Object.assign({ schema: 4, client: 't', g: null, s: [[0, 0]], sv: S.VERSION, e: [], c: [], a: 0 }, o);
 const gi = (st, id) => N.geneIndex(st.catalog.variants.find((v) => v.id === id).g); // how devices name a nudge
 const noisy = (truth, rng) => P.addNoise(P.clipL2(truth, P.CFG.CLIP), P.CFG.SIGMA * P.CFG.CLIP, rng);
 
@@ -56,9 +56,9 @@ test('a step that breaks a canary page is refused', () => {
 
 test('too few gradients carry over to the next round', () => {
   const st = SC.newState(0);
-  for (let i = 0; i < 60; i++) SC.addReport(st, report({ g: [0, 0, 0, 0, 1] }), 1);
+  for (let i = 0; i < 60; i++) SC.addReport(st, report({ g: [0, 0, 0, 0, P.CFG.SIGMA / 2] }), 1);
   assert.equal(SC.closeRound(st, 2).model.stepped, false, 'below the batch size');
-  for (let i = 0; i < 60; i++) SC.addReport(st, report({ g: [0, 0, 0, 0, 1] }), 3);
+  for (let i = 0; i < 60; i++) SC.addReport(st, report({ g: [0, 0, 0, 0, P.CFG.SIGMA / 2] }), 3);
   assert.equal(SC.closeRound(st, 4).model.stepped, true, 'the carried-over 60 count towards the batch');
 });
 
@@ -72,7 +72,7 @@ test('site priors emerge from randomised answers, only with enough visits', () =
     let cat = 0;
     if (si === reddit && rng() < 0.4) cat = rng() < 0.8 ? 2 : 1;
     if (si === wiki && rng() < 0.4) cat = rng() < 0.1 ? 2 : 1;
-    SC.addReport(st, report({ s: [si, P.kRR(cat, 3, P.CFG.EPS_SITE, rng)] }), 1);
+    SC.addReport(st, report({ s: [[si, P.kRR(cat, 3, P.CFG.EPS_SITE, rng)]] }), 1);
   }
   SC.closeRound(st, 2, rng);
   const pri = Object.fromEntries(SC.sitePriors(st));

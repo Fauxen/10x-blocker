@@ -246,8 +246,8 @@ function report(u, d) {
   let rep;
   if (u.malicious) {
     const dir = [1, 1, -1, 1, 1]; // push the model towards "nothing is a feed"
-    const g = ATTACK_STYLE === 'smart' ? dir.map((x) => U.round(x * 4.4 + P.CFG.SIGMA * 0.3 * U.gaussian(rng), 4)) : dir.map((x) => x * 8);
-    rep = { schema: P.SCHEMA, client: 'sim', g, s: [Math.floor(rng() * S.LIST.length), 0], sv: S.VERSION, e: [] };
+    const g = ATTACK_STYLE === 'smart' ? dir.map((x) => U.round(x * 2.2 * P.CFG.SIGMA + P.CFG.SIGMA * 0.3 * U.gaussian(rng), 4)) : dir.map((x) => x * 8);
+    rep = { schema: P.SCHEMA, client: 'sim', g, s: [[Math.floor(rng() * S.LIST.length), 0]], sv: S.VERSION, e: [], c: [], a: 0 };
   } else {
     rep = P.buildReport({
       gradient: L.meanGradient(u.learner, P.CFG.MIN_EXAMPLES), examples: u.learner.acc.k, siteCount: S.LIST.length, siteVersion: S.VERSION,

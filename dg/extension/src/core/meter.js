@@ -16,7 +16,12 @@
  * email...) or with real typing into a text box (rec.talk, from content.js) counts as purposeful, a nudge waits until
  * the typing has stopped for TALK_HOLD seconds, and a resting site stays open on its messaging pages (rec.chat). A
  * message list full of avatars looks like a feed to the page-shape model; this is what keeps a chat from being
- * nudged or blocked. */
+ * nudged or blocked.
+ *
+ * Work that looks like a feed is not a feed (rule-still). Page shape can't tell a template panel, a picture-heavy PDF
+ * or a chosen video from a feed, so it needs more than shape: a known feed or leisure video counts as usual; a known
+ * work tool never counts, unless your own answers say otherwise; and on a site nobody knows, it only counts while
+ * things are clearly racing past, or one video follows another. */
 (function (root, factory) {
   const isNode = typeof module === 'object' && module.exports;
   const api = factory(isNode ? require('./util.js') : root.DG.Util, isNode ? require('./policy.js') : root.DG.Policy);
@@ -26,6 +31,9 @@
 
   const ROLL_SECS = 60, NOW_SECS = 15, NOW_MIN_WINS = 2, MAX_DT = 10, SESSION_GAP = 5 * 60, TALK_HOLD = 20, EASE_AFTER = 2;
   const WAITS = [10, 20, 40, 60];
+  // rule-still, per minute on a site with no leaning: faster than any of these is a feed racing past, slower is someone
+  // reading or working at a person's pace. A leaning of WORK or below is a known work tool (network priors stop at -0.8).
+  const FLOW_PX = 3000, FLOW_ITEMS = 30, FLOW_URLS = 2, LEISURE = 0.2, WORK = -0.75, CHAIN_SECS = 10 * 60, HOP_SECS = 20 * 60, HOPS = 3;
 
   function newDay(key) { return { key, driftSec: 0, focusSec: 0, breakSec: 0, nudges: 0, stops: 0, rests: 0, sites: {} }; }
   function newMeter() {
@@ -83,11 +91,29 @@
   // rec: one window from content.js. ctx: { settings, score(f, site) -> {p,...}, paused, intent, freeOut, other }
   // ctx.other: today's plain numbers from the other set of windows ({ nudges, high, driftSec, rests }: a private window
   // counts what the normal ones did today, so switching to one is not a fresh start up the ladder or under the budget)
+  function stillPage(S, mine, rec, site, ts, s) {
+    if (!S.hops) S.hops = {}; if (!S.chain) S.chain = {};
+    if ((rec.videoSecs || 0) > 0 && (rec.urlChanges || 0) > 0) {
+      (S.hops[site] || (S.hops[site] = [])).push(ts);
+      if (rec.urlAutoChanges) S.chain[site] = ts;
+    }
+    for (const k of Object.keys(S.hops)) { S.hops[k] = S.hops[k].filter((t) => ts - t <= HOP_SECS * 1000); if (!S.hops[k].length) delete S.hops[k]; }
+    for (const k of Object.keys(S.chain)) if (ts - S.chain[k] > CHAIN_SECS * 1000) delete S.chain[k];
+    const lean = s.parts.cat + s.parts.site + s.parts.prior;
+    if (lean >= LEISURE) return false;
+    if (!s.parts.cat && lean <= WORK) return true;
+    let items = 0, urls = 0, px = 0;
+    for (const w of mine) { items += w.items; urls += w.urls; px += w.px; }
+    const minutes = Math.max(mine.length * 5, 15) / 60; // the first seconds on a page count at their rate, not as a full minute
+    if (items / minutes >= FLOW_ITEMS || urls >= FLOW_URLS || px / minutes >= FLOW_PX) return false;
+    return !(PO.mediumOf(mine) === 'video' && (S.chain[site] || (S.hops[site] || []).length >= HOPS));
+  }
+
   function push(S, rec, ctx) {
     const st = ctx.settings, ts = rec.ts, oth = ctx.other || {};
     if (!S.sh) S.sh = {}; if (!S.watch) S.watch = {}; if (!S.rest) S.rest = {};
     const active = (rec.activeSecs || 0) > 0 || (rec.videoSecs || 0) > 0;
-    S.wins.push({ ts, host: rec.host, site: rec.site, raw: rawOf(rec), active, videoSecs: rec.videoSecs || 0 });
+    S.wins.push({ ts, host: rec.host, site: rec.site, raw: rawOf(rec), active, videoSecs: rec.videoSecs || 0, items: rec.itemsSeen || 0, urls: rec.urlChanges || 0, px: rec.scrollPx || 0 });
     const newest = Math.max(ts, S.lastTs || 0);
     S.wins = S.wins.filter((w) => w.ts > newest - ROLL_SECS * 1000);
 
@@ -118,7 +144,9 @@
 
     // Time counts once: while you scroll a feed in one visible tab, the windows of another visible tab
     // (arriving in between) keep the meter filling instead of draining it. Talking is not drifting (rule-talk).
-    const ownDrift = s.p >= 0.5 && active && !talk;
+    const still = stillPage(S, mine, rec, site, ts, s);
+    out.still = still;
+    const ownDrift = s.p >= 0.5 && active && !talk && !still;
     if (ownDrift) S.lastDrift = { ts, host: rec.host, site };
     const other = !ownDrift && !talk && S.lastDrift && S.lastDrift.host !== rec.host && ts - S.lastDrift.ts <= 7000 ? S.lastDrift : null;
     const drifting = ownDrift || !!other;
@@ -164,7 +192,7 @@
       (S.day.sites[site] || (S.day.sites[site] = { d: 0, f: 0 })).f += dt;
     }
 
-    const due = !ctx.paused && !onBreak && !talk && S.meter >= limitSec && pOwn >= 0.5 &&
+    const due = !ctx.paused && !onBreak && !talk && !still && S.meter >= limitSec && pOwn >= 0.5 &&
       ts >= S.snoozeUntil && ts >= (S.quietUntil[site] || 0) && ts >= (S.talkUntil || 0);
     if (due) {
       const prev = S.nudges.length + (oth.nudges || 0), prevHigh = S.nudges.filter((n) => n.level >= 2).length + (oth.high || 0);

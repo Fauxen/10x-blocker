@@ -11,10 +11,13 @@ const http = require('http'), fs = require('fs'), path = require('path'), os = r
 const { spawn } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
-const EXT = path.join(ROOT, 'extension');
+const EXT = fs.mkdtempSync(path.join(os.tmpdir(), 'dg-ext-'));
 const SITE = path.join(__dirname, 'site');
 const WEB = Number(process.env.DG_E2E_WEB_PORT || 8765), LS = Number(process.env.DG_E2E_SERVER_PORT || 8790); // override to run two copies side by side
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// a copy pointed at the local test server: the tests must never reach the live one
+fs.cpSync(path.join(ROOT, 'extension'), EXT, { recursive: true });
+{ const c = path.join(EXT, 'config.js'), src = fs.readFileSync(c, 'utf8'); if (!/DEFAULT_SERVER: '[^']*'/.test(src)) throw new Error('config.js has no DEFAULT_SERVER line'); fs.writeFileSync(c, src.replace(/DEFAULT_SERVER: '[^']*'/, "DEFAULT_SERVER: 'http://localhost:" + LS + "'")); }
 const VERSION_UNDER_TEST = () => JSON.parse(fs.readFileSync(path.join(EXT, 'manifest.json'), 'utf8')).version;
 const res = [];
 const check = (name, ok, extra) => { res.push(!!ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok || extra === undefined ? '' : '  ' + JSON.stringify(extra))); };
@@ -48,17 +51,18 @@ const check = (name, ok, extra) => { res.push(!!ok); console.log((ok ? 'PASS ' :
     let onb = ctx.pages().find((p) => p.url().includes('onboarding.html'));
     for (let i = 0; !onb && i < 20; i++) { await sleep(250); onb = ctx.pages().find((p) => p.url().includes('onboarding.html')); }
     check('onboarding page opens on install', !!onb);
-    check('with no server in this build, one plain Start button', await onb.locator('#startLocal').isVisible() && await onb.locator('#startShare').isHidden());
+    check('one plain Start button, and no way to opt out or pick a server', await onb.locator('#start').isVisible() && await onb.locator('#serverUrl, #startShare, #startDownload, #startOff').count() === 0);
+    check('setup says what is sent, right under the button', /one small anonymous report/.test(await onb.locator('#startCard').innerText()));
+    await sw.evaluate(async () => { await state(); await syncTick(ST, Date.now(), true); });
+    check('nothing reaches the server before Start', (await (await fetch('http://localhost:' + LS + '/v1/stats')).json()).reports === 0 && await sw.evaluate(() => !ST.sync.bundleAt));
     await onb.click('details.card > summary');
-    await onb.fill('#serverUrl', 'http://localhost:' + LS);
     await onb.fill('#plan', 'stand up and open my notes');
     await onb.fill('#limitMin', '2');
-    check('with a server, "Start, and help it learn" is the one big button', await onb.locator('#startShare').isVisible());
     await onb.screenshot({ path: path.join(os.tmpdir(), 'dg-onboarding.png'), fullPage: true });
-    await onb.click('#startShare');
+    await onb.click('#start');
     await sleep(300);
     const s0 = await sw.evaluate(() => ST.commit.settings);
-    check('onboarding saved settings', s0 && s0.learning === 'share' && s0.serverUrl === 'http://localhost:' + LS && s0.limitMin === 2 && /notes/.test(s0.plan), s0);
+    check('onboarding saved settings', s0 && s0.limitMin === 2 && /notes/.test(s0.plan), s0);
     await onb.close();
 
     // 2. a work tab first (becomes the "Back to ..." target)
@@ -217,31 +221,11 @@ const check = (name, ok, extra) => { res.push(!!ok); console.log((ok ? 'PASS ' :
     check('stricter applied at once, looser queued for cooling-off', st1.settings.strictness === 'strict' && st1.settings.limitMin === 2 && st1.pending.limitMin && st1.pending.limitMin.value === 12, { note, s: st1.settings.limitMin, p: st1.pending });
     check('settings page shows the queued change', !(await opt.locator('#pendingCard').isHidden()));
 
-    // 6b. bring in v0.4 exports from the settings page (real ones if DG_V0_* are set, else a small synthetic pair)
-    const v0dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dg-v0-'));
-    let wf = process.env.DG_V0_WINDOWS, ff = process.env.DG_V0_FEEDBACK;
-    if (!wf || !ff) {
-      const t0 = Date.now() - 3 * 86400000, wins = [], fb = [];
-      for (let i = 0; i < 40; i++) wins.push({ t: t0 + i * 5000, dur: 5, host: 'www.instagram.com', itemsInView: 3, mediaShare: 0.8, textShare: 0.02, itemsSeen: 1, shapeSamples: 5, activeSecs: 4 });
-      for (let i = 0; i < 40; i++) wins.push({ t: t0 + 400000 + i * 5000, dur: 5, host: 'www.overleaf.com', itemsInView: 5, mediaShare: 0.6, textShare: 0.1, itemsSeen: 0.2, shapeSamples: 5, activeSecs: 4 });
-      fb.push({ t: t0 + 150000, kind: 'user', action: 'drifting', host: 'www.instagram.com' }, { t: t0 + 600000, kind: 'nudge-action', action: 'wrong', host: 'www.overleaf.com' });
-      wf = path.join(v0dir, 'driftguard-windows.json'); ff = path.join(v0dir, 'driftguard-feedback.json');
-      fs.writeFileSync(wf, JSON.stringify(wins)); fs.writeFileSync(ff, JSON.stringify(fb));
-    }
-    await opt.reload(); await sleep(600);
-    await opt.setInputFiles('#v0win', wf);
-    await opt.setInputFiles('#v0fb', ff);
-    await opt.click('#v0import');
-    let impNote = '';
-    for (let i = 0; i < 40 && !/Learned from \d+/.test(impNote); i++) { await sleep(500); impNote = await opt.locator('#v0note').innerText(); }
-    check('v0.4 exports imported from the settings page: ' + impNote, /Learned from \d+ old answers/.test(impNote));
-    await opt.click('#v0import'); await sleep(1500);
-    check('the same history is not learned twice', /already been learned/.test(await opt.locator('#v0note').innerText()));
+    check('no way to bring in old files', await opt.locator('#v0import, #v0win, #v0fb').count() === 0);
 
     // 7. learning network: give a few answers, then force a sync: bundle + report
     for (let i = 0; i < 5; i++) await sw.evaluate(() => { const s = [...snaps.values()][0]; L.learn(ST.learner, example(ST, s), 'focused', Date.now(), currentModel(ST).version); });
-    await opt.click('#syncNow');
-    await sleep(2500);
+    await sw.evaluate(() => syncTick(ST, Date.now(), true));
     const sy = await sw.evaluate(() => ({ out: ST.outbox.length, last: ST.outbox.slice(-1)[0], err: ST.sync.lastError, bundleAt: ST.sync.bundleAt, model: currentModel(ST).version }));
     check('bundle downloaded from the learning server', sy.bundleAt > 0, sy.err);
     check('one report sent and accepted', sy.out === 1 && sy.last.status === 200 && sy.last.payload.g && sy.last.payload.g.length === 5, sy.last);
@@ -249,17 +233,17 @@ const check = (name, ok, extra) => { res.push(!!ok); console.log((ok ? 'PASS ' :
     check('server counted the report and closed a round', stats.reports === 1 && stats.rounds === 1, stats);
     console.log('     (server model after one noised update: v' + stats.model + '; log: ' + JSON.stringify(stats.log) + ')');
     const keys = Object.keys(sy.last.payload).sort().join(',');
-    check('report has exactly the documented fields, and no number the server chose', keys === 'client,e,g,s,schema,sv', keys);
+    check('report has exactly the documented fields, and no number the server chose', keys === 'a,c,client,e,g,s,schema,sv', keys);
     const raw = JSON.stringify(sy.last.payload);
     check('report contains no hostnames or URLs', !/reddit|127\.0\.0\.1|localhost|article|feed|http/.test(raw), raw);
     await sw.evaluate(() => { ST.sync.bundleAt = 0; });
-    await opt.click('#syncNow'); await sleep(1500);
+    await sw.evaluate(() => syncTick(ST, Date.now(), true));
     check('device runs the same model version as the server', (await sw.evaluate(() => currentModel(ST).version)) === stats.model);
 
     // 7b. the server goes down: the device backs off instead of retrying on every one-minute alarm
     const down = await sw.evaluate(async () => {
-      const keep = ST.commit.settings.serverUrl;
-      ST.commit.settings.serverUrl = 'http://127.0.0.1:9'; // nothing listens there
+      const keep = CFG.DEFAULT_SERVER;
+      CFG.DEFAULT_SERVER = 'http://127.0.0.1:9'; // nothing listens there
       ST.sync.bundleAt = 0; ST.sync.fails = 0; ST.sync.retryAt = 0;
       let calls = 0; const realFetch = self.fetch; self.fetch = (...a) => { calls++; return realFetch(...a); };
       const t = Date.now();
@@ -273,15 +257,15 @@ const check = (name, ok, extra) => { res.push(!!ok); console.log((ok ? 'PASS ' :
       await syncTick(ST, retryAt + 1000, false); // and once that time has passed, it does try again
       const later = calls;
       self.fetch = realFetch;
-      ST.commit.settings.serverUrl = keep; ST.sync.fails = 0; ST.sync.retryAt = 0; ST.sync.lastError = '';
+      CFG.DEFAULT_SERVER = keep; ST.sync.fails = 0; ST.sync.retryAt = 0; ST.sync.lastError = '';
       return { first, after, later };
     });
     check('with the server down, the device waits ' + Math.round(down.first.retryIn / 60000) + ' min before trying again instead of retrying every minute',
       down.first.calls === 1 && down.after === 1 && down.later === 2 && down.first.retryIn >= 2.5 * 60000 && /could not reach/.test(down.first.err), down);
     // a report that does not get through is tried again later byte for byte, never rebuilt with new noise
     const retry = await sw.evaluate(async () => {
-      const keep = ST.commit.settings.serverUrl, day = U.dayKey(Date.now() - U.DAY);
-      ST.commit.settings.serverUrl = 'http://127.0.0.1:9';
+      const keep = CFG.DEFAULT_SERVER, day = U.dayKey(Date.now() - U.DAY);
+      CFG.DEFAULT_SERVER = 'http://127.0.0.1:9';
       ST.sync.reportedDay = ''; ST.sync.pending = null; ST.sync.nextFor = day; ST.sync.nextAt = 0;
       const bodies = []; const realFetch = self.fetch;
       self.fetch = (u, o) => { if (o && o.body) bodies.push(o.body); return realFetch(u, o); };
@@ -289,7 +273,7 @@ const check = (name, ok, extra) => { res.push(!!ok); console.log((ok ? 'PASS ' :
       await sendReport(ST, 'http://127.0.0.1:9', day, Date.now() + 6 * U.MIN);
       self.fetch = realFetch;
       const entry = ST.outbox.slice(-1)[0];
-      ST.commit.settings.serverUrl = keep; ST.sync.pending = null; ST.sync.reportedDay = day; ST.sync.fails = 0; ST.sync.retryAt = 0; ST.sync.lastError = '';
+      CFG.DEFAULT_SERVER = keep; ST.sync.pending = null; ST.sync.reportedDay = day; ST.sync.fails = 0; ST.sync.retryAt = 0; ST.sync.lastError = '';
       return { n: bodies.length, same: bodies.length === 2 && bodies[0] === bodies[1], attempts: entry.attempts.length, status: entry.status };
     });
     check('a report that did not get through is retried byte for byte, and every try is listed', retry.same && retry.attempts === 2 && retry.status === 0, retry);
@@ -298,8 +282,8 @@ const check = (name, ok, extra) => { res.push(!!ok); console.log((ok ? 'PASS ' :
     const tp = await ctx.newPage();
     await tp.goto('chrome-extension://' + extId + '/transparency.html');
     await sleep(600);
-    const ttext = await tp.locator('#outbox').innerText();
-    check('transparency page shows the sent report', /server answered 200/.test(ttext) && /"schema": 3/.test(ttext) && /no answer/.test(ttext));
+    const ttext = await tp.locator('#outbox').textContent();
+    check('transparency page shows the sent report', /server answered 200/.test(ttext) && /"schema": 4/.test(ttext) && /no answer/.test(ttext));
 
     // 9. popup renders
     const pop = await ctx.newPage();
@@ -307,7 +291,7 @@ const check = (name, ok, extra) => { res.push(!!ok); console.log((ok ? 'PASS ' :
     await pop.goto('chrome-extension://' + extId + '/popup.html');
     await sleep(800);
     const ptxt = await pop.locator('body').innerText();
-    check('popup renders meter, today and network status', /Drift meter/.test(ptxt) && /min of feeds/.test(ptxt) && /model v\d/.test(ptxt), ptxt.slice(0, 300));
+    check('popup renders meter and today, with no server status', /Drift meter/.test(ptxt) && /min of feeds/.test(ptxt) && !/model v\d|sharing/.test(ptxt), ptxt.slice(0, 300));
     // the feedback bar at the bottom of the popup: type, press the arrow, and the message reaches the server
     const fbPh = await pop.locator('#fbText').getAttribute('placeholder');
     await pop.locator('#fbText').fill('e2e feedback: the rest block felt too long');

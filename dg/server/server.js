@@ -5,6 +5,7 @@
  *   GET  /admin              the feedback inbox; it asks for ADMIN_TOKEN and reads /v1/admin/feedback with it
  *   GET  /bye, POST /bye     the goodbye page the browser opens when the extension is removed; one tap says why
  *   GET  /v1/admin/goodbyes  why people removed it: counts per reason and what they wrote (needs ADMIN_TOKEN)
+ *   GET  /v1/admin/usage     the last 30 days of plain counts: nudges and false alarms by kind of page (needs ADMIN_TOKEN)
  *   GET  /v1/bundle          model + site priors + nudge catalog for devices
  *   POST /v1/report          one daily report from a device (validated strictly, 4 KB max)
  *   GET  /v1/stats           public numbers about the network, and the recent change log
@@ -376,6 +377,7 @@ async function handle(req, res) {
       }
       return send(res, 200, { ok: true, count: items.length, items });
     }
+    if (method === 'GET' && p === '/v1/admin/usage') return send(res, 200, Object.assign({ ok: true }, C.usageSummary(state, 30)));
     if (method === 'GET' && p === '/v1/admin/goodbyes') {
       const items = (state.goodbyes || []).slice().reverse();
       return send(res, 200, { ok: true, count: items.length, counts: state.goodbyeCounts || {}, labels: PG.REASON_LABEL, items });

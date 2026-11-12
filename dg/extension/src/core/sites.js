@@ -63,9 +63,9 @@
     'dailymotion.com': 0.4, 'imdb.com': 0.3, 'daraz.pk': 0.6, 'aliexpress.com': 0.6, 'temu.com': 0.8, 'shein.com': 0.8,
     'amazon.com': 0.2, 'ebay.com': 0.3, 'etsy.com': 0.4, 'poki.com': 0.5, 'crazygames.com': 0.5, 'roblox.com': 0.3,
     'character.ai': 0.5,
-    'spotify.com': -0.5, 'whatsapp.com': -0.5, 'archive.org': -0.5, 'dev.to': -0.5, 'maps.google.com': -0.5,
+    'spotify.com': -0.5, 'whatsapp.com': -0.5, 'archive.org': -1.5, 'dev.to': -0.5, 'maps.google.com': -0.5,
     'wikipedia.org': -1.0, 'openai.com': -1.0, 'kaggle.com': -1.0, 'researchgate.net': -1.0, 'microsoft.com': -1.0,
-    'live.com': -1.0, 'canva.com': -1.0, 'slack.com': -1.0, 'huggingface.co': -1.0, 'nature.com': -1.0, 'quizlet.com': -1.0,
+    'live.com': -1.0, 'canva.com': -1.5, 'slack.com': -1.0, 'huggingface.co': -1.0, 'nature.com': -1.0, 'quizlet.com': -1.0,
     'translate.google.com': -1.0, 'grok.com': -0.5, 'duolingo.com': -0.5,
     'stackoverflow.com': -1.5, 'stackexchange.com': -1.2, 'github.com': -1.5, 'gitlab.com': -1.5, 'notion.so': -1.5,
     'chatgpt.com': -1.5, 'claude.ai': -1.5, 'gemini.google.com': -1.5, 'perplexity.ai': -1.5, 'deepseek.com': -1.5,
@@ -76,6 +76,16 @@
     'meet.google.com': -1.5, 'calendar.google.com': -1.5, 'replit.com': -1.5, 'pypi.org': -1.5, 'npmjs.com': -1.5,
     'python.org': -1.5, 'sciencedirect.com': -1.5, 'springer.com': -1.5, 'ieee.org': -1.5, 'acm.org': -1.5,
     'jstor.org': -1.5, 'semanticscholar.org': -1.5, 'plos.org': -1.5,
+    // design tools, online readers, files and research: picture-heavy work that looks like a feed. Not on the public list,
+    // so these are local starting leanings only.
+    'miro.com': -1.5, 'excalidraw.com': -1.5, 'tldraw.com': -1.5, 'diagrams.net': -1.5, 'draw.io': -1.5, 'lucid.app': -1.5, 'lucidchart.com': -1.5,
+    'whimsical.com': -1.5, 'framer.com': -1.5, 'penpot.app': -1.5, 'photopea.com': -1.5, 'pixlr.com': -1.5, 'adobe.com': -1.5, 'biorender.com': -1.5,
+    'desmos.com': -1.5, 'geogebra.org': -1.5, 'wolframalpha.com': -1.5, 'scribd.com': -1.5, 'academia.edu': -1.5, 'books.google.com': -1.5,
+    'read.amazon.com': -1.5, 'gutenberg.org': -1.5, 'openlibrary.org': -1.5, 'ilovepdf.com': -1.5, 'smallpdf.com': -1.5, 'sejda.com': -1.5,
+    'nih.gov': -1.5, 'biorxiv.org': -1.5, 'medrxiv.org': -1.5, 'ssrn.com': -1.5, 'wiley.com': -1.5, 'tandfonline.com': -1.5, 'sagepub.com': -1.5,
+    'mdpi.com': -1.5, 'frontiersin.org': -1.5, 'oup.com': -1.5, 'cambridge.org': -1.5, 'zotero.org': -1.5, 'mendeley.com': -1.5, 'wikimedia.org': -1.5,
+    'britannica.com': -1.5, 'dropbox.com': -1.5, 'sharepoint.com': -1.5, 'box.com': -1.5, 'airtable.com': -1.5, 'asana.com': -1.5, 'clickup.com': -1.5,
+    'atlassian.net': -1.5, 'linear.app': -1.5,
     // PDF previews and notebooks render as a run of similar picture-like blocks, which looks like a feed to page shape
     'overleaf.com': -2.0, 'colab.research.google.com': -2.0, 'docs.google.com': -2.0, 'notebooklm.google.com': -2.0,
     'notebook.google.com': -2.0, 'classroom.google.com': -2.0

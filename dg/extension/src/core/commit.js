@@ -9,7 +9,6 @@
  *  - A loosening asked for in the heat of the moment (within 15 minutes of a nudge or a rest, or while the meter is
  *    past half on a feed) waits at least HOT_MIN (an hour). That is when "buying time" happens; a calm change waits
  *    only the normal cooling-off.
- *  - Privacy choices (learning on/off, server address) always apply at once. Consent is never delayed.
  *  - Two short pauses (up to 15 minutes) per day are instant. Longer or extra pauses go through the cooling-off.
  *  - Resetting what it learned waits too (it is the biggest loosening there is); deleting all data does not, because
  *    deleting your data is a privacy right, but it keeps what you committed to (see background.js).
@@ -35,8 +34,6 @@
     askQuestions: { def: true, type: 'bool', laxer: 'none' },
     youtubeHint: { def: true, type: 'bool', laxer: 'none' },
     plan: { def: '', type: 'text', max: 140, laxer: 'none' },
-    learning: { def: 'off', type: 'enum', values: ['off', 'download', 'share'], laxer: 'none', immediate: true },
-    serverUrl: { def: '', type: 'url', laxer: 'none', immediate: true },
     // sites you never want to drift on: adding one is instant, removing one waits out the cooling-off
     blockList: { def: [], type: 'list', max: 50, laxer: 'remove' },
     // the picture shield (shield.js): blur pictures and videos on adult sites, and posts a site itself marks NSFW
@@ -74,11 +71,6 @@
         }
         return out;
       }
-      case 'url': {
-        const t = String(v || '').trim();
-        if (!t) return '';
-        try { const u = new URL(t); return (u.protocol === 'https:' || (u.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(u.hostname))) ? u.origin : ''; } catch (e) { return ''; }
-      }
     }
     return undefined;
   }
@@ -92,7 +84,7 @@
 
   function isLaxer(key, from, to) {
     const s = SPEC[key];
-    if (!s || s.immediate) return false;
+    if (!s) return false;
     if (s.laxer === 'up') return to > from;
     if (s.laxer === 'down') return s.values ? s.values.indexOf(to) < s.values.indexOf(from) : to < from;
     if (s.laxer === 'off') return from === true && to === false;

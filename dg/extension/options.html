@@ -11,7 +11,7 @@
   <header>
     <img class="logo" src="icons/logo.svg" alt="10x Blocker">
     <h1>Settings</h1>
-    <p class="muted">Stricter changes apply at once. Looser ones wait for your cooling-off period, so a tired moment cannot quietly undo a decision you made calmly.</p>
+    <p class="muted">Stricter changes apply at once. Looser ones wait for your cooling-off.</p>
   </header>
 
   <section class="card">
@@ -28,29 +28,28 @@
       <span class="hint" id="strictHint"></span>
     </div>
     <div class="grid2">
-      <div class="field"><label for="budgetMin">Daily feed budget (minutes)</label><input type="number" id="budgetMin" min="5" max="240"><span class="hint">Past it, nudges come faster and “Keep going” asks why. It is also your daily free time: every break, “Keep going”, pause and early opening comes out of it, and once it is used up “Keep going” is 2 typed minutes until midnight.</span></div>
+      <div class="field"><label for="budgetMin">Daily feed budget (minutes)</label><input type="number" id="budgetMin" min="5" max="240"><span class="hint">Breaks, pauses and “Keep going” come out of this too.</span></div>
       <div class="field"><label for="cooloffMin">Cooling-off for looser settings</label>
-        <select id="cooloffMin"><option value="10">10 minutes</option><option value="60">1 hour</option><option value="1440">24 hours</option></select>
-        <span class="hint">Asked for right after a nudge, a looser setting waits at least an hour.</span></div>
+        <select id="cooloffMin"><option value="10">10 minutes</option><option value="60">1 hour</option><option value="1440">24 hours</option></select></div>
       <div class="field"><label for="snoozeMin">“Keep going” lasts (minutes)</label><input type="number" id="snoozeMin" min="2" max="10"></div>
       <div class="field"><label for="overridesPerHour">“Keep going” allowed per hour</label><input type="number" id="overridesPerHour" min="1" max="4"></div>
     </div>
-    <label class="choice"><input type="checkbox" id="useWaits"><span><b>Make “Got it” wait if I keep tapping it on the same site</b><br><span class="muted small">10, 20, 40, then 60 seconds within 10 minutes. “Close this tab” never waits.</span></span></label>
-    <label class="choice"><input type="checkbox" id="askIntent"><span><b>Ask what a visit is for when I open a site that tends to become a feed</b><br><span class="muted small">One tap: one specific thing, a planned break, or just browsing. Planned breaks are left alone and end with a gentle stop.</span></span></label>
-    <label class="choice"><input type="checkbox" id="askQuestions"><span><b>Let 10x Blocker ask “is this on purpose?” when it is unsure</b><br><span class="muted small">At most 3 times a day, never during a playing video. This is how it learns without a setup session.</span></span></label>
-    <label class="choice"><input type="checkbox" id="youtubeHint"><span><b>Use the YouTube video category</b><br><span class="muted small">Only YouTube’s own category word (Education, Gaming, …) on watch pages. Learned per category from your answers.</span></span></label>
+    <label class="choice"><input type="checkbox" id="useWaits"><span><b>Make “Got it” wait if I keep tapping it on the same site</b></span></label>
+    <label class="choice"><input type="checkbox" id="askIntent"><span><b>Ask what a visit is for when I open a site that tends to become a feed</b></span></label>
+    <label class="choice"><input type="checkbox" id="askQuestions"><span><b>Let 10x Blocker ask “is this on purpose?” when it is unsure</b><br><span class="muted small">At most 3 times a day.</span></span></label>
+    <label class="choice"><input type="checkbox" id="youtubeHint"><span><b>Use YouTube’s video categories</b></span></label>
   </section>
 
   <section class="card">
     <h2>Your plan</h2>
-    <p class="muted small">Finish this sentence in your own words. It is shown on your nudges. If-then plans like this measurably help people act on what they intend.</p>
+    <p class="muted small">Shown on your nudges.</p>
     <label for="plan" class="small">When 10x Blocker taps me on the shoulder, I will…</label>
     <textarea id="plan" maxlength="140" placeholder="close the tab, drink some water, and open my notes"></textarea>
   </section>
 
   <section class="card">
     <h2>Your block list</h2>
-    <p class="muted small">Sites blocked outright, with a way back to work. Opening one anyway costs a “Keep going” and a few typed words. Adding a site is instant; taking one off waits out your cooling-off.</p>
+    <p class="muted small">Adding a site is instant. Taking one off waits out your cooling-off.</p>
     <div id="blockChips" class="chips-list"></div>
     <div class="row"><input type="text" id="blockAdd" placeholder="example.com"><button id="blockAddBtn">Add</button></div>
     <span id="blockNote" class="small muted"></span>
@@ -58,8 +57,8 @@
 
   <section class="card">
     <h2>Pictures</h2>
-    <label class="choice"><input type="checkbox" id="shieldAdult"><span><b>Blur pictures and videos on adult sites and adult searches, posts a site marks NSFW, and keep SafeSearch on</b><br><span class="muted small">Recognised in this browser from the site’s own rating tags, its name and the words searched for; Google, Bing and DuckDuckGo get their own SafeSearch switched on. Nothing about it is sent. Pausing 10x Blocker does not unblur. “Show them” takes the typed sentence and a “Keep going”.</span></span></label>
-    <p class="muted small">Always blur the pictures on these sites too (for feeds full of pictures you would rather not see). The popup has a one-tap button for the site you are on. Adding a site is instant; taking one off waits out your cooling-off.</p>
+    <label class="choice"><input type="checkbox" id="shieldAdult"><span><b>Blur adult pictures and keep SafeSearch on</b></span></label>
+    <p class="muted small">Always blur the pictures on these sites too:</p>
     <div id="blurChips" class="chips-list"></div>
     <div class="row"><input type="text" id="blurAdd" placeholder="example.com"><button id="blurAddBtn">Add</button></div>
     <span id="blurNote" class="small muted"></span>
@@ -73,7 +72,7 @@
 
   <section class="card" id="lockCard">
     <h2>Lock it on (Windows)</h2>
-    <p class="muted small">For when you want it strict. You run one file, which asks for the Windows admin password. After that the browser keeps 10x Blocker on: it can’t be switched off or removed from the extensions page, and private windows, guest windows and new profiles are off, until a date you choose. The small ways out still work (two quick pauses a day, easing off), so nobody is stuck on a bad day.</p>
+    <p class="muted small">Keeps 10x Blocker on until a date you choose. You run one file, which asks for the Windows admin password. The two quick pauses a day still work.</p>
     <p class="small" id="lockState" aria-live="polite"></p>
     <div class="row" id="lockPlans">
       <span class="muted small" id="lockPlansLabel">Lock for</span>
@@ -84,8 +83,8 @@
     <details class="small muted">
       <summary>What it changes, exactly</summary>
       <ul>
-        <li>10x Blocker becomes an extension the browser installs and keeps on itself, from the store it came from, with its icon kept on the toolbar.</li>
-        <li>Private windows are off, because the lock can’t reach them. Guest windows and adding new profiles are off too.</li>
+        <li>10x Blocker can’t be switched off or removed from the extensions page, and its icon stays on the toolbar.</li>
+        <li>Private windows, guest windows and adding new profiles are off.</li>
         <li>The browser says “Managed by your organization” while it is on.</li>
         <li>Only this browser on this computer. Other browsers stay as they are.</li>
         <li>After your date, the undo file is here, once your cooling-off has passed. Removing the lock makes the browser take 10x Blocker off too; install it again from the store if you want it without the lock.</li>
@@ -102,51 +101,16 @@
   <div class="save-row"><button id="save" class="primary">Save</button><span id="saveNote" class="small muted"></span></div>
 
   <section class="card">
-    <h2>Learning with others</h2>
-    <p class="muted small">10x Blocker learns on this device either way. With a learning server it can also start from what works for everyone, and help improve it. No account, no device id, no URLs or site names, no page content. <a id="openTransp">See exactly what is sent.</a></p>
-    <div class="choices" id="learning">
-      <label><input type="radio" name="learning" value="off"><b>Only on this device</b><br><span class="muted small">No network connection at all.</span></label>
-      <label><input type="radio" name="learning" value="download"><b>Receive improvements</b><br><span class="muted small">Downloads the shared model, site priors and nudge catalog. Sends nothing.</span></label>
-      <label><input type="radio" name="learning" value="share"><b>Receive and contribute</b><br><span class="muted small">Also sends one small, randomised, noised report a day (details below).</span></label>
-    </div>
-    <div class="field"><label for="serverUrl">Learning server</label><input type="url" id="serverUrl" placeholder="https://your-server.example.org"><span class="hint">https only (http is allowed for localhost while testing). This section saves by itself as soon as you pick an option or leave this box.</span></div>
-    <div class="row"><button id="syncNow">Check now</button><span id="syncNote" class="small muted"></span></div>
-    <div id="netInfo" class="note"></div>
-    <div id="privInfo" class="note"></div>
-  </section>
-
-  <section class="card">
     <h2>What it has learned about you</h2>
     <p id="learnedSummary" class="muted small"></p>
-    <h3>Sites</h3>
     <div id="sites" class="list"></div>
-    <h3>Times of day</h3>
-    <div id="hours" class="small muted"></div>
-    <h3>YouTube categories</h3>
-    <div id="cats" class="small muted"></div>
-    <h3>Nudges that work for you</h3>
-    <div id="ranking" class="list"></div>
-    <h3>How nudges went, by situation</h3>
-    <p class="muted small">Every nudge is judged by what you did next, not by the button: left, settled, came straight back, tuned it out… <a id="openMap">See the response map</a> for what each one changes.</p>
-    <div id="byContext" class="ctxgrid"></div>
   </section>
 
   <section class="card">
-    <h2>Bring in what the v0.4 tester learned</h2>
-    <p class="muted small" id="migrated"></p>
-    <p class="muted small">Pick the windows export and the feedback export from the v0.4 report page. Each old answer is learned with the page shape of the minute before it. Nothing is uploaded.</p>
-    <div class="grid2">
-      <div class="field"><label for="v0win">Windows export (driftguard-windows….json)</label><input type="file" id="v0win" accept=".json,application/json"></div>
-      <div class="field"><label for="v0fb">Feedback export (driftguard-feedback….json)</label><input type="file" id="v0fb" accept=".json,application/json"></div>
-    </div>
-    <div class="row"><button id="v0import">Learn from them</button><span id="v0note" class="small muted"></span></div>
-  </section>
-
-  <section class="card">
-    <h2>Your data</h2>
-    <p class="muted small">Everything above lives in this browser. Export it any time, or wipe it. “Reset what it learned” forgets every site you drift on, so it waits out your cooling-off; “Delete all data” is for your privacy and happens at once, but keeps your settings and anything still running (a site closed for a while, the “Keep going” already used).</p>
+    <h2>Your privacy</h2>
+    <p class="muted small" id="privacyLine">What it learns stays in this browser. It never sends your browsing history, what’s on a page or what you type. Once a day it sends one small anonymous report: counts and scrambled numbers, with no account or device id. <a id="openTransp">See what it sends</a></p>
     <div class="row">
-      <button id="export">Export everything (JSON)</button>
+      <button id="export">Download my data</button>
       <button id="resetLearning" class="danger">Reset what it learned</button>
       <button id="wipe" class="danger">Delete all data</button>
     </div>
@@ -158,7 +122,6 @@
 <script src="src/core/util.js"></script>
 <script src="src/core/policy.js"></script>
 <script src="src/core/meter.js"></script>
-<script src="src/core/migrate.js"></script>
 <script src="src/core/lockfile.js"></script>
 <script src="src/core/share.js"></script>
 <script src="options.js"></script>

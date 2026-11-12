@@ -29,8 +29,6 @@ button:disabled { opacity: .5; cursor: default; }
 .primary:hover:not(:disabled) { background: var(--accent-strong-hover); border-color: var(--accent-strong-hover); }
 .ghost { background: transparent; }
 .danger:hover { border-color: var(--danger) !important; color: var(--danger); }
-.pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-hi); white-space: nowrap; }
-.pill.off { background: transparent; color: var(--muted); border: 1px solid var(--line); }
 .bar { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 6px 0; }
 .bar > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width .4s; }
 .bar.budget > i { background: var(--good); }
@@ -54,8 +52,6 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .popup header { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
 .popup header h1 { line-height: 0; }
 .popup header .logo { height: 26px; }
-.popup header .ver { font-size: 11px; color: var(--muted); }
-.popup header .pill { margin-left: auto; }
 .week { display: flex; gap: 6px; margin-top: 8px; }
 .week span { flex: 1; height: 22px; border-radius: 6px; background: var(--panel2); display: grid; place-items: center; font-size: 10px; color: var(--muted); }
 .week span.under { background: var(--good-soft); color: var(--good); }

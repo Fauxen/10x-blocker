@@ -100,6 +100,7 @@ Open the graph view (colours by type) or the canvas **DriftGuard map** for the l
 - [[Heat of the moment wait longer|Heat of the moment: wait longer]]: Loosening within 15 minutes of a nudge or a rest, or with the meter past half, waits at least an hour.
 - [[Breaks are left alone, then end]]: No nudges during a planned break; one card when it is over.
 - [[One free break an hour, and only on a fresh site]]: After a tune-out or a return, "Make it a break" is not offered.
+- [[Work that looks like a feed is not a feed]]: Known work tools never fill the meter; on an unknown site, only things racing past do.
 - [[The first nudge counts most]]: Repeat nudges change, they do not repeat.
 - [[15% random picks]]: An honest sample for the network.
 - [[Starting beliefs fade]]: Map beliefs, then the network's, then yours.

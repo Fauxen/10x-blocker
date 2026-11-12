@@ -1,6 +1,6 @@
 // 10x Blocker background service worker: scores the 5-second windows from each tab, runs the meter and the response
 // map, picks and delivers nudges and blocks, learns from every answer, works out how each nudge went from what you did
-// next, and (only if you chose to) syncs with the learning server. All decision logic lives in src/core and is
+// next, and syncs with the learning server. All decision logic lives in src/core and is
 // unit-tested in Node.
 importScripts('config.js', 'tip.js', 'src/core/util.js', 'src/core/model.js', 'src/core/nudges.js', 'src/core/policy.js', 'src/core/bandit.js',
   'src/core/learner.js', 'src/core/privacy.js', 'src/core/commit.js', 'src/core/meter.js', 'src/core/sites.js', 'src/core/migrate.js', 'src/core/lockfile.js', 'src/core/share.js');
@@ -181,12 +181,12 @@ function hotNow(s, now) {
 
 // ------------------------------------------------------------------ the day's free time (K.freeLeft, rule-free-time)
 const FREE_OUT = 'Today’s free time is used up, so there are no more breaks, and “Keep going” is 2 minutes with the typed sentence. It comes back at midnight.';
-function freeLine(s, now) { const left = K.freeLeft(s.commit, now); return left > 0 ? ' Free time left today: ' + left + ' min.' : ' That was the last of today’s free time.'; }
+function freeLine(s, now) { return K.freeLeft(s.commit, now) > 0 ? '' : ' That was the last of today’s free time.'; }
 // the break lengths still on offer: those that fit in what is left (the 5-minute one while any is left)
 function breakChoices(s, now) { const left = K.freeLeft(s.commit, now); return left <= 0 ? [] : K.BREAK_CHOICES.filter((m) => m <= Math.max(5, left)); }
 
 // ------------------------------------------------------------------ easing off, and a toast on the tab in front
-const EASE_TOAST = 'Easing off for today: gentler nudges, with no waits or typing. A site you keep returning to can still close for a while. Back to normal tomorrow.';
+const EASE_TOAST = 'Easing off for today: gentler nudges. A site can still close for a while.';
 async function toastActive(text) {
   const [t] = await chrome.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
   if (t && /^https?:/.test(t.url || '')) sendTab(t.id, { type: 'toast', text });
@@ -268,12 +268,11 @@ async function broadcastShield(s) {
 }
 
 // ------------------------------------------------------------------ the goodbye page
-// If the extension is removed, the browser opens the learning server's goodbye page: only with a server, and only when
-// learning with others is on ("Only on this device" promises no network connection at all). The address carries the
-// version and roughly how long it was installed, nothing else; the page asks why, in one tap.
+// If the extension is removed, the browser opens the learning server's goodbye page (once setup is done). The address
+// carries the version and roughly how long it was installed, nothing else; the page asks why, in one tap.
 let uninstallSet = null;
 function updateUninstall(s, now) {
-  const url = s.commit.settings.learning !== 'off' ? serverUrl(s) : '';
+  const url = s.sync.onboarded ? serverUrl(s) : '';
   const days = (now - (s.sync.installedAt || s.sync.onboarded || now)) / U.DAY;
   const u = url ? url + '/bye?v=' + encodeURIComponent(VERSION) + '&d=' + (days < 1 ? 0 : days < 7 ? 1 : days < 30 ? 7 : 30) : '';
   if (u === uninstallSet) return;
@@ -292,7 +291,7 @@ async function closeTab(tabId) {
 }
 const currentModel = (s) => (s.bundle && s.bundle.model) || M.SEED;
 const catalog = (s) => (s.bundle && s.bundle.catalog) || N.STARTER_CATALOG;
-const serverUrl = (s) => s.commit.settings.serverUrl || CFG.DEFAULT_SERVER || '';
+const serverUrl = () => CFG.DEFAULT_SERVER || ''; // fixed in the build: no setting can change it
 // the network's learned leaning for a listed site if there is one, else the day-one leaning
 function priorOf(s, host, site) {
   const pr = s.bundle && s.bundle.priors;
@@ -417,9 +416,9 @@ function onWindow(rec, tab) {
 
     let pr = presence.get(tab.id);
     if (!pr || pr.site !== rec.site) { pr = { site: rec.site, since: now }; presence.set(tab.id, pr); }
-    const snap = { ts: now, tabId: tab.id, host: rec.host, site: rec.site, f: res.f, cat: ctx.cat, hb: ctx.hb, prior: ctx.prior, intent: ctx.intent, p: res.p, pOwn: res.pOwn, after: rec.after || 'none', talk: !!res.talk, priv: !!s.priv };
+    const snap = { ts: now, tabId: tab.id, host: rec.host, site: rec.site, still: !!res.still, f: res.f, cat: ctx.cat, hb: ctx.hb, prior: ctx.prior, intent: ctx.intent, p: res.p, pOwn: res.pOwn, after: rec.after || 'none', talk: !!res.talk, priv: !!s.priv };
     snaps.set(tab.id, snap);
-    if (!res.ownDrift && res.p < 0.4 && res.active && !rec.overlay && !rec.blocked) {
+    if (!res.ownDrift && (res.p < 0.4 || (res.still && !feedLike(s, tab.url))) && res.active && !rec.overlay && !rec.blocked) {
       const w = { tabId: tab.id, title: tab.title || rec.host, site: rec.site, ts: now };
       if (s.priv) priv().work.set(tab.windowId, w); else { lastWork.set(tab.windowId, w); saveLastWork(now); }
     }
@@ -434,8 +433,7 @@ function onWindow(rec, tab) {
     if (res.spent) {
       const p = res.spent.pid && s.pend.find((x) => x.id === res.spent.pid);
       if (p) { p.keptScrolling = true; touch('pend'); }
-      sendTab(tab.id, { type: 'toast', text: res.spent.left > 0 ? 'More scrolling after the nudge, so that counted as a “Keep going” (' + res.spent.left + ' left this hour).' :
-        'More scrolling after the nudge. The next one on ' + rec.site + ' will be different.' });
+      sendTab(tab.id, { type: 'toast', text: 'That used a “Keep going”.' });
     }
     // the after-effect of a nudge you stayed through (colour off, or new posts blurred)
     const fx = s.fx.after[rec.site];
@@ -461,7 +459,7 @@ function onWindow(rec, tab) {
       return;
     }
     // the learning question: never in a private window
-    if (!s.priv && st.askQuestions && !it && L.shouldAsk(s.learner, { p: res.p, site: rec.site, dwellSec: (now - pr.since) / 1000, videoPlaying: rec.videoSecs > 0 }, now)) {
+    if (!s.priv && st.askQuestions && !it && !res.still && L.shouldAsk(s.learner, { p: res.p, site: rec.site, dwellSec: (now - pr.since) / 1000, videoPlaying: rec.videoSecs > 0 }, now)) {
       L.recordAsk(s.learner, rec.site, now); touch('learner');
       askFor.set(tab.id, snap);
       sendTab(tab.id, { type: 'ask' });
@@ -495,6 +493,12 @@ async function backTarget(tab, now) {
 }
 const GONE = 'The tab it would take you back to is gone, so “Close this tab” is the way out now.';
 
+// Plain counts for the daily report: where nudges land and which get called wrong. Normal windows only; no site named.
+function noteUsage(s, kc, day, col) {
+  if (s.priv || !kc) return;
+  const u = s.stats.usage || (s.stats.usage = {}), d = u[day] || (u[day] = {}), row = d[kc] || (d[kc] = [0, 0, 0]);
+  row[col]++; touch('stats');
+}
 async function deliverNudge(s, res, rec, tab, now) {
   const n = res.nudge, st = s.commit.settings, cat = catalog(s), pl = n.plan;
   let v = B.choose(s.bandit, cat, n.level, U.cryptoRandom, n.ctx.id, { excludeKinds: pl.excludeKinds, requireAfter: pl.requireAfter, excludePrimary: pl.excludePrimary });
@@ -508,7 +512,9 @@ async function deliverNudge(s, res, rec, tab, now) {
   MT.markShown(s.meter, rec.site, spec.kind, now);
   const id = now.toString(36) + Math.floor(U.cryptoRandom() * 1e9).toString(36);
   MT.watchNudge(s.meter, rec.site, id, now); // ignored while the scrolling goes on = tuned out
-  s.pend.push({ id, t: now, tabId: tab.id, windowId: tab.windowId, site: rec.site, vid: v.id, g: v.g, x: !!v.explore, cv: cat.version, level: n.level,
+  const kc = P.pageKind(res.f, n.ctx.medium === 'video') + ':' + P.siteKind(S.dayOne(rec.host, rec.site));
+  noteUsage(s, kc, U.dayKey(now), 0);
+  s.pend.push({ id, t: now, kc, tabId: tab.id, windowId: tab.windowId, site: rec.site, vid: v.id, g: v.g, x: !!v.explore, cv: cat.version, level: n.level,
     // a private tab's nudge keeps no snapshot: there is nothing to learn from in it
     ctx: n.ctx.id, ctxKey: n.ctx.key, rules: pl.rules, after: spec.after, primary: spec.primary, backTabId: back ? back.tabId : null, backSite: back ? back.site : '', snap: s.priv ? null : snaps.get(tab.id),
     action: null, actedAt: 0, closed: false, leftAt: 0, back10: false, paused: false, loosened: false, keptScrolling: false, movedN: 0, stayN: 0, stayDrift: 0,
@@ -518,7 +524,6 @@ async function deliverNudge(s, res, rec, tab, now) {
   const msg = { type: 'nudge', id, level: n.level, spec, countdown: n.countdown, ackCountdown: n.ackCountdown, allowAck: n.allowAck,
     overridesLeft: n.overridesLeft, typed: n.typed, snoozeMin: MT.keepMinutes(st, { freeOut: K.freeLeft(s.commit, now) <= 0 }), ctx: n.ctx.key, rules: pl.rules,
     // on a video, "pictures or video" says nothing (it always is); the video's category is the reason worth naming
-    reasons: M.reasons(res.score, { video: /^video\//.test(n.ctx.key || ''), cat: st.youtubeHint ? rec.cat || '' : '' }),
     allowWrong: !MT.wrongHidden(s.meter, rec.site, now) };
   const pp = s.pend.find((x) => x.id === id);
   if (pp && n.level >= 2) pp.msg = msg; // a dimmed nudge comes back if the page is reloaded before it is answered
@@ -590,6 +595,7 @@ function finalizeOutcomes(s, now) {
     const resp = PO.classify(o), reward = PO.rewardOf(resp);
     p.done = true; p.resp = resp; p.reward = reward;
     s.stats.responses[resp] = (s.stats.responses[resp] || 0) + 1;
+    if (resp === 'left' || resp === 'leftLater') noteUsage(s, p.kc, U.dayKey(p.t), 1);
     const bc = s.stats.byContext[p.ctxKey] || (s.stats.byContext[p.ctxKey] = {});
     bc[resp] = (bc[resp] || 0) + 1;
     if (resp === 'pushedBack') MT.markSoft(s.meter, p.site, now);
@@ -640,16 +646,15 @@ function onAction(msg, tab) {
     // what it hands out comes out of the day's free time (rule-free-time)
     if (r.minutes) { K.spendFree(s.commit, r.minutes, now, action); touch('commit'); }
     touch('meter', 'pend');
-    let learned = null;
-    if (LABEL_OF[action] && p.snap) { learned = L.learn(s.learner, example(s, p.snap), LABEL_OF[action], now, currentModel(s).version); touch('learner'); }
-    if (action === 'wrong') { p.done = true; p.reward = null; p.resp = 'wrong'; s.stats.responses.wrong = (s.stats.responses.wrong || 0) + 1; touch('stats'); }
+    if (LABEL_OF[action] && p.snap) { L.learn(s.learner, example(s, p.snap), LABEL_OF[action], now, currentModel(s).version); touch('learner'); }
+    if (action === 'wrong') { p.done = true; p.reward = null; p.resp = 'wrong'; s.stats.responses.wrong = (s.stats.responses.wrong || 0) + 1; noteUsage(s, p.kc, U.dayKey(p.t), 2); touch('stats'); }
     if (action === 'keep' && msg.reasonKind) { s.stats.reasons[msg.reasonKind] = (s.stats.reasons[msg.reasonKind] || 0) + 1; touch('stats'); }
     // staying after a nudge whose after-effect is on: the page changes for a while
     if ((action === 'ack' || action === 'keep') && p.after && p.after !== 'none') {
       s.fx.after[p.site] = { mode: p.after, until: now + AFTER_MIN * U.MIN, since: now }; touch('fx');
       sendTab(p.tabId, { type: 'after', mode: p.after, until: now + AFTER_MIN * U.MIN, site: p.site });
     }
-    if (action === 'break') { K.startBreak(s.commit, p.site, 5, now, 'break'); touch('commit'); return { ok: true, toast: 'A 5-minute break' + (r.spent ? ' (it used a “Keep going”: one free break an hour)' : '') + '. 10x Blocker will tell you when it is up.' + freeLine(s, now) }; }
+    if (action === 'break') { K.startBreak(s.commit, p.site, 5, now, 'break'); touch('commit'); return { ok: true, toast: '5-minute break.' + freeLine(s, now) }; }
     if (action === 'close') { p.closed = true; p.leftAt = now; setTimeout(() => closeTab(p.tabId), 80); return { ok: true }; }
     if (action === 'back') {
       p.leftAt = now;
@@ -662,13 +667,11 @@ function onAction(msg, tab) {
       // always learned from. It is not pushback (two taps used to buy a whole easing day), and the quiet it buys shrinks
       // when it is repeated on the same site (10, 5, then none) and comes out of the day's free time.
       // (in a private window nothing is learned, and it says so)
-      const taught = learned && learned.oneTap ? ' It will not flag pages like this here again.' : '';
-      const gone = MT.wrongHidden(s.meter, p.site, now) ? ' That’s twice today, so the button is gone on this site until tomorrow.' : '';
       // and a way to say what it got wrong, in 10x Blocker's own little window (never typed on the website: it can
       // watch keys), when there is a server to send it to; never in a private window
       const offer = !s.priv && !!serverUrl(s);
-      if (!r.quiet) return { ok: true, offer, toast: (s.priv ? 'Noted (private windows are never learned from).' : 'Noted, and learned from.') + taught + (freeOut ? ' Today’s free time is used up, so the nudges continue.' : r.repeated ? ' Tapped again here this hour, so no more quiet.' : ' No “Keep going” left this hour, so the nudges continue.') + gone };
-      return { ok: true, offer, toast: (s.priv ? 'Noted: quiet here for ' + r.minutes + ' minutes. Private windows are never learned from.' : 'Thanks, 10x Blocker learns from that. Quiet here for ' + r.minutes + ' minutes.') + taught + gone };
+      if (!r.quiet) return { ok: true, offer, toast: s.priv ? 'Noted.' : 'Thanks, noted.' };
+      return { ok: true, offer, toast: (s.priv ? 'Noted.' : 'Thanks, noted.') + ' Quiet here for ' + r.minutes + ' minutes.' };
     }
     if (action === 'keep') return { ok: true, toast: 'Going on for ' + r.minutes + ' minutes.' + freeLine(s, now) };
     return { ok: true };
@@ -703,7 +706,7 @@ function onBlockAction(msg, tab) {
       K.spendFree(s.commit, r.minutes, now, 'open');
       shownBlock.delete(tab.id);
       touch('meter', 'fx', 'stats', 'commit');
-      return { ok: true, toast: 'Open for ' + r.minutes + ' minutes' + (b.kind === 'rest' ? ', then it is closed again for the rest of its time.' : '.') + freeLine(s, now) };
+      return { ok: true, toast: 'Open for ' + r.minutes + ' minutes.' + freeLine(s, now) };
     }
     return { ok: false };
   });
@@ -869,7 +872,7 @@ function onBreakOver(msg, tab) {
       if (K.freeLeft(s.commit, now) <= 0) return { ok: false, ended: true, note: 'Today’s free time is used up, so there are no extra minutes. It comes back at midnight.' };
       if (!K.endBreak(s.commit, site, 'extend', now)) return { ok: false, ended: true, note: 'That break has already ended, so there are no extra minutes to give.' };
       const it = s.commit.intents[site]; if (it) it.announced = 0; touch('commit');
-      return { ok: true, toast: 'Two more minutes. 10x Blocker will tell you when they are up.' };
+      return { ok: true, toast: 'Two more minutes.' };
     }
     else { K.endBreak(s.commit, site, 'browse', now); touch('commit'); }
     return { ok: true };
@@ -913,7 +916,7 @@ function onShieldAction(msg, tab) {
       s.fx.shieldOff[K.bareHost(host)] = now + mins * U.MIN; // (a private tab's goes in PV)
       K.spendFree(s.commit, mins, now, 'show'); touch('commit');
       touch('meter', 'fx');
-      return { ok: true, cfg: shieldCfg(s, host, tab), toast: 'Shown for ' + mins + ' minutes, then blurred again.' + freeLine(s, now) };
+      return { ok: true, cfg: shieldCfg(s, host, tab), toast: 'Shown for ' + mins + ' minutes.' + freeLine(s, now) };
     }
     return { ok: false };
   });
@@ -947,13 +950,11 @@ function status(tabId) {
       paused: K.isPaused(s.commit, now), pauseUntil: s.commit.pause.until, pausePending: s.commit.pause.pending, quickLeft: K.quickPausesLeft(s.commit, now),
       pending: s.commit.pending,
       meter: { value: Math.round(s.meter.meter), limit: st.limitMin * 60 },
-      tab: snap ? { site: snap.site, p: U.round(snap.p, 2), ago: Math.round((now - snap.ts) / 1000), state, rest: rest ? rest.until : 0, talk: !!snap.talk, priv: !!snap.priv,
+      tab: snap ? { site: snap.site, still: !!snap.still, p: U.round(snap.p, 2), ago: Math.round((now - snap.ts) / 1000), state, rest: rest ? rest.until : 0, talk: !!snap.talk, priv: !!snap.priv,
         blurListed: K.blurred(s.commit, snap.host) || '', blurPending: !!(s.commit.pending.blurList && (s.commit.pending.blurList.remove || []).indexOf(K.blurred(s.commit, snap.host)) >= 0) } : null,
       intent: it ? { kind: it.kind, until: it.until, mins: it.mins } : null,
       today: { driftMin: U.round(d.driftSec / 60, 1), focusMin: U.round(d.focusSec / 60, 1), breakMin: U.round(d.breakSec / 60, 1), budgetMin: st.budgetMin, nudges: d.nudges, stops: d.stops, rests: d.rests || 0 },
       week: weekOf(s, now),
-      learning: { mode: st.learning, server: !!serverUrl(s), model: currentModel(s).version, reports: s.bundle && s.bundle.stats ? s.bundle.stats.reports : 0,
-        lastReport: s.sync.reportedDay || '', error: s.sync.lastError || '' },
       tipUrl: tipUrl(), blurList: st.blurList || [], shieldAdult: !!st.shieldAdult, easing: MT.easing(s.meter, now),
       free: { allowance: K.freeAllowance(s.commit), left: K.freeLeft(s.commit, now), breaks: breakChoices(s, now) },
       // a message that waited and was then refused by the server: the popup says so once
@@ -964,22 +965,13 @@ function status(tabId) {
 
 function settingsView() {
   return run((s) => {
-    const cat = catalog(s);
     return {
-      settings: s.commit.settings, pending: s.commit.pending, spec: K.SPEC, defaultServer: CFG.DEFAULT_SERVER || '',
-      learned: L.summary(s.learner), ranking: B.ranking(s.bandit, cat).slice(0, 8),
-      genes: PO.CONTEXTS.map((c) => ({ ctx: c.key, genes: B.geneSummary(s.bandit, c.id).slice(0, 4) })).filter((x) => x.genes.length),
-      responses: s.stats.responses, byContext: s.stats.byContext, rests: s.stats.rests || 0,
-      budget: P.budget(), cfg: { clip: P.CFG.CLIP, sigma: P.CFG.SIGMA, minExamples: P.CFG.MIN_EXAMPLES },
-      model: currentModel(s), bundleAt: s.bundle ? s.bundle.at : 0, bundleRejected: s.bundle ? s.bundle.rejected || '' : '',
-      priors: s.bundle && s.bundle.priors ? Object.keys(s.bundle.priors).length : 0, catalogVersion: cat.version, variants: cat.variants.length,
-      network: s.bundle && s.bundle.stats ? s.bundle.stats : null, sync: s.sync, reasons: s.stats.reasons, pendingGradient: s.learner.acc.k,
-      migrated: s.sync.migratedV0 || null, imported: (s.sync.importLog || []).slice(-5)
+      settings: s.commit.settings, pending: s.commit.pending, spec: K.SPEC, learned: L.summary(s.learner)
     };
   });
 }
 
-// ------------------------------------------------------------------ the learning network (optional)
+// ------------------------------------------------------------------ the learning network
 // Any answer bigger than this is not from a 10x Blocker server (a real bundle is a few KB) and is not read.
 const MAX_REPLY = 256 * 1024;
 async function fetchJSON(url, opts) {
@@ -1034,6 +1026,13 @@ function siteCategory(h) {
 // again. Rebuilding it on every retry would hand a server that keeps failing many independently noised copies, and
 // averaging those would wash the noise out. The answers it covers are taken out of the running gradient when it is
 // built, so they are never in two reports.
+const ageBucket = (s, now) => { const d = (now - (s.sync.installedAt || s.sync.onboarded || now)) / U.DAY; return d < 1 ? 0 : d < 7 ? 1 : d < 30 ? 7 : 30; };
+function usageRows(s, day) {
+  const u = s.stats.usage || {}, rows = Object.entries(u[day] || {}).map(([k, v]) => k.split(':').map(Number).concat(v));
+  for (const k of Object.keys(u)) if (k < day) delete u[k]; // older days are done with
+  touch('stats');
+  return rows;
+}
 async function sendReport(s, url, day, now) {
   let pend = s.sync.pending;
   if (!pend || pend.day !== day) {
@@ -1041,7 +1040,7 @@ async function sendReport(s, url, day, now) {
     const rep = P.buildReport({
       gradient: L.meanGradient(s.learner, P.CFG.MIN_EXAMPLES), examples: s.learner.acc.k,
       siteCount: S.LIST.length, siteVersion: S.VERSION, siteCategoryOf: siteCategory(h),
-      events: B.eventsOn(s.bandit, day), client: VERSION
+      events: B.eventsOn(s.bandit, day), client: VERSION, usage: usageRows(s, day), age: ageBucket(s, now)
     });
     const err = P.validateReport(rep, { siteCount: S.LIST.length });
     if (err) { s.sync.lastError = 'report failed its own check (' + err + ')'; touch('sync'); return; }
@@ -1069,11 +1068,10 @@ async function sendReport(s, url, day, now) {
 }
 
 async function syncTick(s, now, force) {
-  const st = s.commit.settings, url = serverUrl(s);
-  if (st.learning === 'off' || !url) return;
+  const url = serverUrl(s);
+  if (!url || !s.sync.onboarded) return; // nothing leaves before Start, where setup says what is sent
   if (!force && s.sync.retryAt && now < s.sync.retryAt) return; // backing off after a failure
   if (force || s.sync.wantBundle || !s.sync.bundleAt || now - s.sync.bundleAt > 6 * U.HOUR) await fetchBundle(s, url, now);
-  if (st.learning !== 'share') return;
   const day = U.dayKey(now - U.DAY); // one report per day, about the answers since the last one, sent at a random time
   if (s.sync.reportedDay === day) return;
   if (s.sync.pending && s.sync.pending.day !== day) s.sync.pending = null; // an older day's report that never got through is dropped
@@ -1083,7 +1081,7 @@ async function syncTick(s, now, force) {
 }
 
 // ------------------------------------------------------------------ feedback from the popup
-// Sent only when the person presses send, whether or not learning with others is on. It carries the text and the
+// Sent only when the person presses send. It carries the text and the
 // extension version, nothing else. Messages that cannot be delivered yet wait (at most 10) and are retried with the
 // same backoff as reports.
 const FEEDBACK_MAX = 1000;
@@ -1107,7 +1105,22 @@ async function flushFeedback(s, now) {
   touch('sync');
   return refused;
 }
-const refusedNote = (status) => 'Not sent: the server answered ' + status + ' instead of taking it. Check the learning server address in Settings.';
+const refusedNote = () => 'Not sent. Please try again later.';
+async function queueFeedback(s, text) {
+  if (!text) return { ok: false, note: 'Type something first.' };
+  if (text.length > FEEDBACK_MAX) return { ok: false, note: 'That is over ' + FEEDBACK_MAX + ' characters. Please shorten it.' };
+  if (!serverUrl(s)) return { ok: false, note: 'Could not send that right now.' };
+  const q = s.sync.feedback || [];
+  if (q.length >= 10) return { ok: false, note: '10 messages are already waiting to be sent. Try again later.' };
+  const item = { t: Date.now(), text };
+  q.push(item); s.sync.feedback = q;
+  const refused = await flushFeedback(s, Date.now());
+  if (refused.indexOf(item) >= 0) { // said here and now, so it need not wait for the popup's next look
+    s.sync.fbRefused = null; touch('sync');
+    return { ok: false, note: refusedNote() };
+  }
+  return { ok: true, sent: (s.sync.feedback || []).indexOf(item) < 0 };
+}
 
 // ------------------------------------------------------------------ messages
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
@@ -1125,6 +1138,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     case 'supportAsk': if (fromPage && !tab.incognito) p = onSupportAsk(msg); break;
     case 'wrongNote': // "Tell us what it got wrong": a small 10x Blocker window, so the typing never happens on the website
       if (fromPage && !tab.incognito) p = chrome.windows.create({ url: chrome.runtime.getURL('feedback.html'), type: 'popup', width: 460, height: 400, focused: true }).then(() => ({ ok: true }), () => ({ ok: false }));
+      break;
+    case 'wrongSite': // one tap, by the person, right after "That's wrong": names that one site, and only then
+      if (fromPage && !tab.incognito) p = run((s) => queueFeedback(s, 'That’s wrong on ' + U.siteOf(U.hostOf(tab.url))));
       break;
     case 'breakOver': if (fromPage) p = onBreakOver(msg, tab); break;
     case 'shieldAction': if (fromPage) p = onShieldAction(msg, tab); break;
@@ -1162,7 +1178,6 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
           for (const x of recent) { x.loosened = true; touch('pend'); }
           if (recent.length) r.easing = pushback(s, now);
         }
-        if ('learning' in patch || 'serverUrl' in patch) { s.sync.wantBundle = true; updateUninstall(s, now); }
         if (r.applied.some((k) => k === 'shieldAdult' || k === 'blurList')) broadcastShield(s);
         touch('commit', 'sync'); return r;
       }); break;
@@ -1232,36 +1247,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         }
         L.forgetSite(s.learner, site); touch('learner'); return { ok: true };
       }); break;
-      case 'importV0': p = run((s) => {
-        const sig = String(msg.sig || '');
-        if (!sig || !Array.isArray(msg.examples)) return { ok: false, note: 'Those files did not look like v0.4 exports.' };
-        if ((s.sync.imported || []).indexOf(sig) >= 0) return { ok: false, note: 'This history has already been learned from.' };
-        const n = learnExamples(s, msg.examples.slice(0, 5000), 'file');
-        s.sync.imported = (s.sync.imported || []).concat([sig]);
-        s.sync.importLog = (s.sync.importLog || []).concat([{ at: Date.now(), n, sig }]).slice(-10);
-        touch('sync');
-        return { ok: true, n };
-      }); break;
-      case 'feedback': p = run(async (s) => {
-        const text = String(msg.text || '').trim();
-        if (!text) return { ok: false, note: 'Type something first.' };
-        if (text.length > FEEDBACK_MAX) return { ok: false, note: 'That is over ' + FEEDBACK_MAX + ' characters. Please shorten it.' };
-        if (!serverUrl(s)) return { ok: false, note: 'This copy of 10x Blocker has no server to send it to yet.' };
-        const q = s.sync.feedback || [];
-        if (q.length >= 10) return { ok: false, note: '10 messages are already waiting to be sent. Try again later.' };
-        const item = { t: Date.now(), text };
-        q.push(item); s.sync.feedback = q;
-        const refused = await flushFeedback(s, Date.now());
-        if (refused.indexOf(item) >= 0) { // said here and now, so it need not wait for the popup's next look
-          const code = s.sync.fbRefused ? s.sync.fbRefused.status : 'an error';
-          s.sync.fbRefused = null; touch('sync');
-          return { ok: false, note: refusedNote(code) };
-        }
-        return { ok: true, sent: (s.sync.feedback || []).indexOf(item) < 0 };
-      }); break;
+      case 'feedback': p = run((s) => queueFeedback(s, String(msg.text || '').trim())); break;
       case 'fbSeen': p = run((s) => { s.sync.fbRefused = null; touch('sync'); return { ok: true }; }); break;
-      case 'syncNow': p = run(async (s) => { await syncTick(s, Date.now(), true); return { ok: !s.sync.lastError, error: s.sync.lastError || '' }; }); break;
-      case 'transparency': p = run((s) => ({ outbox: s.outbox.slice().reverse(), budget: P.budget(), cfg: P.CFG, bundle: s.bundle ? { at: s.bundle.at, model: s.bundle.model && s.bundle.model.version, priors: Object.keys(s.bundle.priors || {}).length, catalog: s.bundle.catalog && s.bundle.catalog.version, rejected: s.bundle.rejected } : null, mode: s.commit.settings.learning, server: serverUrl(s), pendingGradient: s.learner.acc.k })); break;
+      case 'transparency': p = run((s) => ({ outbox: s.outbox.slice().reverse() })); break;
       case 'export': p = run((s) => JSON.parse(JSON.stringify(Object.assign({ exported: new Date().toISOString(), version: VERSION }, s)))); break;
       case 'clearLearning': p = run((s) => {
         // forgetting every site you drift on is the biggest loosening there is, so it waits like one ("Delete all data"

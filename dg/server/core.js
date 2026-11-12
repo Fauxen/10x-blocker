@@ -69,13 +69,30 @@ function newRound(now, modelVersion) { return { opened: now, model: modelVersion
 
 function note(st, now, text) { st.log.push({ t: now, text }); if (st.log.length > 200) st.log.splice(0, st.log.length - 200); }
 
+// The plain daily counts: where nudges land, and which were called wrong. Kept per day for 120 days, for the inbox only.
+function addUsage(st, r, now) {
+  const key = new Date(now).toISOString().slice(0, 10), all = st.usage || (st.usage = {}), d = all[key] || (all[key] = { reports: 0, ages: {}, rows: {} });
+  d.reports++; d.ages[r.a] = (d.ages[r.a] || 0) + 1;
+  for (const [pk, sk, shown, left, wrong] of r.c) { const x = d.rows[pk + ':' + sk] || (d.rows[pk + ':' + sk] = [0, 0, 0]); x[0] += shown; x[1] += left; x[2] += wrong; }
+  const days = Object.keys(all).sort();
+  while (days.length > 120) delete all[days.shift()];
+}
+function usageSummary(st, n) {
+  const all = st.usage || {}, days = Object.keys(all).sort().slice(-(n || 30)), rows = {}, ages = {};
+  let reports = 0;
+  for (const k of days) { const d = all[k]; reports += d.reports; for (const a in d.ages) ages[a] = (ages[a] || 0) + d.ages[a]; for (const key in d.rows) { const x = rows[key] || (rows[key] = [0, 0, 0]); d.rows[key].forEach((v, i) => { x[i] += v; }); } }
+  const list = Object.entries(rows).map(([key, v]) => { const [pk, sk] = key.split(':').map(Number); return { page: P.PAGE_KINDS[pk], site: P.SITE_KINDS[sk], shown: v[0], left: v[1], wrong: v[2] }; }).sort((a, b) => b.wrong - a.wrong || b.shown - a.shown);
+  return { days: days.length, reports, ages, perDay: days.map((k) => [k, all[k].reports]), rows: list };
+}
+
 function addReport(st, r, now) {
   const err = P.validateReport(r, { siteCount: S.LIST.length, maxVariant: 1e6 });
   if (err) { st.totals.rejected++; return { ok: false, error: err }; }
   if (r.sv !== S.VERSION) { st.totals.rejected++; return { ok: false, error: 'site list version' }; }
   const R = st.round;
   if (r.g) R.grads.push(r.g);
-  R.siteObs[r.s[0]][r.s[1]]++;
+  for (const [si, ans] of r.s) R.siteObs[si][ans]++;
+  addUsage(st, r, now);
   // nudges are reported by their genes, never by a number the server handed out
   const byGene = new Map(st.catalog.variants.map((v) => [N.geneIndex(v.g), v.id]));
   for (const [gene, lg, ctx, bit] of r.e) {
@@ -264,4 +281,4 @@ function bundle(st, now) {
   };
 }
 
-module.exports = { DEFAULTS, newState, addReport, trimmedMean, stepModel, evolve, roundDue, closeRound, sitePriors, bundle, variantStats, contextStats };
+module.exports = { DEFAULTS, newState, addReport, usageSummary, trimmedMean, stepModel, evolve, roundDue, closeRound, sitePriors, bundle, variantStats, contextStats };
