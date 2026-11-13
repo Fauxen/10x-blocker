@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>10x Blocker Chrome Web Store assets</title>
+  <style>
+    :root {
+      --bg: #0d0c12;
+      --panel: #16151b;
+      --panel2: #201f26;
+      --ink: #eeecf3;
+      --muted: #b8b3c6;
+      --line: #2c2a33;
+      --accent: #b197fc;
+      --accent-hi: #c4b5fd;
+      --accent-strong: #7c3aed;
+      --good: #6ee7a0;
+      --good-soft: #15301f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 40px;
+      background: #07060a;
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      display: grid;
+      gap: 48px;
+      justify-content: start;
+    }
+    .shot {
+      width: 1280px;
+      height: 800px;
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(960px 440px at 32% -140px, #2a1a58 0%, rgba(42, 26, 88, 0) 70%),
+        var(--bg);
+      padding: 64px 72px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .logo { height: 48px; width: auto; display: block; }
+    .split {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 56px;
+      align-items: center;
+      height: 100%;
+    }
+    .kicker {
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 700;
+      margin: 0 0 14px;
+    }
+    h1 {
+      font-size: 56px;
+      line-height: 1.06;
+      margin: 26px 0 18px;
+      letter-spacing: -0.025em;
+      font-weight: 800;
+    }
+    h1 .hi { color: var(--accent); }
+    h2 {
+      font-size: 46px;
+      line-height: 1.1;
+      margin: 0 0 14px;
+      letter-spacing: -0.02em;
+      font-weight: 800;
+    }
+    .lead {
+      font-size: 21px;
+      line-height: 1.5;
+      color: var(--muted);
+      margin: 0 0 28px;
+      max-width: 560px;
+    }
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .pill {
+      padding: 9px 15px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    /* Slide 1 mockup: browser feed + level-2 nudge */
+    .browser {
+      background: #121118;
+      border: 1px solid #2c2a38;
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65);
+      position: relative;
+      height: 560px;
+      overflow: hidden;
+    }
+    .browser-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #22202c;
+    }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: #363344; }
+    .urlbar {
+      flex: 1;
+      height: 26px;
+      border-radius: 999px;
+      background: #1b1924;
+      margin-left: 8px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      font-size: 12px;
+      color: #8f89a3;
+    }
+    .feed-grid {
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      opacity: 0.35;
+      filter: blur(1.5px);
+    }
+    .feed-card {
+      background: #1c1a24;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .feed-img {
+      height: 112px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #2d2c3b, #232030);
+      margin-bottom: 10px;
+    }
+    .feed-line {
+      height: 9px;
+      border-radius: 4px;
+      background: #302d3e;
+      margin-bottom: 7px;
+      width: 88%;
+    }
+    .feed-line.short { width: 58%; margin-bottom: 0; }
+
+    .nudge {
+      position: absolute;
+      left: 50%;
+      top: 52%;
+      transform: translate(-50%, -44%);
+      width: 390px;
+      background: var(--panel);
+      border: 1px solid #3c3750;
+      border-radius: 16px;
+      padding: 20px 22px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(177, 151, 252, 0.14);
+    }
+    .nudge-brand {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    .nudge h3 {
+      margin: 0 0 6px;
+      font-size: 21px;
+      color: var(--ink);
+    }
+    .nudge p {
+      margin: 0 0 14px;
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+    .btn-primary {
+      display: block;
+      width: 100%;
+      text-align: center;
+      padding: 13px 16px;
+      border-radius: 10px;
+      background: var(--accent-strong);
+      color: #fff;
+      font-weight: 700;
+      font-size: 15px;
+      margin-bottom: 10px;
+    }
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .btn-ghost {
+      text-align: center;
+      padding: 9px 10px;
+      border-radius: 9px;
+      background: var(--panel2);
+      border: 1px solid var(--line);
+      font-size: 13px;
+      color: var(--ink);
+    }
+    .wrong-link {
+      font-size: 12px;
+      color: var(--muted);
+      text-decoration: underline;
+    }
+
+    /* Slide 2: Real popup + rules */
+    .popup-shell {
+      width: 380px;
+      justify-self: center;
+      background: var(--bg);
+      border: 1px solid #39354a;
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72), 0 0 48px rgba(124, 58, 237, 0.18);
+    }
+    .popup-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .popup-head img { height: 24px; width: auto; }
+    .popup-status { font-size: 12.5px; color: var(--good); margin-bottom: 10px; font-weight: 600; }
+    .p-card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 11px 13px;
+      margin-bottom: 10px;
+    }
+    .p-row { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+    .p-bar { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; margin-bottom: 6px; }
+    .p-bar > i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+    .p-bar.good > i { background: var(--good); }
+    .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 8px; }
+    .week span {
+      height: 22px; border-radius: 6px; background: var(--panel2);
+      display: grid; place-items: center; font-size: 11px; color: var(--muted);
+    }
+    .week span.under { background: var(--good-soft); color: var(--good); }
+    .week span.today { outline: 2px solid var(--muted); outline-offset: 1px; }
+    .p-actions { display: grid; gap: 7px; margin-bottom: 10px; }
+    .p-btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .p-btn {
+      text-align: center; padding: 7px 10px; border-radius: 9px;
+      background: var(--panel2); border: 1px solid var(--line); font-size: 13px; color: var(--ink);
+    }
+    .p-chips { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; color: var(--ink); }
+    .p-chips .p-btn { padding: 6px 10px; flex: none; }
+    .p-foot {
+      display: flex; gap: 12px; font-size: 12px; color: var(--accent);
+      padding-top: 8px; border-top: 1px solid var(--line);
+    }
+    .p-foot .sp { margin-left: auto; }
+
+    .bullets {
+      display: grid;
+      gap: 18px;
+      margin-top: 8px;
+    }
+    .bullet {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px 20px;
+    }
+    .bullet b { display: block; font-size: 18px; margin-bottom: 4px; color: var(--ink); }
+    .bullet span { font-size: 15px; line-height: 1.45; color: var(--muted); }
+
+    /* Slide 3: 4 cards */
+    .cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-top: 14px;
+      flex: 1;
+    }
+    .tile {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 28px 30px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .ic {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: #221b33;
+      border: 1px solid #352854;
+      display: grid;
+      place-items: center;
+      margin-bottom: 16px;
+    }
+    .ic svg { width: 22px; height: 22px; stroke: var(--accent); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .tile h3 { margin: 0 0 8px; font-size: 24px; }
+    .tile p { margin: 0; font-size: 17px; line-height: 1.48; color: var(--muted); }
+
+    /* Slide 4: Privacy & Transparency */
+    .center-shot {
+      text-align: center;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      background:
+        radial-gradient(880px 440px at 50% -120px, #2a1a58 0%, rgba(42, 26, 88, 0) 72%),
+        var(--bg);
+    }
+    .mark-lg { width: 108px; height: 108px; display: block; margin: 0 auto; }
+    .priv-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      width: 100%;
+      max-width: 1080px;
+      text-align: left;
+      margin-top: 6px;
+    }
+    .priv-card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 20px 22px;
+    }
+    .priv-card b { display: block; font-size: 17px; margin-bottom: 6px; color: var(--accent-hi); }
+    .priv-card span { font-size: 15px; line-height: 1.48; color: var(--muted); }
+    .footnote { font-size: 15px; color: var(--muted); margin-top: 6px; }
+
+    /* Small promo tile: 440x280 */
+    .promo {
+      width: 440px;
+      height: 280px;
+      background:
+        radial-gradient(380px 220px at 50% -60px, #352172 0%, rgba(53, 33, 114, 0) 75%),
+        var(--bg);
+      padding: 28px 30px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 14px;
+      overflow: hidden;
+    }
+    .promo-logo { height: 42px; width: auto; display: block; }
+    .promo h2 {
+      font-size: 31px;
+      line-height: 1.12;
+      margin: 2px 0 0;
+      letter-spacing: -0.02em;
+    }
+    .promo h2 .hi { color: var(--accent); }
+    .promo p {
+      margin: 0;
+      font-size: 15px;
+      line-height: 1.4;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Screen 1: Hero & In-Page Nudge (1280x800) -->
+  <section class="shot" id="screen-1">
+    <div class="split">
+      <div>
+        <img class="logo" src="../../extension/icons/logo.svg" alt="10x Blocker">
+        <h1>Nudges you out of <span class="hi">endless feeds</span>.</h1>
+        <p class="lead">Detects endless scrolling on any website by page shape and behaviour. Never interrupts a chat or your work.</p>
+        <div class="pills">
+          <span class="pill">No blocklists needed</span>
+          <span class="pill">Learns from you</span>
+          <span class="pill">Free · No ads · No account</span>
+        </div>
+      </div>
+      <div class="browser">
+        <div class="browser-top">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <div class="urlbar">feed · scrolling detected</div>
+        </div>
+        <div class="feed-grid">
+          <div class="feed-card"><div class="feed-img"></div><div class="feed-line"></div><div class="feed-line short"></div></div>
+          <div class="feed-card"><div class="feed-img"></div><div class="feed-line"></div><div class="feed-line short"></div></div>
+          <div class="feed-card"><div class="feed-img"></div><div class="feed-line"></div><div class="feed-line short"></div></div>
+          <div class="feed-card"><div class="feed-img"></div><div class="feed-line"></div><div class="feed-line short"></div></div>
+          <div class="feed-card"><div class="feed-img"></div><div class="feed-line"></div><div class="feed-line short"></div></div>
+          <div class="feed-card"><div class="feed-img"></div><div class="feed-line"></div><div class="feed-line short"></div></div>
+        </div>
+        <div class="nudge">
+          <div class="nudge-brand">10x Blocker</div>
+          <h3>Still with you?</h3>
+          <p>You have been on this feed for about 9 min. Want to stop here?</p>
+          <div class="btn-primary">Back to “Thesis draft”</div>
+          <div class="btn-row">
+            <div class="btn-ghost">Got it</div>
+            <div class="btn-ghost">Keep going for 5 min</div>
+          </div>
+          <div class="wrong-link">That’s wrong, this isn’t a feed for me</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Screen 2: Live Popup & Real Incentives (1280x800) -->
+  <section class="shot" id="screen-2">
+    <div class="split">
+      <div>
+        <p class="kicker">Clear rules, no cheap shortcuts</p>
+        <h2>Honest time limits you can actually stick to.</h2>
+        <div class="bullets">
+          <div class="bullet">
+            <b>One daily allowance</b>
+            <span>Extra minutes, pauses, and unblocks all share a single 30-minute daily budget.</span>
+          </div>
+          <div class="bullet">
+            <b>Instant stricter rules, patient looser ones</b>
+            <span>Tightening a limit applies immediately; loosening waits out a cooling-off period.</span>
+          </div>
+          <div class="bullet">
+            <b>Two quick pauses a day</b>
+            <span>Always gives a clean way out on rough days without making you uninstall the blocker.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="popup-shell">
+        <div class="popup-head">
+          <img src="../../extension/icons/logo.svg" alt="10x Blocker">
+        </div>
+        <div class="popup-status">Watching this tab.</div>
+        <div class="p-card">
+          <div class="p-row"><b>Drift meter</b><span style="color:var(--muted)">4 of 20 min</span></div>
+          <div class="p-bar"><i style="width:22%"></i></div>
+          <div style="font-size:12px;color:var(--muted)">This page looks like a feed</div>
+        </div>
+        <div class="p-card">
+          <div class="p-row"><b>Today</b><span style="color:var(--muted)">12 of 30 min of feeds</span></div>
+          <div class="p-bar good"><i style="width:40%"></i></div>
+          <div style="font-size:12px;color:var(--muted)">38 min focused</div>
+          <div class="week">
+            <span class="under">S</span><span class="under">M</span><span class="under">T</span><span class="under">W</span><span class="under">T</span><span class="under today">F</span><span>S</span>
+          </div>
+        </div>
+        <div class="p-actions">
+          <div class="p-btn-row">
+            <div class="p-btn">I’m drifting</div>
+            <div class="p-btn">I’m focused</div>
+          </div>
+          <div class="p-chips">
+            <span>Planned break here:</span>
+            <span class="p-btn">5 min</span>
+            <span class="p-btn">10 min</span>
+            <span class="p-btn">15 min</span>
+          </div>
+          <div class="p-btn">Pause 15 min (2 left today)</div>
+          <div class="p-btn">Blur pictures on this site</div>
+        </div>
+        <div class="p-foot">
+          <span>Settings</span><span>Privacy</span><span class="sp">Share</span><span>Support ♥</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Screen 3: Core Capabilities (1280x800) -->
+  <section class="shot" id="screen-3">
+    <div>
+      <p class="kicker">How 10x Blocker works</p>
+      <h2>Built for real browsing, not site blacklists.</h2>
+    </div>
+    <div class="cards">
+      <div class="tile">
+        <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></div>
+        <h3>Works on any feed</h3>
+        <p>Reads page structure and scrolling rhythm so it catches infinite feeds even on unlisted websites.</p>
+      </div>
+      <div class="tile">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+        <h3>Never interrupts chats or work</h3>
+        <p>Direct messages, active typing, docs, and AI assistants are spared so legitimate work stays smooth.</p>
+      </div>
+      <div class="tile">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></div>
+        <h3>Learns what works for you</h3>
+        <p>Adapts locally from every tap you make, backed by anonymous shared reports to improve nudges.</p>
+      </div>
+      <div class="tile">
+        <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+        <h3>Picture shield &amp; SafeSearch</h3>
+        <p>Blurs adult images and keeps SafeSearch active on Google, Bing, and DuckDuckGo (toggleable in Settings).</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Screen 4: Privacy & Transparency (1280x800) -->
+  <section class="shot center-shot" id="screen-4">
+    <img class="mark-lg" src="../../extension/icons/mark.svg" alt="10x Blocker mark">
+    <div>
+      <h2 style="font-size:50px;margin-bottom:10px">Private on your device.<br><span style="color:var(--accent)">Inspect every report it sends.</span></h2>
+      <p class="lead" style="margin:0 auto;max-width:740px">Your personal learning stays inside your browser. Nothing sees your web addresses, page content, search queries, or typed words.</p>
+    </div>
+    <div class="priv-grid">
+      <div class="priv-card">
+        <b>No account or tracking ID</b>
+        <span>Install and tap Start. No login, no cookies, no user profile, and private windows stay memory-only.</span>
+      </div>
+      <div class="priv-card">
+        <b>Scrambled daily summaries</b>
+        <span>After Start, sends one small anonymous summary per day with noise added on your device. Read every report in Privacy.</span>
+      </div>
+      <div class="priv-card">
+        <b>Free · No paid perks</b>
+        <span>Made by students, with no ads. An optional Support link helps cover server costs — paying changes nothing in the blocker.</span>
+      </div>
+    </div>
+    <p class="footnote">Full data controls inside Settings &amp; Privacy: inspect every report, download your data, or wipe everything anytime.</p>
+  </section>
+
+  <!-- Small Promo Tile (440x280) -->
+  <section class="promo" id="promo-small">
+    <img class="promo-logo" src="../../extension/icons/logo.svg" alt="10x Blocker">
+    <h2>Stop endless <span class="hi">scrolling</span>.</h2>
+    <p>Adaptive feed nudges &amp; adult picture shield. Never interrupts chats or work.</p>
+  </section>
+
+</body>
+</html>

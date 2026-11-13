@@ -1,6 +1,6 @@
-# 10x Blocker 1.2
+# 10x Blocker 1.3
 
-10x Blocker (formerly DriftGuard) notices when a page turns into an endless feed and you are scrolling on autopilot, and it steps in. It ships trained, so there is nothing to set up. When you tune a nudge out, the next one is different. It never interrupts a chat, it blurs the pictures on adult sites, and it learns from every tap you make on it and, if you choose, from everyone else using it, without anyone seeing what you browse.
+10x Blocker (formerly DriftGuard) notices when a page turns into an endless feed and you are scrolling on autopilot, and it steps in. It ships trained, so there is nothing to set up. When you tune a nudge out, the next one is different. It never interrupts a chat, it blurs the pictures on adult sites, and it learns from every tap you make on it and from everyone else using it, without anyone seeing what you browse.
 
 It addresses the three things that make other blockers fail:
 
@@ -157,7 +157,7 @@ It addresses the three things that make other blockers fail:
 
 ## Install the extension (developer mode)
 
-1. Unzip `driftguard-extension-v1.1.1.zip`.
+1. Unzip `10x-blocker-chrome-v1.3.0.zip`.
 2. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
 3. Click **Load unpacked** and pick the unzipped folder (the one with `manifest.json`).
 4. The setup page opens. Press the start button. The rules are folded away and can be changed later.

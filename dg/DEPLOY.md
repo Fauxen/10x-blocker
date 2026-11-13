@@ -17,7 +17,7 @@ The server is one small Node process with no dependencies. `compose.yaml` runs i
    curl -fsSL https://get.docker.com | sh
    ```
    The daemon starts at boot.
-2. **Get the source onto the server**, for example by copying `driftguard-v1.1.1-source.zip` and running `unzip`.
+2. **Get the source onto the server**, for example by copying `driftguard-server.zip` and running `unzip`.
 3. **Configure it:**
    ```sh
    cd dg
