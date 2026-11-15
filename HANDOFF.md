@@ -66,17 +66,17 @@ In their words:
 
 ---
 
-## 4. Where we stand (11 Nov 2026)
+## 4. Where we stand (16 Nov 2026)
 
 | Part | State |
 |---|---|
-| **Extension 1.2.0** | Built and tested. Loaded by hand in the user's own browser. **Not on the Chrome Web Store or Edge Add-ons yet.** The server is hardcoded in `dg/extension/config.js`, the report has no off switch, and testing-phase text was removed, work that looks like a feed no longer counts as one, and reports now carry counts of false alarms, with less noise (11 Nov 2026, not committed yet). |
-| **Learning server** | Live at `https://fauxen852.duckdns.org` (Oracle Cloud free tier, Docker and Caddy). Image 1.2.0 uploaded on 11 Nov 2026, with the extension's colours and the first model check at 20 updates. Its privacy page still says reports are optional: the rebuilt `driftguard-server.zip` fixes that and needs uploading before the store listing. Holds 4 reports (all the user's own), 4 rounds, shared model still version 0, nudge catalog version 1 (20 variants). UptimeRobot watches `/health`. |
+| **Extension 1.2.0** | Submitted to the Chrome Web Store on 13 Nov 2026 (pending review). On 16 Nov 2026: redesigned `Rules` around three self-contained presets (`Gentle` / `Standard` / `Strict`) with no raw number inputs or cooling-off dropdown; removed all "looser" wording from the UI; added live unsaved-change previews and `from → to` cooling-off diffs; and closed commitment loopholes (`Gentle` rest closures & dimming, `onboarding.html` revisit & `clearAll` state preservation, single-nudge double pushback, same-URL `labelled` preservation, `breakOver` reload/ignore, and site-scoped `talkUntil`). |
+| **Learning server** | Live at `https://fauxen852.duckdns.org` (Oracle Cloud free tier, Docker and Caddy). Image 1.2.0 uploaded on 11 Nov 2026, with the extension's colours and the first model check at 20 updates. Holds 4 reports (all the user's own), 4 rounds, shared model still version 0, nudge catalog version 1 (20 variants). UptimeRobot watches `/health`. |
 | **Payments** | Gumroad product "Support 10x Blocker" is live, at `rizwanster651.gumroad.com/l/support`: pay what you want from $3, with a two-page guide PDF delivered to buyers. Inside the extension: the Support page with "International" (Gumroad) and "From PK" (Raast QR from the user's Meezan account, plus card as a fallback). Nobody has scanned the QR with a real phone yet, and whether Pakistani cards go through on Gumroad is untested. |
 | **Tell a friend** | Built. Hidden until the extension has a store page to link to (or `SHARE_URL` is set). |
 | **Lock it on** | Built (Windows, opt-in). The user ran the trial registry files in both Chrome and Edge on 10 Nov 2026: "worked flawlessly". The full lock needs a store copy, because browsers only force-install extensions from a store. |
-| **Code** | Private GitHub repo `Fauxen/10x-blocker`, branch `main`, up to date. |
-| **Tests** | All run 11 Nov 2026: unit 66/67 on Windows (the one failure is a known Windows quirk; see section 7), server 10/10, end-to-end 46, full audit 390 checks with 0 failures. Lock in real Chromium 4/4 (the lock hasn't changed since). |
+| **Code** | Private GitHub repo `Fauxen/10x-blocker`, branch `main`. |
+| **Tests** | All run 16 Nov 2026: core unit 49/49, server unit 10/10, end-to-end (`run.js`) 46/46, full audit (`audit.js --no-web`) 393/393 with 0 failures, visual sweep (`visual.js`) 0 warnings. |
 
 **Next, in order:**
 1. **Upload the rebuilt server zip,** so the live privacy page matches and the server accepts the new report format.

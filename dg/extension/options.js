@@ -1,30 +1,70 @@
 const $ = (id) => document.getElementById(id);
 const ask = (msg) => new Promise((res) => chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; res(r || null); }));
 const fmtTime = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-const HINTS = {
-  gentle: 'A small corner card.',
-  standard: 'A corner card, then the page dims if you carry on.',
-  strict: 'The page dims from the first nudge.'
+const PRESET_INFO = {
+  gentle: {
+    label: 'Gentle',
+    short: 'Gentle (8 min nudge, 45 min budget)',
+    hint: 'Two corner cards an hour before dimming; closes a site after 4 tune-outs.',
+    limit: '8 min of scrolling',
+    budget: '45 min (30 min free time)',
+    keep: '3 an hour · 5 min each',
+    rest: '10–30 min after 4 tune-outs'
+  },
+  standard: {
+    label: 'Standard',
+    short: 'Standard (5 min nudge, 30 min budget)',
+    hint: 'A corner card first, then dims if you carry on; closes a site after 3 tune-outs.',
+    limit: '5 min of scrolling',
+    budget: '30 min (30 min free time)',
+    keep: '2 an hour · 5 min each',
+    rest: '10–30 min after 3 tune-outs'
+  },
+  strict: {
+    label: 'Strict',
+    short: 'Strict (3 min nudge, 15 min budget)',
+    hint: 'Dims from the first nudge; closes a site after 2 tune-outs.',
+    limit: '3 min of scrolling',
+    budget: '15 min (15 min free time)',
+    keep: '1 an hour · 3 min',
+    rest: '10–30 min after 2 tune-outs'
+  }
 };
-const NAMES = { limitMin: 'Nudge after', strictness: 'Strictness', snoozeMin: '“Keep going” length', overridesPerHour: '“Keep going” per hour',
-  budgetMin: 'Daily feed budget', useWaits: 'Repeat “Got it” waits', askIntent: 'Ask what a visit is for', cooloffMin: 'Cooling-off', blockList: 'Take off the block list',
-  shieldAdult: 'Blur adult sites', blurList: 'Stop blurring pictures on' };
+const STRICT_RANK = { gentle: 0, standard: 1, strict: 2 };
+const NAMES = {
+  limitMin: 'Nudge after', strictness: 'Preset', snoozeMin: '“Keep going” length', overridesPerHour: '“Keep going” per hour',
+  budgetMin: 'Daily feed budget', useWaits: 'Repeat “Got it” waits', askIntent: 'Ask what a visit is for',
+  askQuestions: 'Ask when unsure', youtubeHint: 'YouTube video categories', cooloffMin: 'Cooling-off',
+  blockList: 'Take off the block list', shieldAdult: 'Blur adult sites', blurList: 'Stop blurring pictures on', plan: 'Your plan'
+};
 const HOT_NOTE = ' (asked right after a nudge, so it waits at least an hour)';
-const showVal = (v) => (v === false ? 'off' : v === true ? 'on' : v);
+function fmtVal(k, v) {
+  if (k === 'strictness') return (PRESET_INFO[v] && PRESET_INFO[v].short) || v;
+  if (k === 'cooloffMin') return Number(v) === 1440 ? '24 hours' : Number(v) === 60 ? '1 hour' : v + ' min';
+  if (k === 'limitMin' || k === 'budgetMin' || k === 'snoozeMin') return v + ' min';
+  if (k === 'overridesPerHour') return v + '/hr';
+  if (k === 'plan') return v ? '“' + String(v).slice(0, 32) + (String(v).length > 32 ? '…”' : '”') : 'empty';
+  return v === false ? 'off' : v === true ? 'on' : String(v);
+}
+const fmtChange = (k, from, to) => (NAMES[k] || k) + ': ' + fmtVal(k, from) + ' → ' + fmtVal(k, to);
+function isLaxerUI(k, cur, next) {
+  if (k === 'strictness') return STRICT_RANK[next] < STRICT_RANK[cur];
+  if (k === 'cooloffMin') return Number(next) < Number(cur);
+  if (k === 'askIntent' || k === 'shieldAdult' || k === 'useWaits') return cur === true && next === false;
+  return false;
+}
 let view = null, strict = 'standard';
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 
-function fill(v) {
+function fill(v, keepNote) {
   view = v;
   const s = v.settings;
-  $('limitMin').value = s.limitMin; $('limitVal').textContent = s.limitMin;
   strict = s.strictness; paintStrict();
-  $('budgetMin').value = s.budgetMin; $('cooloffMin').value = String(s.cooloffMin);
-  $('snoozeMin').value = s.snoozeMin; $('overridesPerHour').value = s.overridesPerHour;
-  for (const k of ['useWaits', 'askIntent', 'askQuestions', 'youtubeHint', 'shieldAdult']) $(k).checked = !!s[k];
+  for (const k of ['askIntent', 'askQuestions', 'youtubeHint', 'shieldAdult']) $(k).checked = !!s[k];
   $('plan').value = s.plan || '';
   renderPending(); renderLearned(); renderBlock(); renderBlur();
+  if (!keepNote) previewDiff();
 }
 // the block list and the "always blur" list work the same way: adding is instant, taking off waits out the cooling-off
 function renderSiteList(key, boxId, noteId, empty) {
@@ -38,7 +78,7 @@ function renderSiteList(key, boxId, noteId, empty) {
       const r = await ask({ type: 'settings:set', patch: { [key]: list.filter((y) => y !== site) } });
       const d = r && r.delayed && r.delayed[0];
       $(noteId).textContent = d ? site + ' comes off the list at ' + fmtTime(d.applyAt) + (d.hot ? HOT_NOTE : '') + '.' : site + ' removed.';
-      load();
+      load(true);
     });
     chip.append(x); box.append(chip);
   }
@@ -47,17 +87,28 @@ function renderBlock() { renderSiteList('blockList', 'blockChips', 'blockNote', 
 function renderBlur() { renderSiteList('blurList', 'blurChips', 'blurNote', 'No sites yet.'); }
 function paintStrict() {
   document.querySelectorAll('#strictness button').forEach((b) => b.classList.toggle('on', b.getAttribute('data-v') === strict));
-  $('strictHint').textContent = HINTS[strict];
+  const info = PRESET_INFO[strict] || PRESET_INFO.standard;
+  $('strictHint').textContent = info.hint;
+  $('pLimit').textContent = info.limit;
+  $('pBudget').textContent = info.budget;
+  $('pKeep').textContent = info.keep;
+  $('pRest').textContent = info.rest;
+  const ps = view && view.pending && view.pending.strictness;
+  $('strictPending').hidden = !ps;
+  if (ps) {
+    $('strictPendingText').textContent = 'Waiting: ' + fmtChange('strictness', view.settings.strictness, ps.value) + ' at ' + fmtTime(ps.applyAt) + (ps.hot ? HOT_NOTE : '');
+  }
 }
 function renderPending() {
   const keys = Object.keys(view.pending);
   $('pendingCard').hidden = !keys.length;
   const list = $('pendingList'); list.textContent = '';
   for (const k of keys) {
-    const row = el('div', 'item'), pk = view.pending[k];
+    const row = el('div', 'item'), pk = view.pending[k], cur = view.settings[k];
     const label = (k.startsWith('forget:') ? 'Forget what it learned about ' + k.slice(7) + ' (a site you drift on, so this waits out your cooling-off) at ' + fmtTime(pk.applyAt)
       : k === 'reset' ? 'Reset everything it learned at ' + fmtTime(pk.applyAt)
-      : (NAMES[k] || k) + (k === 'blockList' || k === 'blurList' ? ': ' : ' → ') + showVal(pk.value) + ' at ' + fmtTime(pk.applyAt)) + (pk.hot ? HOT_NOTE : '');
+      : k === 'blockList' || k === 'blurList' ? (NAMES[k] || k) + ': ' + (Array.isArray(cur) ? cur.filter((x) => !(pk.value || []).includes(x)).join(', ') || fmtVal(k, pk.value) : fmtVal(k, pk.value)) + ' at ' + fmtTime(pk.applyAt)
+      : fmtChange(k, cur, pk.value) + ' at ' + fmtTime(pk.applyAt)) + (pk.hot ? HOT_NOTE : '');
     row.append(el('span', '', label));
     const c = el('button', '', 'Cancel');
     c.addEventListener('click', async () => { await ask({ type: 'settings:cancel', key: k }); load(); });
@@ -73,44 +124,53 @@ function renderLearned() {
     const left = el('span');
     left.append(el('b', '', x.site + ' '), el('span', 'tag ' + (x.offset > 0 ? 'up' : 'down'), x.offset > 0 ? 'more likely a feed for you' : 'more likely fine for you'));
     const f = el('button', '', 'Forget');
-    f.addEventListener('click', async () => { await ask({ type: 'forgetSite', site: x.site }); load(); });
+    f.addEventListener('click', async () => { await ask({ type: 'forgetSite', site: x.site }); load(true); });
     row.append(left, f); sites.appendChild(row);
   }
 }
 
 function collect() {
-  return { limitMin: Number($('limitMin').value), strictness: strict, budgetMin: Number($('budgetMin').value), cooloffMin: Number($('cooloffMin').value),
-    snoozeMin: Number($('snoozeMin').value), overridesPerHour: Number($('overridesPerHour').value),
-    useWaits: $('useWaits').checked, askIntent: $('askIntent').checked, askQuestions: $('askQuestions').checked, youtubeHint: $('youtubeHint').checked,
-    shieldAdult: $('shieldAdult').checked, plan: $('plan').value };
+  return {
+    strictness: strict,
+    askIntent: $('askIntent').checked, askQuestions: $('askQuestions').checked, youtubeHint: $('youtubeHint').checked,
+    shieldAdult: $('shieldAdult').checked, plan: $('plan').value
+  };
 }
 
-async function load() { const v = await ask({ type: 'settings:get' }); if (v) fill(v); }
-
-$('limitMin').addEventListener('input', () => { $('limitVal').textContent = $('limitMin').value; });
-document.querySelectorAll('#strictness button').forEach((b) => b.addEventListener('click', () => { strict = b.getAttribute('data-v'); paintStrict(); }));
-// A number box left empty or outside its range used to be saved as the default or the nearest limit without a word.
-// Now nothing is saved and the note says which box and what it accepts.
-const NUMBERS = [['budgetMin', 'Daily feed budget'], ['snoozeMin', '“Keep going” lasts'], ['overridesPerHour', '“Keep going” allowed per hour']];
-function badNumber() {
-  for (const [id, name] of NUMBERS) {
-    const el = $(id), v = el.value.trim(), lo = Number(el.min), hi = Number(el.max), n = Number(v);
-    if (v === '' || !Number.isInteger(n) || n < lo || n > hi) { el.focus(); return name + ' must be a whole number from ' + lo + ' to ' + hi + '. Nothing was saved.'; }
+function previewDiff() {
+  if (!view) return;
+  const p = collect(), s = view.settings, now = [], wait = [];
+  for (const k of Object.keys(p)) {
+    if (p[k] === s[k]) continue;
+    const desc = fmtChange(k, s[k], p[k]);
+    if (isLaxerUI(k, s[k], p[k])) wait.push(desc);
+    else now.push(desc);
   }
-  return '';
+  if (!now.length && !wait.length) { $('saveNote').textContent = ''; return; }
+  const parts = [];
+  if (now.length) parts.push('Applies on Save: ' + now.join('; '));
+  if (wait.length) parts.push('Waits ' + fmtVal('cooloffMin', s.cooloffMin || 10) + ' on Save: ' + wait.join('; '));
+  $('saveNote').textContent = parts.join('. ') + '.';
+}
+
+async function load(keepNote) { const v = await ask({ type: 'settings:get' }); if (v) fill(v, keepNote); }
+
+document.querySelectorAll('#strictness button').forEach((b) => b.addEventListener('click', () => { strict = b.getAttribute('data-v'); paintStrict(); previewDiff(); }));
+$('strictPendingCancel').addEventListener('click', async () => { await ask({ type: 'settings:cancel', key: 'strictness' }); load(); });
+for (const id of ['askIntent', 'askQuestions', 'youtubeHint', 'shieldAdult', 'plan']) {
+  $(id).addEventListener('input', previewDiff);
+  $(id).addEventListener('change', previewDiff);
 }
 $('save').addEventListener('click', async () => {
-  const bad = badNumber();
-  if (bad) { $('saveNote').textContent = bad; return; }
-  const p = collect();
+  const before = Object.assign({}, view.settings), p = collect();
   const r = await ask({ type: 'settings:set', patch: p });
   if (!r) { $('saveNote').textContent = 'Could not save.'; return; }
   const parts = [];
-  if (r.applied.length) parts.push(r.applied.length + ' change' + (r.applied.length > 1 ? 's' : '') + ' applied');
-  if (r.delayed.length) parts.push(r.delayed.map((d) => (NAMES[d.key] || d.key) + ' waits until ' + fmtTime(d.applyAt)).join(', ') + (r.delayed.some((d) => d.hot) ? HOT_NOTE : ''));
+  if (r.applied.length) parts.push('Applied now: ' + r.applied.map((k) => fmtChange(k, before[k], p[k])).join('; '));
+  if (r.delayed.length) parts.push(r.delayed.map((d) => fmtChange(d.key, before[d.key], p[d.key]) + ' waits until ' + fmtTime(d.applyAt)).join('; ') + (r.delayed.some((d) => d.hot) ? HOT_NOTE : ''));
   if (r.easing) parts.push('Nudges are gentler for the rest of today, though a site can still close for a while');
   $('saveNote').textContent = parts.length ? parts.join('. ') + '.' : 'Nothing changed.';
-  load();
+  load(true);
 });
 async function addToList(key, inputId, noteId, done) {
   const v = $(inputId).value.trim();
@@ -146,7 +206,7 @@ $('resetLearning').addEventListener('click', async () => {
   if (!confirm('Forget everything 10x Blocker learned about you? Settings stay. This waits out your cooling-off.')) return;
   const r = await ask({ type: 'clearLearning' });
   $('saveNote').textContent = r && r.delayed ? 'It forgets everything at ' + fmtTime(r.delayed) + '. You can cancel that under “Waiting for cooling-off”.' : 'Forgotten.';
-  load();
+  load(true);
 });
 $('wipe').addEventListener('click', async () => { if (confirm('Delete all 10x Blocker data on this device? Settings stay.')) { await ask({ type: 'clearAll' }); load(); } });
 load();

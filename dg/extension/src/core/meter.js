@@ -134,7 +134,7 @@
     const limitSec = st.limitMin * 60;
     const onBreak = ctx.intent && ctx.intent.kind === 'break';
     const talk = !!rec.talk || !!rec.chat;
-    if (talk) S.talkUntil = ts + TALK_HOLD * 1000;
+    if (talk) { S.talkUntil = ts + TALK_HOLD * 1000; S.talkSite = site; }
     const out = { p: s.p, pOwn, meter: S.meter, limitSec, nudge: null, block: null, spent: null, ret: false, score: s, f, drifting: false, ownDrift: false, active, talk };
     prune(S, ts);
 
@@ -192,13 +192,14 @@
       (S.day.sites[site] || (S.day.sites[site] = { d: 0, f: 0 })).f += dt;
     }
 
+    const talkHold = (S.talkUntil || 0) > ts && (!S.talkSite || S.talkSite === site);
     const due = !ctx.paused && !onBreak && !talk && !still && S.meter >= limitSec && pOwn >= 0.5 &&
-      ts >= S.snoozeUntil && ts >= (S.quietUntil[site] || 0) && ts >= (S.talkUntil || 0);
+      ts >= S.snoozeUntil && ts >= (S.quietUntil[site] || 0) && !talkHold;
     if (due) {
       const prev = S.nudges.length + (oth.nudges || 0), prevHigh = S.nudges.filter((n) => n.level >= 2).length + (oth.high || 0);
       const overBudget = (S.day.driftSec + (oth.driftSec || 0)) / 60 >= st.budgetMin;
-      let level = st.strictness === 'gentle' ? 1 : st.strictness === 'strict' ? 2 : (prev === 0 ? 1 : 2);
-      if (st.strictness !== 'gentle' && ((overBudget && prev >= 1) || (st.strictness === 'strict' && prev >= 2))) level = 3;
+      let level = st.strictness === 'gentle' ? (prev < 2 ? 1 : 2) : st.strictness === 'strict' ? 2 : (prev === 0 ? 1 : 2);
+      if ((overBudget && prev >= (st.strictness === 'gentle' ? 2 : 1)) || (st.strictness === 'strict' && prev >= 2)) level = 3;
       const hh = S.sh[site];
       const c = PO.contextOf(hh, own.length ? own : mine, ts);
       const ease = easing(S, ts);

@@ -4,7 +4,6 @@ const ask = (msg) => new Promise((res) => chrome.runtime.sendMessage(msg, (r) =>
 async function start() {
   const patch = {
     strictness: (document.querySelector('input[name=strictness]:checked') || {}).value || 'standard',
-    limitMin: Number($('limitMin').value), budgetMin: Number($('budgetMin').value), cooloffMin: Number($('cooloffMin').value),
     plan: $('plan').value, blockList: $('blockList').value
   };
   const r = await ask({ type: 'onboard', patch });
@@ -16,7 +15,7 @@ async function start() {
   const h = document.createElement('h2'); h.textContent = 'All set.';
   const p = document.createElement('p'); p.className = 'muted';
   // opened again later, the setup page goes through the cooling-off like Settings does
-  p.textContent = r.again ? 'Stricter choices apply now. Looser ones wait out your cooling-off.' :
+  p.textContent = r.again ? 'Firmer choices apply now. Stepping back waits out your cooling-off.' :
     'Refresh any tabs that were already open, and pin the 10x Blocker icon to keep it handy.';
   done.append(h, p);
   // Private windows are the biggest everyday gap: browsers only run an extension there if you allow it. One clear

@@ -22,18 +22,12 @@
 
   <details class="card">
     <summary><b>Adjust the rules first</b> <span class="muted small">(optional)</span></summary>
-    <h2>How firm should it be?</h2>
+    <h2>Choose a preset</h2>
     <div class="choices" id="strictness">
-      <label><input type="radio" name="strictness" value="gentle"><b>Gentle</b> <span class="muted small">a small corner card</span></label>
-      <label><input type="radio" name="strictness" value="standard" checked><b>Standard</b> <span class="muted small">a corner card, then the page dims if you carry on</span></label>
-      <label><input type="radio" name="strictness" value="strict"><b>Strict</b> <span class="muted small">dims from the first nudge</span></label>
+      <label><input type="radio" name="strictness" value="gentle"><b>Gentle</b> <span class="muted small">— nudges after 8 min · 45 min daily budget · closes a site after 4 tune-outs</span></label>
+      <label><input type="radio" name="strictness" value="standard" checked><b>Standard</b> <span class="muted small">— nudges after 5 min · 30 min daily budget · closes a site after 3 tune-outs</span></label>
+      <label><input type="radio" name="strictness" value="strict"><b>Strict</b> <span class="muted small">— dims after 3 min · 15 min daily budget · closes a site after 2 tune-outs</span></label>
     </div>
-    <div class="grid2" style="margin-top:10px">
-      <div class="field"><label for="limitMin">Nudge after this many minutes of feed</label><input type="number" id="limitMin" min="2" max="20" value="5"></div>
-      <div class="field"><label for="budgetMin">Daily feed budget (minutes)</label><input type="number" id="budgetMin" min="5" max="240" value="30"></div>
-    </div>
-    <div class="field"><label for="cooloffMin">When you later loosen a setting, it applies after</label>
-      <select id="cooloffMin"><option value="10" selected>10 minutes</option><option value="60">1 hour</option><option value="1440">24 hours</option></select></div>
     <h2>Your plan, in your words</h2>
     <p class="muted small">Shown on your nudges.</p>
     <label for="plan" class="small">When 10x Blocker taps me on the shoulder, I will…</label>

@@ -153,14 +153,12 @@ async function section(name, fn) {
     check('onboarding', 'it says what is sent, right under the button', /one small anonymous report/.test(await p.locator('#startCard').innerText()));
     await p.$$eval('details', (ds) => ds.forEach((d) => { d.open = true; })); // the detailed options are folded away
     await p.locator('input[name=strictness][value=strict]').check();
-    await p.$eval('#limitMin', (e) => { e.value = '7'; e.dispatchEvent(new Event('input', { bubbles: true })); });
-    await p.fill('#budgetMin', '45'); await p.selectOption('#cooloffMin', '60');
     await p.fill('#plan', 'stand up and open my notes'); await p.fill('#blockList', 'example.com, test.org');
     await p.click('#start'); await sleep(500);
     const { s } = await settings();
-    const want = { strictness: 'strict', limitMin: 7, budgetMin: 45, cooloffMin: 60 };
+    const want = { strictness: 'strict', limitMin: 3, budgetMin: 15, snoozeMin: 3, overridesPerHour: 1, cooloffMin: 10 };
     const bad = Object.keys(want).filter((k) => s[k] !== want[k]);
-    check('onboarding', 'Start saves strictness, limit, budget and cooling-off', !bad.length, { bad, s });
+    check('onboarding', 'Start saves the chosen preset (strictness, limit, budget, keep-going)', !bad.length, { bad, s });
     check('onboarding', 'Start saves the plan and the block list', /notes/.test(s.plan) && s.blockList.join() === 'example.com,test.org', { plan: s.plan, bl: s.blockList });
     check('onboarding', 'Start shows the "All set" screen', /All set/.test(await p.locator('main').innerText()));
     await p.close();
@@ -172,41 +170,41 @@ async function section(name, fn) {
   // ================================================================ 2. settings page: every option, saved or waiting as it should
   await section('settings', async () => {
     const p = await ctx.newPage(); await p.goto(EXTURL + 'options.html'); await sleep(500);
-    const setv = (sel, v) => p.$eval(sel, (e, x) => { e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
     const save = async () => { await p.click('#save'); await sleep(500); return p.locator('#saveNote').innerText(); };
-    // stricter: all at once
-    await setv('#limitMin', '3'); await p.click('#strictness button[data-v=strict]'); await setv('#snoozeMin', '3'); await setv('#overridesPerHour', '1');
-    await setv('#budgetMin', '20'); await p.selectOption('#cooloffMin', '60'); await p.fill('#plan', 'drink water');
+    // stricter: all at once, with live preview before Save
+    await p.click('#strictness button[data-v=strict]'); await p.fill('#plan', 'drink water');
     await p.setChecked('#askQuestions', false); await p.setChecked('#youtubeHint', false);
+    const preview1 = await p.locator('#saveNote').innerText();
+    check('settings', 'before Save, the note previews what will change and says it applies on Save', /Applies on Save/.test(preview1) && /Standard.*→.*Strict/.test(preview1), preview1);
     let note = await save(), st = await settings();
-    const strict = { limitMin: 3, strictness: 'strict', snoozeMin: 3, overridesPerHour: 1, budgetMin: 20, cooloffMin: 60, plan: 'drink water', askQuestions: false, youtubeHint: false };
+    const strict = { limitMin: 3, strictness: 'strict', snoozeMin: 3, overridesPerHour: 1, budgetMin: 15, cooloffMin: 10, plan: 'drink water', askQuestions: false, youtubeHint: false };
     let bad = Object.keys(strict).filter((k) => st.s[k] !== strict[k]);
-    check('settings', 'stricter changes (limit, strictness, keep-going length and count, budget, cooling-off) and neutral ones apply at once', !bad.length && !Object.keys(st.pending).length, { bad, note, pending: st.pending });
+    check('settings', 'stricter preset (syncing limit, keep-going length/count, budget) and neutral changes apply at once', !bad.length && !Object.keys(st.pending).length && /Applied now/.test(note), { bad, note, pending: st.pending });
     await p.reload(); await sleep(500);
-    const shown = await p.evaluate(() => ({ limitMin: +document.getElementById('limitMin').value, strictness: document.querySelector('#strictness button.on').getAttribute('data-v'),
-      snoozeMin: +document.getElementById('snoozeMin').value, overridesPerHour: +document.getElementById('overridesPerHour').value, budgetMin: +document.getElementById('budgetMin').value,
-      cooloffMin: +document.getElementById('cooloffMin').value, plan: document.getElementById('plan').value, askQuestions: document.getElementById('askQuestions').checked, youtubeHint: document.getElementById('youtubeHint').checked }));
-    bad = Object.keys(strict).filter((k) => shown[k] !== strict[k]);
-    check('settings', 'after reopening the page every field shows what was saved', !bad.length, { bad, shown });
-    // looser: each one waits out the cooling-off
-    await setv('#limitMin', '9'); await p.click('#strictness button[data-v=gentle]'); await setv('#snoozeMin', '8'); await setv('#overridesPerHour', '3');
-    await setv('#budgetMin', '60'); await p.setChecked('#useWaits', false); await p.setChecked('#askIntent', false); await p.selectOption('#cooloffMin', '10');
-    check('settings', 'the cooling-off has no "None" choice any more', !(await p.locator('#cooloffMin option[value="0"]').count()));
+    const shown = await p.evaluate(() => ({ strictness: document.querySelector('#strictness button.on').getAttribute('data-v'),
+      pLimit: document.getElementById('pLimit').textContent, pBudget: document.getElementById('pBudget').textContent,
+      plan: document.getElementById('plan').value, askQuestions: document.getElementById('askQuestions').checked, youtubeHint: document.getElementById('youtubeHint').checked }));
+    check('settings', 'after reopening the page every field and preset summary shows what was saved', shown.strictness === 'strict' && /3 min/.test(shown.pLimit) && /15 min/.test(shown.pBudget) && shown.plan === 'drink water' && shown.askQuestions === false && shown.youtubeHint === false, shown);
+    // stepping back: each one waits out the 10-minute cooling-off, and no cooling-off dropdown or "looser" wording is on the page
+    check('settings', 'no cooling-off dropdown and no "looser" wording on the page', !(await p.locator('#cooloffMin').count()) && !/looser|loser/i.test(await p.locator('body').innerText()));
+    await p.click('#strictness button[data-v=gentle]'); await p.setChecked('#askIntent', false);
     await p.setChecked('#shieldAdult', false);
     await p.setChecked('#askQuestions', true); await p.fill('#plan', 'open my notes');
+    const preview2 = await p.locator('#saveNote').innerText();
+    check('settings', 'before Save, stepping back previews the cooling-off wait and from → to values', /Waits 10 min on Save/.test(preview2) && /Strict.*→.*Gentle/.test(preview2), preview2);
     note = await save(); st = await settings();
-    const lax = ['limitMin', 'strictness', 'snoozeMin', 'overridesPerHour', 'budgetMin', 'useWaits', 'askIntent', 'cooloffMin', 'shieldAdult'];
+    const lax = ['strictness', 'askIntent', 'shieldAdult'];
     const notWaiting = lax.filter((k) => !st.pending[k]);
-    check('settings', 'every looser change waits for the cooling-off instead of applying', !notWaiting.length && st.s.limitMin === 3 && st.s.strictness === 'strict', { notWaiting, note });
-    const waitOk = lax.every((k) => !st.pending[k] || Math.abs(st.pending[k].applyAt - Date.now() - 60 * 60000) < 120000);
-    check('settings', 'the wait is the cooling-off in force (60 min), not the new one', waitOk);
+    check('settings', 'stepping back waits for the cooling-off instead of applying', !notWaiting.length && st.s.limitMin === 3 && st.s.strictness === 'strict', { notWaiting, note });
+    const waitOk = lax.every((k) => !st.pending[k] || Math.abs(st.pending[k].applyAt - Date.now() - 10 * 60000) < 120000);
+    check('settings', 'the wait is the built-in 10-minute cooling-off', waitOk);
     check('settings', 'neutral changes (quick questions, plan) still apply at once', st.s.askQuestions === true && st.s.plan === 'open my notes');
-    check('settings', 'the save note says what waits and until when', /waits until/.test(note), note);
+    check('settings', 'the save note and inline preset banner say what waits (from → to) and until when', /waits until/.test(note) && /Strict.*→.*Gentle/.test(note) && !(await p.locator('#strictPending').isHidden()), note);
     const rows = await p.locator('#pendingList .item').allInnerTexts();
-    check('settings', 'the waiting list shows a row per waiting change, with readable names', rows.length === lax.length && rows.every((r) => !/^[a-z]+[A-Z]/.test(r)), rows);
-    const row = p.locator('#pendingList .item', { hasText: 'Repeat' });
+    check('settings', 'the waiting list shows a row per waiting change, with readable from → to names', rows.length === lax.length && rows.every((r) => !/^[a-z]+[A-Z]/.test(r) && /→/.test(r)), rows);
+    const row = p.locator('#pendingList .item', { hasText: 'Ask what a visit is for' });
     await row.locator('button').click(); await sleep(400); st = await settings();
-    check('settings', 'Cancel on a waiting change removes it', !st.pending.useWaits && st.s.useWaits === true);
+    check('settings', 'Cancel on a waiting change removes it', !st.pending.askIntent && st.s.askIntent === true);
     // block list
     await p.fill('#blockAdd', 'audit.com'); await p.click('#blockAddBtn'); await sleep(400);
     st = await settings();
@@ -228,7 +226,7 @@ async function section(name, fn) {
     // time passes: everything waiting applies
     await S(() => run((s) => { tickCommit(s, Date.now() + 61 * 60000); touch('commit'); }));
     st = await settings();
-    check('settings', 'after the cooling-off the looser values apply', st.s.limitMin === 9 && st.s.strictness === 'gentle' && st.s.cooloffMin === 10 && st.s.useWaits === true && st.s.shieldAdult === false && !st.s.blockList.includes('audit.com') && !Object.keys(st.pending).length, st);
+    check('settings', 'after the cooling-off the looser preset and its rules apply', st.s.limitMin === 8 && st.s.budgetMin === 45 && st.s.strictness === 'gentle' && st.s.cooloffMin === 10 && st.s.useWaits === true && st.s.shieldAdult === false && !st.s.blockList.includes('audit.com') && !Object.keys(st.pending).length, st);
     check('settings', 'after the cooling-off the forgotten site is gone', await S(() => !('drift-audit.com' in ST.learner.personal.site)));
     // the daily report: no switch, no server box, and it goes regardless of anything an old copy saved
     await p.reload(); await sleep(500);
@@ -256,10 +254,10 @@ async function section(name, fn) {
     check('settings', 'Reset what it learned waits out the cooling-off (it forgets every site you drift on) and says when', await S(() => !!ST.commit.pending.reset && 'x-audit.com' in ST.learner.personal.site) &&
       /forgets everything at/.test(await p.locator('#saveNote').innerText()), await p.locator('#saveNote').innerText());
     await S(() => run((s) => { tickCommit(s, Date.now() + 61 * 60000); touch('commit'); }));
-    check('settings', 'after the cooling-off the reset happens, and settings stay', await S(() => !Object.keys(ST.learner.personal.site).length && ST.commit.settings.limitMin === 9 && !ST.commit.pending.reset));
+    check('settings', 'after the cooling-off the reset happens, and settings stay', await S(() => !Object.keys(ST.learner.personal.site).length && ST.commit.settings.limitMin === 8 && !ST.commit.pending.reset));
     await S(() => { ST.learner.personal.site['y-audit.com'] = 1; touch('learner'); });
     await p.click('#wipe'); await sleep(800);
-    check('settings', 'Delete all data clears the data but keeps settings and the Keep goings already used', await S(() => !Object.keys(ST.learner.personal.site).length && ST.commit.settings.limitMin === 9 && ST.meter.overrides.length === 1));
+    check('settings', 'Delete all data clears the data but keeps settings and the Keep goings already used', await S(() => !Object.keys(ST.learner.personal.site).length && ST.commit.settings.limitMin === 8 && ST.meter.overrides.length === 1));
     await p.close();
   });
 
@@ -684,19 +682,18 @@ async function section(name, fn) {
     const A = 'loopholes';
     await S(() => run((s) => { s.commit.pending = {}; Object.assign(s.commit.settings, { cooloffMin: 10, limitMin: 5, strictness: 'standard' }); s.meter.nudges = []; s.meter.rest = {}; s.meter.meter = 0; s.meter.lastDrift = null; touch('commit', 'meter'); }));
     const p = await ctx.newPage(); await p.goto(EXTURL + 'options.html'); await sleep(500);
-    await p.$eval('#limitMin', (e) => { e.value = '8'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.click('#strictness button[data-v=gentle]');
     await p.click('#save'); await sleep(500);
     let st = await settings();
     const near = (at, min) => at && Math.abs(at - Date.now() - min * 60000) < 90000;
-    check(A, 'a calm loosening waits the normal cooling-off (10 min)', st.pending.limitMin && near(st.pending.limitMin.applyAt, 10) && !st.pending.limitMin.hot, st.pending);
+    check(A, 'a calm loosening waits the normal cooling-off (10 min)', st.pending.strictness && near(st.pending.strictness.applyAt, 10) && !st.pending.strictness.hot, st.pending);
     // the same loosening a minute after a nudge
     await S(() => run((s) => { s.commit.pending = {}; s.meter.nudges.push({ ts: Date.now() - 60000, site: 'reddit.com', level: 1 }); touch('commit', 'meter'); }));
-    // saving reloads the form from what is stored (5), so the slider is set again
-    await p.$eval('#limitMin', (e) => { e.value = '8'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.click('#strictness button[data-v=gentle]');
     await p.click('#save'); await sleep(500);
     st = await settings();
     const note = await p.locator('#saveNote').innerText();
-    check(A, 'right after a nudge the same loosening waits an hour, and the note says why', st.pending.limitMin && near(st.pending.limitMin.applyAt, 60) && st.pending.limitMin.hot && /right after a nudge/.test(note), { pending: st.pending, note });
+    check(A, 'right after a nudge the same loosening waits an hour, and the note says why', st.pending.strictness && near(st.pending.strictness.applyAt, 60) && st.pending.strictness.hot && /right after a nudge/.test(note), { pending: st.pending, note });
     const rows = await p.locator('#pendingList .item').allInnerTexts();
     check(A, 'the waiting list says it was asked right after a nudge', rows.some((r) => /right after a nudge/.test(r)), rows);
     // a pause right after a nudge, once both quick pauses are used
@@ -704,17 +701,16 @@ async function section(name, fn) {
     const r = await p.evaluate(() => new Promise((res) => chrome.runtime.sendMessage({ type: 'pause', minutes: 15 }, res)));
     check(A, 'a pause right after a nudge (quick pauses used up) waits an hour', r && !r.now && r.hot && near(r.applyAt, 60), r);
     await S(() => run((s) => { s.commit.pause.pending = null; s.commit.pending = {}; touch('commit'); }));
-    // the setup page, opened again later, is not a way round the cooling-off
-    await S(() => run((s) => { s.sync.onboarded = Date.now() - 2 * 3600000; Object.assign(s.commit.settings, { strictness: 'strict', limitMin: 5 }); touch('sync', 'commit'); }));
+    // the setup page, opened again later (even 1 minute after onboarding), is not a way round the cooling-off
+    await S(() => run((s) => { s.sync.onboarded = Date.now() - 60000; Object.assign(s.commit.settings, { strictness: 'strict', limitMin: 3 }); touch('sync', 'commit'); }));
     const ob = await ctx.newPage(); await ob.goto(EXTURL + 'onboarding.html'); await sleep(300);
-    check(A, 'the setup page has no "no delay" cooling-off either', !(await ob.locator('#cooloffMin option[value="0"]').count()));
+    check(A, 'the setup page has no cooling-off dropdown or "looser" wording either', !(await ob.locator('#cooloffMin').count()) && !/looser|loser/i.test(await ob.locator('body').innerText()));
     await ob.$$eval('details', (ds) => ds.forEach((d) => { d.open = true; }));
     await ob.locator('input[name=strictness][value=gentle]').check();
-    await ob.$eval('#limitMin', (e) => { e.value = '15'; e.dispatchEvent(new Event('input', { bubbles: true })); });
     await ob.fill('#plan', 'stand up and open my notes');
     await ob.click('#start'); await sleep(600);
     st = await settings();
-    check(A, 'the setup page opened again later sends looser choices through the cooling-off', st.s.strictness === 'strict' && st.s.limitMin === 5 && !!st.pending.strictness && !!st.pending.limitMin && /wait out your cooling-off/.test(await ob.locator('main').innerText()), st);
+    check(A, 'the setup page opened again later sends stepping-back choices through the cooling-off', st.s.strictness === 'strict' && st.s.limitMin === 3 && !!st.pending.strictness && /waits? out your cooling-off/.test(await ob.locator('main').innerText()), st);
     await ob.close(); await p.close();
     await S(() => run((s) => { s.commit.pending = {}; s.meter.nudges = []; Object.assign(s.commit.settings, { limitMin: 20, strictness: 'standard', plan: 'stand up and open my notes' }); touch('commit', 'meter'); }));
   });
@@ -972,9 +968,13 @@ async function section(name, fn) {
     await f.p.bringToFront();
     await S((o) => self.__deliver(o.tab, o.n), { tab: f.id, n: N }); await sleep(400);
     // a looser "Keep going" length (the nudge limit is already at its maximum for the rest of the audit)
-    await S(() => run((s) => { s.commit.settings.snoozeMin = 5; touch('commit'); }));
-    const r = await msg({ type: 'settings:set', patch: { snoozeMin: 6 } });
+    await S(() => run((s) => { s.commit.settings.snoozeMin = 3; touch('commit'); }));
+    const r = await msg({ type: 'settings:set', patch: { snoozeMin: 5 } });
     check(A, 'one pushback (loosening a rule right after a nudge) counts, but does not ease off yet', r && r.delayed.length === 1 && !r.easing && (await S(() => (ST.meter.pushes || []).length)) === 1 && !(await S(() => MT.easing(ST.meter, Date.now()))), r);
+    // pushing back a second time against the SAME nudge does not double-count
+    const rSame = await msg({ type: 'pause', minutes: 15 });
+    await msg({ type: 'resume' });
+    check(A, 'pushing back twice on the same nudge does not double-count to trigger easing off', !rSame.easing && (await S(() => (ST.meter.pushes || []).length)) === 1 && !(await S(() => MT.easing(ST.meter, Date.now()))), rSame);
     await clearTab(f.id);
     await S((o) => self.__deliver(o.tab, o.n), { tab: f.id, n: N }); await sleep(400);
     await f.p.locator('driftguard-ui [data-action=wrong]').click(); await sleep(600);
@@ -1409,14 +1409,12 @@ async function section(name, fn) {
     check(A, 'feedback the server refuses (404) says "Not sent", never "Sent"', /Not sent/.test(await pop.locator('#fbNote').innerText()), await pop.locator('#fbNote').innerText());
     await S(() => run((s) => { CFG.DEFAULT_SERVER = ''; s.sync.feedback = []; touch('sync'); }));
     nope.close(); await pop.close(); await f0.p.close();
-    // number boxes left empty or out of range
+    // settings rules are presets: no raw number boxes on the page, and out-of-range values sent in messages are clamped
     const o = await ctx.newPage(); await o.goto(EXTURL + 'options.html'); await sleep(500);
-    const before = (await settings()).s.budgetMin;
-    await o.fill('#budgetMin', ''); await o.click('#save'); await sleep(400);
-    const n1 = await o.locator('#saveNote').innerText();
-    await o.fill('#budgetMin', '999'); await o.click('#save'); await sleep(400);
-    const n2 = await o.locator('#saveNote').innerText();
-    check(A, 'an empty or out-of-range number box is refused with a note, and nothing is saved', /whole number from 5 to 240/.test(n1) && /whole number from 5 to 240/.test(n2) && (await settings()).s.budgetMin === before, { n1, n2 });
+    const numBoxes = await o.locator('input[type=number]').count();
+    await o.evaluate(() => new Promise((r) => chrome.runtime.sendMessage({ type: 'settings:set', patch: { budgetMin: 1, limitMin: 1 } }, r)));
+    const clamped = (await settings()).s;
+    check(A, 'settings uses presets with no raw number boxes, and clamps out-of-range numbers sent directly', numBoxes === 0 && clamped.budgetMin === 15 && clamped.limitMin === 2, { numBoxes, clamped });
     await o.close();
     // "Close this tab" on the only tab of a window keeps the window (and the browser) open
     const wp = ctx.waitForEvent('page');
@@ -1521,8 +1519,9 @@ async function section(name, fn) {
     await f.p.mouse.move(400, 300); for (let i = 0; i < 6; i++) { await f.p.mouse.wheel(0, 500); await sleep(1000); }
     await pop.reload(); await sleep(700);
     await pop.click('#focused'); await sleep(300); const n1 = await pop.locator('#labelNote').innerText();
+    await f.p.mouse.wheel(0, 300); await sleep(5500); // a new 5-second window arrives on the same page
     await pop.click('#focused'); await sleep(300); const n2 = await pop.locator('#labelNote').innerText();
-    check(A, '"I\'m focused" counts once per look at a page, not on every tap', /Thanks/.test(n1) && /Already noted/.test(n2) && (await calls()).filter((c) => c[0] === 'learn' && c[1] === 'focused').length === 1, { n1, n2 });
+    check(A, '"I\'m focused" counts once per page visit, even after another 5-second window arrives', /Thanks/.test(n1) && /Already noted/.test(n2) && (await calls()).filter((c) => c[0] === 'learn' && c[1] === 'focused').length === 1, { n1, n2 });
     await pop.close();
     // a closed site opened early comes back closed afterwards
     await reset();
@@ -1935,7 +1934,7 @@ async function section(name, fn) {
       await p.addInitScript((x) => {
         if (x.ua) {
           Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => x.ua });
-          Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => ({ platform: 'Windows', brands: [{ brand: x.edge ? 'Microsoft Edge' : 'Google Chrome', version: '158' }] }) });
+          Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => ({ platform: x.platform || 'Windows', brands: [{ brand: x.edge ? 'Microsoft Edge' : 'Google Chrome', version: '158' }] }) });
         }
         if (x.type) { const get = chrome.management.getSelf.bind(chrome.management); chrome.management.getSelf = async () => Object.assign(await get(), { installType: x.type, updateUrl: x.update || '' }); }
       }, o);
@@ -1947,7 +1946,7 @@ async function section(name, fn) {
     const readReg = async (dl) => { const b = fs.readFileSync(await dl.path()); return { bom: b[0] === 0xff && b[1] === 0xfe, text: Buffer.from(b.subarray(2)).toString('utf16le'), name: dl.suggestedFilename() }; };
     await S(() => run((s) => { delete s.commit.lock; touch('commit'); }));
 
-    let p = await page({});
+    let p = await page({ ua: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/158.0.0.0', platform: 'Linux' });
     check(A, 'not on Windows: it says Windows only, with no buttons', /Windows only for now/.test((await card(p)).state) && !(await card(p)).plans);
     await p.close();
     p = await page({ ua: UA.win });

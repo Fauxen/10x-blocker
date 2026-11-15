@@ -11,30 +11,30 @@
   <header>
     <img class="logo" src="icons/logo.svg" alt="10x Blocker">
     <h1>Settings</h1>
-    <p class="muted">Stricter changes apply at once. Looser ones wait for your cooling-off.</p>
+    <p class="muted">Firmer rules apply at once. Stepping back waits 10 minutes (or an hour right after a nudge).</p>
   </header>
 
   <section class="card">
     <h2>Rules</h2>
     <div class="field">
-      <label for="limitMin">Nudge after <b id="limitVal"></b> minutes of feed scrolling</label>
-      <input type="range" id="limitMin" min="2" max="20" step="1">
-    </div>
-    <div class="field">
-      <span>How firm the nudges are</span>
-      <div class="seg" id="strictness" role="group" aria-label="Strictness">
-        <button data-v="gentle">Gentle</button><button data-v="standard">Standard</button><button data-v="strict">Strict</button>
+      <span>Choose a preset</span>
+      <div class="seg" id="strictness" role="group" aria-label="Preset">
+        <button type="button" data-v="gentle">Gentle</button><button type="button" data-v="standard">Standard</button><button type="button" data-v="strict">Strict</button>
       </div>
-      <span class="hint" id="strictHint"></span>
+      <div class="preset-box" id="presetBox">
+        <p class="preset-lead" id="strictHint"></p>
+        <div class="preset-grid">
+          <div class="preset-item"><span>Nudge after</span><b id="pLimit"></b></div>
+          <div class="preset-item"><span>Daily feed budget</span><b id="pBudget"></b></div>
+          <div class="preset-item"><span>“Keep going”</span><b id="pKeep"></b></div>
+          <div class="preset-item"><span>Site rest closure</span><b id="pRest"></b></div>
+        </div>
+      </div>
+      <div class="preset-pending" id="strictPending" hidden>
+        <span id="strictPendingText"></span>
+        <button type="button" id="strictPendingCancel">Cancel</button>
+      </div>
     </div>
-    <div class="grid2">
-      <div class="field"><label for="budgetMin">Daily feed budget (minutes)</label><input type="number" id="budgetMin" min="5" max="240"><span class="hint">Breaks, pauses and “Keep going” come out of this too.</span></div>
-      <div class="field"><label for="cooloffMin">Cooling-off for looser settings</label>
-        <select id="cooloffMin"><option value="10">10 minutes</option><option value="60">1 hour</option><option value="1440">24 hours</option></select></div>
-      <div class="field"><label for="snoozeMin">“Keep going” lasts (minutes)</label><input type="number" id="snoozeMin" min="2" max="10"></div>
-      <div class="field"><label for="overridesPerHour">“Keep going” allowed per hour</label><input type="number" id="overridesPerHour" min="1" max="4"></div>
-    </div>
-    <label class="choice"><input type="checkbox" id="useWaits"><span><b>Make “Got it” wait if I keep tapping it on the same site</b></span></label>
     <label class="choice"><input type="checkbox" id="askIntent"><span><b>Ask what a visit is for when I open a site that tends to become a feed</b></span></label>
     <label class="choice"><input type="checkbox" id="askQuestions"><span><b>Let 10x Blocker ask “is this on purpose?” when it is unsure</b><br><span class="muted small">At most 3 times a day.</span></span></label>
     <label class="choice"><input type="checkbox" id="youtubeHint"><span><b>Use YouTube’s video categories</b></span></label>
@@ -45,6 +45,14 @@
     <p class="muted small">Shown on your nudges.</p>
     <label for="plan" class="small">When 10x Blocker taps me on the shoulder, I will…</label>
     <textarea id="plan" maxlength="140" placeholder="close the tab, drink some water, and open my notes"></textarea>
+  </section>
+
+  <div class="save-row"><button id="save" class="primary">Save changes</button><span id="saveNote" class="small muted" aria-live="polite"></span></div>
+
+  <section class="card" id="pendingCard" hidden>
+    <h2>Waiting for cooling-off</h2>
+    <p class="muted small">These changes take effect once your cooling-off finishes.</p>
+    <div id="pendingList" class="list"></div>
   </section>
 
   <section class="card">
@@ -92,13 +100,6 @@
       </ul>
     </details>
   </section>
-
-  <section class="card" id="pendingCard" hidden>
-    <h2>Waiting for cooling-off</h2>
-    <div id="pendingList" class="list"></div>
-  </section>
-
-  <div class="save-row"><button id="save" class="primary">Save</button><span id="saveNote" class="small muted"></span></div>
 
   <section class="card">
     <h2>What it has learned about you</h2>

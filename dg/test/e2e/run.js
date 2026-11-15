@@ -57,12 +57,11 @@ const check = (name, ok, extra) => { res.push(!!ok); console.log((ok ? 'PASS ' :
     check('nothing reaches the server before Start', (await (await fetch('http://localhost:' + LS + '/v1/stats')).json()).reports === 0 && await sw.evaluate(() => !ST.sync.bundleAt));
     await onb.click('details.card > summary');
     await onb.fill('#plan', 'stand up and open my notes');
-    await onb.fill('#limitMin', '2');
     await onb.screenshot({ path: path.join(os.tmpdir(), 'dg-onboarding.png'), fullPage: true });
     await onb.click('#start');
     await sleep(300);
     const s0 = await sw.evaluate(() => ST.commit.settings);
-    check('onboarding saved settings', s0 && s0.limitMin === 2 && /notes/.test(s0.plan), s0);
+    check('onboarding saved settings', s0 && s0.strictness === 'standard' && s0.limitMin === 5 && /notes/.test(s0.plan), s0);
     await onb.close();
 
     // 2. a work tab first (becomes the "Back to ..." target)
@@ -212,14 +211,16 @@ const check = (name, ok, extra) => { res.push(!!ok); console.log((ok ? 'PASS ' :
     const opt = await ctx.newPage();
     await opt.goto('chrome-extension://' + extId + '/options.html');
     await sleep(600);
-    await opt.locator('#limitMin').fill('12');
     await opt.click('#strictness button[data-v=strict]');
+    await opt.click('#save');
+    await sleep(600);
+    await opt.click('#strictness button[data-v=gentle]');
     await opt.click('#save');
     await sleep(600);
     const note = await opt.locator('#saveNote').innerText();
     const st1 = await sw.evaluate(() => ST.commit);
-    check('stricter applied at once, looser queued for cooling-off', st1.settings.strictness === 'strict' && st1.settings.limitMin === 2 && st1.pending.limitMin && st1.pending.limitMin.value === 12, { note, s: st1.settings.limitMin, p: st1.pending });
-    check('settings page shows the queued change', !(await opt.locator('#pendingCard').isHidden()));
+    check('stricter applied at once, looser queued for cooling-off', st1.settings.strictness === 'strict' && st1.settings.limitMin === 3 && st1.pending.strictness && st1.pending.strictness.value === 'gentle', { note, s: st1.settings.limitMin, p: st1.pending });
+    check('settings page shows the queued change', !(await opt.locator('#pendingCard').isHidden()) && !(await opt.locator('#strictPending').isHidden()));
 
     check('no way to bring in old files', await opt.locator('#v0import, #v0win, #v0fb').count() === 0);
 

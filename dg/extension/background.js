@@ -416,7 +416,8 @@ function onWindow(rec, tab) {
 
     let pr = presence.get(tab.id);
     if (!pr || pr.site !== rec.site) { pr = { site: rec.site, since: now }; presence.set(tab.id, pr); }
-    const snap = { ts: now, tabId: tab.id, host: rec.host, site: rec.site, still: !!res.still, f: res.f, cat: ctx.cat, hb: ctx.hb, prior: ctx.prior, intent: ctx.intent, p: res.p, pOwn: res.pOwn, after: rec.after || 'none', talk: !!res.talk, priv: !!s.priv };
+    const prevSnap = snaps.get(tab.id);
+    const snap = { ts: now, tabId: tab.id, url: tab.url || '', host: rec.host, site: rec.site, still: !!res.still, f: res.f, cat: ctx.cat, hb: ctx.hb, prior: ctx.prior, intent: ctx.intent, p: res.p, pOwn: res.pOwn, after: rec.after || 'none', talk: !!res.talk, priv: !!s.priv, labelled: prevSnap && prevSnap.url === (tab.url || '') ? prevSnap.labelled : 0 };
     snaps.set(tab.id, snap);
     if (!res.ownDrift && (res.p < 0.4 || (res.still && !feedLike(s, tab.url))) && res.active && !rec.overlay && !rec.blocked) {
       const w = { tabId: tab.id, title: tab.title || rec.host, site: rec.site, ts: now };
@@ -447,8 +448,8 @@ function onWindow(rec, tab) {
     if (it && it.kind === 'break' && K.breakOver(s.commit, rec.site, now)) {
       if (!it.announced) {
         it.announced = now; touch('commit');
-        sendTab(tab.id, { type: 'breakOver', mins: it.mins, canExtend: !it.extended, planText: String(st.plan || '').slice(0, 140) });
-      } else if (now - it.announced > 2 * U.MIN) { K.endBreak(s.commit, rec.site, 'ignored', now); touch('commit'); }
+        sendTab(tab.id, { type: 'breakOver', mins: it.mins, canExtend: !it.extended && K.freeLeft(s.commit, now) > 0, planText: String(st.plan || '').slice(0, 140) });
+      } else if (now - it.announced > 2 * U.MIN) { K.spendFree(s.commit, 2, now, 'break'); K.endBreak(s.commit, rec.site, 'ignored', now); touch('commit'); }
       return;
     }
     if (res.nudge) return deliverNudge(s, res, rec, tab, now);
@@ -615,8 +616,8 @@ function finalizeOutcomes(s, now) {
   for (const h of Object.keys(s.fx.shieldOff || {})) if (s.fx.shieldOff[h] <= now) { delete s.fx.shieldOff[h]; touch('fx'); }
 }
 // a nudge was answered or ignored within a few minutes: pushback (pausing 10x Blocker, loosening a setting) counts
-// against it, in a private window too
-function recentPend(s, now) { return s.pend.concat(PV ? PV.pend : []).filter((p) => !p.done && now - p.t < 5 * U.MIN); }
+// against it once, in a private window too
+function recentPend(s, now) { return s.pend.concat(PV ? PV.pend : []).filter((p) => !p.done && !p.paused && !p.loosened && now - p.t < 5 * U.MIN); }
 
 // ------------------------------------------------------------------ answers from the page
 const LABEL_OF = { close: 'close', back: 'back', ack: 'ack', keep: 'keep', wrong: 'wrong' };
@@ -891,6 +892,10 @@ function onHello(msg, tab) {
     if (b && !(b.kind === 'rest' && msg.chat)) { showBlock(s, tab, b, now); return { ok: true, blocked: true, shield }; } // a resting site's messages stay open
     const open = s.pend.find((p) => !p.done && !p.action && p.msg && p.tabId === tab.id && p.site === site && now - p.t < 10 * U.MIN);
     if (open) setTimeout(() => sendTab(tab.id, open.msg), 300); // reloading is not a way past a dimmed nudge
+    const it = K.intentOf(s.commit, site, now);
+    if (it && it.kind === 'break' && K.breakOver(s.commit, site, now)) {
+      setTimeout(() => sendTab(tab.id, { type: 'breakOver', mins: it.mins, canExtend: !it.extended && K.freeLeft(s.commit, now) > 0, planText: String(s.commit.settings.plan || '').slice(0, 140) }), 300);
+    }
     const fx = s.fx.after[site];
     return { ok: true, after: fx && fx.until > now ? { mode: fx.mode, until: fx.until, site } : null, shield };
   });
@@ -965,8 +970,9 @@ function status(tabId) {
 
 function settingsView() {
   return run((s) => {
+    tickCommit(s, Date.now());
     return {
-      settings: s.commit.settings, pending: s.commit.pending, spec: K.SPEC, learned: L.summary(s.learner)
+      settings: s.commit.settings, pending: s.commit.pending, spec: K.SPEC, presets: K.PRESETS, learned: L.summary(s.learner)
     };
   });
 }
@@ -1194,19 +1200,19 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       }); break;
       case 'settings:cancel': p = run((s) => { K.cancel(s.commit, msg.key); touch('commit'); return { ok: true }; }); break;
       case 'onboard': p = run((s) => {
-        const now = Date.now();
-        // The setup page applies everything at once only the first time (and for half an hour after, to fix a choice).
+        const now = Date.now(), patch = msg.patch || {};
+        // The setup page applies everything at once only the first time.
         // Opened again later, it would be a way round the cooling-off, so then it goes through it like Settings.
-        if (s.sync.onboarded && now - s.sync.onboarded > 30 * U.MIN) {
-          const r = K.propose(s.commit, msg.patch || {}, now, { hot: hotNow(s, now) });
+        if (s.sync.onboarded) {
+          const r = K.propose(s.commit, patch, now, { hot: hotNow(s, now) });
           s.sync.wantBundle = true; updateUninstall(s, now); touch('commit', 'sync');
           return { ok: true, again: true, applied: r.applied, delayed: r.delayed };
         }
-        for (const k of Object.keys(msg.patch || {})) if (K.SPEC[k]) s.commit.settings[k] = K.sanitize(k, msg.patch[k]);
-        const first = !s.sync.onboarded; // the one time the "All set" screen mentions support: it never asks twice
-        if (first) s.sync.onboarded = now;
+        for (const k of Object.keys(patch)) if (K.SPEC[k]) s.commit.settings[k] = K.sanitize(k, patch[k]);
+        if (patch.strictness) K.applyPreset(s.commit, s.commit.settings.strictness, patch);
+        s.sync.onboarded = now;
         s.sync.wantBundle = true; updateUninstall(s, now); touch('commit', 'sync'); broadcastShield(s);
-        return { ok: true, tipUrl: first ? tipUrl() : '' };
+        return { ok: true, tipUrl: tipUrl() };
       }); break;
       case 'label': p = run((s) => {
         const snap = snaps.get(msg.tabId);
@@ -1264,16 +1270,28 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         // that is running, the "Keep going" and quick pauses already used, changes still waiting out their
         // cooling-off), so deleting your data is never a way around them
         const keep = s.commit.settings, m = s.meter, c = s.commit;
-        const carry = { rest: m.rest || {}, overrides: m.overrides || [], breaks: m.breaks || [], snoozeUntil: m.snoozeUntil || 0 };
+        const carry = {
+          meter: m.meter || 0,
+          rest: m.rest || {},
+          overrides: m.overrides || [],
+          breaks: m.breaks || [],
+          snoozeUntil: m.snoozeUntil || 0,
+          nudges: (m.nudges || []).map((n) => ({ ts: n.ts, level: n.level })),
+          ease: m.ease || '',
+          easeDays: m.easeDays || [],
+          pushes: m.pushes || []
+        };
+        const dayCarry = m.day && m.day.key === U.dayKey(Date.now()) ? { driftSec: m.day.driftSec || 0, rests: m.day.rests || 0 } : null;
         const pause = { until: c.pause.until, day: c.pause.day, quick: c.pause.quick, pending: c.pause.pending };
-        const pending = c.pending, allow = s.fx.allow, installedAt = s.sync.installedAt, free = c.free, lock = c.lock;
+        const pending = c.pending, allow = s.fx.allow, installedAt = s.sync.installedAt, onboarded = s.sync.onboarded || Date.now(), free = c.free, lock = c.lock;
         await chrome.storage.local.clear();
         ST = fresh(); ST.commit.settings = keep; ST.commit.pause = pause; ST.commit.pending = pending; ST.fx.allow = allow;
         if (lock) ST.commit.lock = lock; // a lock date is a commitment too
         if (free) ST.commit.free = free; // the day's free time already used stays used
         if (installedAt) ST.sync.installedAt = installedAt;
         Object.assign(ST.meter, carry);
-        ST.sync.onboarded = Date.now(); ST.sync.migratedV0 = { at: Date.now(), n: 0, cleared: true };
+        if (dayCarry) { ST.meter.day.driftSec = dayCarry.driftSec; ST.meter.day.rests = dayCarry.rests; }
+        ST.sync.onboarded = onboarded; ST.sync.migratedV0 = { at: Date.now(), n: 0, cleared: true };
         touch(...KEYS); return { ok: true };
       }); break;
     }

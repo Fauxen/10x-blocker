@@ -205,9 +205,18 @@ test('commit: stricter is instant, laxer waits, cooling-off guards itself, and n
   assert.equal(r.delayed[0].key, 'cooloffMin', 'lowering the cooling-off is itself delayed');
   assert.equal(r.delayed[0].applyAt, t + 60 * U.MIN, 'by the cooling-off in force, not the new one');
   K.tick(c, t + 9 * U.MIN); assert.equal(c.settings.limitMin, 3);
-  K.tick(c, t + 10 * U.MIN); assert.equal(c.settings.limitMin, 15, 'the limit was asked for under the 10-minute cooling-off');
+  K.tick(c, t + 10 * U.MIN); assert.equal(c.settings.limitMin, 8, 'the limit was asked for under the 10-minute cooling-off (clamped to max 8)');
   K.tick(c, t + 60 * U.MIN); assert.equal(c.settings.cooloffMin, 10);
-  assert.equal(K.clampSettings({ limitMin: 999, strictness: 'x' }).limitMin, 20);
+  assert.equal(K.clampSettings({ limitMin: 999, strictness: 'x' }).limitMin, 8);
+  assert.equal(K.clampSettings({ budgetMin: 999 }).budgetMin, 45);
+  // switching presets syncs the preset bundle
+  const c2 = K.newCommit();
+  K.propose(c2, { strictness: 'strict' }, t);
+  assert.equal(c2.settings.limitMin, 3); assert.equal(c2.settings.budgetMin, 15); assert.equal(c2.settings.overridesPerHour, 1);
+  K.propose(c2, { strictness: 'gentle' }, t);
+  assert.equal(c2.settings.limitMin, 3, 'loosening preset waits out the cooling-off');
+  K.tick(c2, t + 10 * U.MIN);
+  assert.equal(c2.settings.strictness, 'gentle'); assert.equal(c2.settings.limitMin, 8); assert.equal(c2.settings.budgetMin, 45);
 });
 
 test('commit: there is no "none" cooling-off, a loosening in the heat of the moment waits an hour, and reset waits too', () => {
@@ -293,11 +302,17 @@ test('meter: chatting and typing never fill the meter or bring a nudge; a restin
   for (let i = 0; i < 400; i++) { t += 5000; if (t >= due.t - 5000) break; MT.push(S, feedWin(t), ctxOf(st)); }
   let r = MT.push(S, feedWin(t += 5000, { talk: 1, editKeys: 30 }), ctxOf(st));
   assert.equal(r.nudge, null, 'not while typing');
+  // chatting on another site (e.g. a second-monitor chat window) does not hold the nudge on the feed site
+  MT.push(S, dm(t += 5000), ctxOf(st));
   r = MT.push(S, feedWin(t += 5000), ctxOf(st));
-  assert.equal(r.nudge, null, 'not in the seconds right after the typing stops');
+  assert.equal(r.nudge, null, 'not in the seconds right after the typing on the feed site stops');
   let later = null;
   for (let i = 0; i < 10 && !later; i++) later = MT.push(S, feedWin(t += 5000), ctxOf(st)).nudge;
   assert.ok(later, 'it comes once the typing has stopped for ' + MT.TALK_HOLD + ' s and the scrolling goes on');
+  S = MT.newMeter(); t = T;
+  for (let i = 0; i < 400; i++) { t += 5000; if (t >= due.t - 5000) break; MT.push(S, feedWin(t), ctxOf(st)); }
+  MT.push(S, dm(t += 5000), ctxOf(st));
+  assert.ok(MT.push(S, feedWin(t += 5000), ctxOf(st)).nudge, 'a chat window on another site does not hold a due nudge on the feed site');
   // a resting site: the feed is covered, the messages are not
   S = MT.newMeter(); t = T;
   S.rest['instagram.com'] = { until: t + 10 * U.MIN, minutes: 10, since: t };
@@ -454,7 +469,7 @@ test('meter: escalation ladders for standard, strict and gentle', () => {
   assert.deepEqual([s1.nudge.level, s1.nudge.countdown], [2, 10]);
   S = MT.newMeter(); t = T; const g = [];
   for (let i = 0; i < 3; i++) { const r = runUntilNudge(S, settings({ strictness: 'gentle' }), t); g.push(r.nudge.level); t = r.t; }
-  assert.deepEqual(g, [1, 1, 1]);
+  assert.deepEqual(g, [1, 1, 2]);
 });
 
 test('private windows: the normal windows\' nudges and feed time today count, so switching is not a fresh start', () => {
@@ -596,10 +611,13 @@ test('response map: responses are told apart by behaviour, and the map is consis
     assert.ok(N.GENES[g] && N.GENES[g].map(String).indexOf(v) >= 0, n.id + ' ' + n.gene);
   }
   assert.equal(PO.CONTEXTS.length, P.CONTEXTS);
-  // gentle never rests or locks
+  // gentle steps up after a tune-out, and rests after 4 tune-outs (instead of 3)
   const h = PO.newSiteHist(), now = 1e12; h.tuned = [now - 1000, now - 2000, now - 3000];
   const pl = PO.plan({ level: 1 }, { state: 'habituated' }, h, { strictness: 'gentle' }, now, 'd');
-  assert.equal(pl.rest, 0); assert.equal(pl.level, 1);
+  assert.equal(pl.rest, 0); assert.equal(pl.level, 2); assert.equal(pl.typed, true);
+  h.tuned.push(now - 4000);
+  const pl2 = PO.plan({ level: 1 }, { state: 'habituated' }, h, { strictness: 'gentle' }, now, 'd');
+  assert.equal(pl2.rest, 10);
 });
 
 test('migration: v0.4 answers become examples with the page shape of the minute before', () => {

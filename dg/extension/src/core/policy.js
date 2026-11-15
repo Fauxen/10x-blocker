@@ -107,20 +107,23 @@
       excludePrimary: [], noBreakChip: false, soften: false, rest: 0, rules: [] };
     if (ctx.state !== 'fresh') {
       p.allowAck = false; p.rules.push('rule-no-free-dismiss');
-      if (st.strictness !== 'gentle') p.level = Math.max(2, p.level);
+      p.level = Math.max(2, p.level);
     }
     if (ctx.state === 'habituated') {
       if (h && h.lastKind) p.excludeKinds.push(h.lastKind);
       p.requireAfter = true;
       p.rules.push('rule-switch');
     }
-    if (h && h.tuned.length >= T.typedAfterTunes && st.strictness !== 'gentle') { p.typed = true; p.rules.push('rule-typed'); }
+    const typedTunes = st && st.strictness === 'gentle' ? T.typedAfterTunes + 1 : T.typedAfterTunes;
+    if (h && h.tuned.length >= typedTunes) { p.typed = true; p.rules.push('rule-typed'); }
     // a break is offered as a way out only on a fresh site, and only once an hour (rule-break-budget)
     if (ctx.state !== 'fresh' || (base.breaks || 0) >= T.breaksPerHour) { p.excludePrimary.push('break'); p.noBreakChip = true; p.rules.push('rule-break-budget'); }
     if (ctx.state === 'back') p.rules.push('rule-relapse');
     const tunesHour = h ? h.tuned.filter((t) => now - t <= U.HOUR).length : 0;
-    const cameBack = !!h && ctx.state === 'back' && h.backs.length >= T.restAfterBacks;
-    if (h && st.strictness !== 'gentle' && (cameBack || tunesHour >= T.restAfterTunes)) {
+    const restTunes = st && st.strictness === 'strict' ? 2 : st && st.strictness === 'gentle' ? 4 : T.restAfterTunes;
+    const restBacks = st && st.strictness === 'gentle' ? 3 : T.restAfterBacks;
+    const cameBack = !!h && ctx.state === 'back' && h.backs.length >= restBacks;
+    if (h && (cameBack || tunesHour >= restTunes)) {
       // the length grows with closures today on ANY site, so hopping from one feed to the next does not start each one
       // again at 10 minutes
       p.rest = T.restMin[Math.min(T.restMin.length - 1, Math.max(h.rests.length, base.restsToday || 0))];

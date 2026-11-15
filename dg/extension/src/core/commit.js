@@ -22,12 +22,18 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (U) {
   'use strict';
 
+  const PRESETS = {
+    gentle: { limitMin: 8, budgetMin: 45, snoozeMin: 5, overridesPerHour: 3, useWaits: true },
+    standard: { limitMin: 5, budgetMin: 30, snoozeMin: 5, overridesPerHour: 2, useWaits: true },
+    strict: { limitMin: 3, budgetMin: 15, snoozeMin: 3, overridesPerHour: 1, useWaits: true }
+  };
+
   const SPEC = {
-    limitMin: { def: 5, type: 'int', min: 2, max: 20, laxer: 'up' },
+    limitMin: { def: 5, type: 'int', min: 2, max: 8, laxer: 'up' },
     strictness: { def: 'standard', type: 'enum', values: ['gentle', 'standard', 'strict'], laxer: 'down' },
-    snoozeMin: { def: 5, type: 'int', min: 2, max: 10, laxer: 'up' },
-    overridesPerHour: { def: 2, type: 'int', min: 1, max: 4, laxer: 'up' },
-    budgetMin: { def: 30, type: 'int', min: 5, max: 240, laxer: 'up' },
+    snoozeMin: { def: 5, type: 'int', min: 2, max: 5, laxer: 'up' },
+    overridesPerHour: { def: 2, type: 'int', min: 1, max: 3, laxer: 'up' },
+    budgetMin: { def: 30, type: 'int', min: 15, max: 45, laxer: 'up' },
     useWaits: { def: true, type: 'bool', laxer: 'off' },
     askIntent: { def: true, type: 'bool', laxer: 'off' },
     cooloffMin: { def: 10, type: 'enum', values: [10, 60, 1440], laxer: 'down' },
@@ -129,6 +135,16 @@
   // moment (opts.hot, worked out by the caller from recent nudges, rests and the meter).
   function waitMs(C, opts) { return Math.max(C.settings.cooloffMin * U.MIN, opts && opts.hot ? HOT_MIN * U.MIN : 0); }
 
+  function applyPreset(C, mode, explicit) {
+    const p = PRESETS[mode];
+    if (!p) return;
+    for (const k of Object.keys(p)) {
+      if (explicit && k in explicit) continue;
+      C.settings[k] = p[k];
+      delete C.pending[k];
+    }
+  }
+
   // Returns { applied: [keys], delayed: [{key, value, applyAt, hot}] }
   function propose(C, patch, now, opts) {
     const out = { applied: [], delayed: [] }, hot = !!(opts && opts.hot);
@@ -154,6 +170,7 @@
         out.delayed.push({ key, value: to, applyAt: now + wait, hot });
       } else {
         C.settings[key] = to; delete C.pending[key]; out.applied.push(key);
+        if (key === 'strictness') applyPreset(C, to, patch);
       }
     }
     return out;
@@ -181,7 +198,10 @@
       if (C.pending[key].applyAt > now) continue;
       if (C.pending[key].forget || C.pending[key].reset) { /* the caller forgets the site, or resets (see background.js) */ }
       else if (Array.isArray(C.pending[key].remove)) { const rm = C.pending[key].remove; C.settings[key] = (C.settings[key] || []).filter((x) => rm.indexOf(x) < 0); }
-      else C.settings[key] = C.pending[key].value;
+      else {
+        C.settings[key] = C.pending[key].value;
+        if (key === 'strictness') applyPreset(C, C.settings[key], C.pending);
+      }
       delete C.pending[key]; applied.push(key);
     }
     const pp = C.pause.pending;
@@ -253,7 +273,7 @@
   }
   function recordOffer(C, site, now) { C.offers.push(now); if (!C.intents[site]) setIntent(C, site, 'dismiss', now); }
 
-  return { SPEC, HOT_MIN, QUICK_PAUSE, OUT_KEEP_MIN, BREAK_CHOICES, sanitize, defaults, clampSettings, blocked, blurred, bareHost, isLaxer, newCommit, propose, proposeForget, proposeReset, cancel, tick,
+  return { PRESETS, SPEC, HOT_MIN, QUICK_PAUSE, OUT_KEEP_MIN, BREAK_CHOICES, sanitize, defaults, clampSettings, blocked, blurred, bareHost, isLaxer, newCommit, applyPreset, propose, proposeForget, proposeReset, cancel, tick,
     freeLeft, freeAllowance, spendFree, startBreak,
     requestPause, resume, isPaused, quickPausesLeft, setIntent, intentOf, breakOver, endBreak, shouldOfferIntent, recordOffer };
 });
