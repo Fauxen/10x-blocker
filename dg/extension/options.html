@@ -35,9 +35,6 @@
         <button type="button" id="strictPendingCancel">Cancel</button>
       </div>
     </div>
-    <label class="choice"><input type="checkbox" id="askIntent"><span><b>Ask what a visit is for when I open a site that tends to become a feed</b></span></label>
-    <label class="choice"><input type="checkbox" id="askQuestions"><span><b>Let 10x Blocker ask “is this on purpose?” when it is unsure</b><br><span class="muted small">At most 3 times a day.</span></span></label>
-    <label class="choice"><input type="checkbox" id="youtubeHint"><span><b>Use YouTube’s video categories</b></span></label>
   </section>
 
   <section class="card">
@@ -65,8 +62,7 @@
 
   <section class="card">
     <h2>Pictures</h2>
-    <label class="choice"><input type="checkbox" id="shieldAdult"><span><b>Blur adult pictures and keep SafeSearch on</b></span></label>
-    <p class="muted small">Always blur the pictures on these sites too:</p>
+    <p class="muted small">Adult sites, NSFW posts, and adult searches are blurred automatically, and SafeSearch stays on. Always blur the pictures on these sites too:</p>
     <div id="blurChips" class="chips-list"></div>
     <div class="row"><input type="text" id="blurAdd" placeholder="example.com"><button id="blurAddBtn">Add</button></div>
     <span id="blurNote" class="small muted"></span>
@@ -115,6 +111,7 @@
       <button id="resetLearning" class="danger">Reset what it learned</button>
       <button id="wipe" class="danger">Delete all data</button>
     </div>
+    <span id="privacyNote" class="small muted" aria-live="polite"></span>
   </section>
   <p class="small muted" id="tipLine" hidden>10x Blocker is free and has no ads. <a id="tipLink" target="_blank" rel="noopener noreferrer" hidden>Support it ♥</a><span id="tipSep" hidden> · </span><a id="shareLink" target="_blank" rel="noopener noreferrer" hidden>Tell a friend</a></p>
 </main>

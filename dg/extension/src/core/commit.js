@@ -23,9 +23,9 @@
   'use strict';
 
   const PRESETS = {
-    gentle: { limitMin: 8, budgetMin: 45, snoozeMin: 5, overridesPerHour: 3, useWaits: true },
-    standard: { limitMin: 5, budgetMin: 30, snoozeMin: 5, overridesPerHour: 2, useWaits: true },
-    strict: { limitMin: 3, budgetMin: 15, snoozeMin: 3, overridesPerHour: 1, useWaits: true }
+    gentle: { limitMin: 8, budgetMin: 45, snoozeMin: 5, overridesPerHour: 3, useWaits: true, askIntent: true, askQuestions: true, youtubeHint: true, shieldAdult: true },
+    standard: { limitMin: 5, budgetMin: 30, snoozeMin: 5, overridesPerHour: 2, useWaits: true, askIntent: true, askQuestions: true, youtubeHint: true, shieldAdult: true },
+    strict: { limitMin: 3, budgetMin: 15, snoozeMin: 3, overridesPerHour: 1, useWaits: true, askIntent: true, askQuestions: true, youtubeHint: true, shieldAdult: true }
   };
 
   const SPEC = {
@@ -37,8 +37,8 @@
     useWaits: { def: true, type: 'bool', laxer: 'off' },
     askIntent: { def: true, type: 'bool', laxer: 'off' },
     cooloffMin: { def: 10, type: 'enum', values: [10, 60, 1440], laxer: 'down' },
-    askQuestions: { def: true, type: 'bool', laxer: 'none' },
-    youtubeHint: { def: true, type: 'bool', laxer: 'none' },
+    askQuestions: { def: true, type: 'bool', laxer: 'off' },
+    youtubeHint: { def: true, type: 'bool', laxer: 'off' },
     plan: { def: '', type: 'text', max: 140, laxer: 'none' },
     // sites you never want to drift on: adding one is instant, removing one waits out the cooling-off
     blockList: { def: [], type: 'list', max: 50, laxer: 'remove' },
@@ -158,8 +158,9 @@
         if (added.length) { C.settings[key] = from.concat(added).slice(0, SPEC[key].max); out.applied.push(key); }
         if (removed.length && wait > 0) {
           const pend = C.pending[key] && Array.isArray(C.pending[key].remove) ? C.pending[key].remove : [];
-          C.pending[key] = { remove: Array.from(new Set(pend.concat(removed))), value: removed.join(', '), applyAt: now + wait, hot };
-          out.delayed.push({ key, value: removed, applyAt: now + wait, hot });
+          const allRemoved = Array.from(new Set(pend.concat(removed)));
+          C.pending[key] = { remove: allRemoved, value: allRemoved.join(', '), applyAt: now + wait, hot };
+          out.delayed.push({ key, value: allRemoved, applyAt: now + wait, hot });
         } else if (removed.length) { C.settings[key] = C.settings[key].filter((x) => removed.indexOf(x) < 0); if (!added.length) out.applied.push(key); }
         if (!removed.length) delete C.pending[key];
         continue;

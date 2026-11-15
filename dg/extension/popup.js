@@ -1,13 +1,16 @@
 const $ = (id) => document.getElementById(id);
 const ask = (msg) => new Promise((res) => chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; res(r || null); }));
 let tab = null, connected = false, connMsg = '', ping = null;
-const NAMES = { limitMin: 'Nudge after', strictness: 'Strictness', snoozeMin: '“Keep going” length', overridesPerHour: '“Keep going” per hour',
+const NAMES = { limitMin: 'Nudge after', strictness: 'Preset', snoozeMin: '“Keep going” length', overridesPerHour: '“Keep going” per hour',
   budgetMin: 'Daily feed budget', useWaits: 'Repeat “Got it” waits', askIntent: 'Ask what a visit is for', cooloffMin: 'Cooling-off', pause: 'Pause',
   shieldAdult: 'Blur adult sites', reset: 'Reset what it learned' };
+const PRESET_LABELS = { gentle: 'Gentle', standard: 'Standard', strict: 'Strict' };
+const fmtPopVal = (k, v) => k === 'strictness' ? (PRESET_LABELS[v] || v) : v === false ? 'off' : v === true ? 'on' : v;
 const HOT = 'You asked right after a nudge, so the cooling-off is an hour this time';
 const bareHost = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/\.+$/, '').replace(/^www\./, ''); } catch (e) { return ''; } };
 
 const fmtTime = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const fmtShortDay = (key) => new Date(key + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
 const mins = (s) => Math.round(s / 60);
 
 async function checkTab() {
@@ -23,10 +26,13 @@ async function checkTab() {
 
 function render(s) {
   const tl = $('tabline');
+  const onWeb = !!(tab && /^https?:/.test(tab.url || ''));
   if (s.paused) { tl.textContent = 'Paused until ' + fmtTime(s.pauseUntil) + '.'; tl.className = 'status warn'; }
   else if (!connected) { tl.textContent = connMsg; tl.className = 'status warn'; }
   else if (tab && tab.incognito) { tl.textContent = 'Private window: nothing here is saved.'; tl.className = 'status ok'; }
   else { tl.textContent = 'Watching this tab.'; tl.className = s.tab && s.tab.ago < 30 ? 'status ok' : 'status'; }
+  $('drifting').disabled = !onWeb;
+  $('focused').disabled = !onWeb;
 
   const pct = Math.min(100, Math.round((s.meter.value / s.meter.limit) * 100));
   $('meterBar').style.width = pct + '%';
@@ -47,9 +53,14 @@ function render(s) {
   // the day's free time: breaks, "Keep going", pauses and the like all come out of it
   if (s.free) {
     if (s.free.left <= 0) parts.push('today’s free time is used up');
-    document.querySelectorAll('[data-break]').forEach((b) => { const m = Number(b.getAttribute('data-break')); b.disabled = s.free.breaks.indexOf(m) < 0; b.title = b.disabled ? 'Not enough free time left today' : ''; });
+    document.querySelectorAll('[data-break]').forEach((b) => {
+      const m = Number(b.getAttribute('data-break')), noFree = s.free.breaks.indexOf(m) < 0;
+      b.disabled = !onWeb || noFree;
+      b.title = !onWeb ? 'Open a web page first' : noFree ? 'Not enough free time left today' : '';
+    });
   }
-  $('todayLine').textContent = parts.join(' · ');
+  const baseTodayLine = parts.join(' · ');
+  $('todayLine').textContent = baseTodayLine;
   const wk = $('week'); wk.textContent = '';
   const under = s.week.filter((d) => d.used && d.under).length, usedDays = s.week.filter((d) => d.used).length;
   s.week.forEach((d, i) => {
@@ -57,7 +68,10 @@ function render(s) {
     e.textContent = new Date(d.key + 'T12:00').toLocaleDateString([], { weekday: 'narrow' });
     if (d.used) e.className = d.under ? 'under' : 'over';
     if (i === s.week.length - 1) e.classList.add('today');
-    e.title = d.used ? d.key + ': ' + d.driftMin + ' min of feeds' : d.key + ': no data';
+    const summary = fmtShortDay(d.key) + ': ' + (d.used ? Math.round(d.driftMin) + ' min of feeds' : 'no feeds recorded');
+    e.title = summary;
+    e.addEventListener('mouseenter', () => { $('todayLine').textContent = summary; });
+    e.addEventListener('mouseleave', () => { $('todayLine').textContent = baseTodayLine; });
     wk.appendChild(e);
   });
   wk.title = usedDays ? under + ' of ' + usedDays + ' days within budget' : '';
@@ -65,16 +79,17 @@ function render(s) {
   $('pause').hidden = s.paused; $('resume').hidden = !s.paused;
   $('pause').textContent = s.free && s.free.left <= 0 ? 'Pause 15 min (waits an hour: free time used up)' : s.quickLeft > 0 ? 'Pause 15 min (' + s.quickLeft + ' left today)' : 'Pause 15 min (waits for cooling-off)';
   const pend = $('pending'); pend.textContent = '';
-  const items = Object.keys(s.pending).map((k) => ({ k, at: s.pending[k].applyAt, v: s.pending[k].value }));
+  const items = Object.keys(s.pending).map((k) => ({ k, at: s.pending[k].applyAt, v: s.pending[k].value, rm: s.pending[k].remove }));
   if (s.pausePending) items.push({ k: 'pause', at: s.pausePending.applyAt, v: s.pausePending.minutes + ' min' });
   for (const x of items) {
     const row = document.createElement('div');
     const label = document.createElement('span');
     label.textContent = x.k.startsWith('forget:') ? 'Forget ' + x.k.slice(7) + ' at ' + fmtTime(x.at)
-      : x.k === 'blockList' ? 'Unblock ' + [].concat(x.v).join(', ') + ' at ' + fmtTime(x.at)
-      : x.k === 'blurList' ? 'Stop blurring ' + [].concat(x.v).join(', ') + ' at ' + fmtTime(x.at)
+      : x.k === 'blockList' ? 'Unblock ' + [].concat(x.rm || x.v).join(', ') + ' at ' + fmtTime(x.at)
+      : x.k === 'blurList' ? 'Stop blurring ' + [].concat(x.rm || x.v).join(', ') + ' at ' + fmtTime(x.at)
       : x.k === 'reset' ? 'Reset what it learned at ' + fmtTime(x.at)
-      : (NAMES[x.k] || x.k) + ' → ' + (x.v === false ? 'off' : x.v === true ? 'on' : x.v) + ' at ' + fmtTime(x.at);
+      : x.k === 'strictness' && s.strictness ? 'Preset: ' + fmtPopVal('strictness', s.strictness) + ' → ' + fmtPopVal('strictness', x.v) + ' at ' + fmtTime(x.at)
+      : (NAMES[x.k] || x.k) + ' → ' + fmtPopVal(x.k, x.v) + ' at ' + fmtTime(x.at);
     const c = document.createElement('a'); c.textContent = 'cancel';
     c.addEventListener('click', async () => { await ask({ type: 'settings:cancel', key: x.k }); refresh(); });
     row.append(label, c); pend.appendChild(row);

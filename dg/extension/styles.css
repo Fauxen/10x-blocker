@@ -136,6 +136,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .seg button { flex: 1; border: 0; border-radius: 0; padding: 8px 14px; font-weight: 500; text-align: center; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.on { background: var(--accent-strong); color: var(--accent-ink); font-weight: 600; }
+.seg button.waiting { background: var(--accent-soft); color: var(--accent-hi); }
 .preset-box { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 6px; }
 .preset-lead { margin: 0 0 8px; font-size: 13px; color: var(--ink); }
 .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; }
@@ -165,9 +166,11 @@ pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; 
 details.card > summary { cursor: pointer; list-style: revert; }
 details.card[open] > summary { margin-bottom: 10px; }
 details.card h2 { margin-top: 14px; }
-input#blockList, input#blockAdd { width: 100%; }
+input#blockList { width: 100%; }
+.row > input#blockAdd, .row > input#blurAdd { flex: 1; min-width: 180px; }
 .chips-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .chips-list span { display: inline-flex; gap: 6px; align-items: center; padding: 3px 4px 3px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 12px; }
+.chips-list span.pending { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-hi); }
 .chips-list span button { padding: 0 6px; border: 0; background: transparent; color: var(--muted); }
 .ctxgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 @media (max-width: 640px) { .ctxgrid { grid-template-columns: 1fr; } }

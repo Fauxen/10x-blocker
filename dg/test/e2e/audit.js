@@ -153,8 +153,12 @@ async function section(name, fn) {
     check('onboarding', 'it says what is sent, right under the button', /one small anonymous report/.test(await p.locator('#startCard').innerText()));
     await p.$$eval('details', (ds) => ds.forEach((d) => { d.open = true; })); // the detailed options are folded away
     await p.locator('input[name=strictness][value=strict]').check();
-    await p.fill('#plan', 'stand up and open my notes'); await p.fill('#blockList', 'example.com, test.org');
-    await p.click('#start'); await sleep(500);
+    await p.fill('#plan', 'stand up and open my notes');
+    await p.fill('#blockList', 'notasite, test.org');
+    await p.click('#startBottom'); await sleep(200);
+    check('onboarding', 'a non-domain in the setup block list is refused with a note rather than silently dropped', /does not look like a site name/.test(await p.locator('#blockNote').innerText()));
+    await p.fill('#blockList', 'example.com, test.org');
+    await p.click('#startBottom'); await sleep(500);
     const { s } = await settings();
     const want = { strictness: 'strict', limitMin: 3, budgetMin: 15, snoozeMin: 3, overridesPerHour: 1, cooloffMin: 10 };
     const bad = Object.keys(want).filter((k) => s[k] !== want[k]);
@@ -173,46 +177,49 @@ async function section(name, fn) {
     const save = async () => { await p.click('#save'); await sleep(500); return p.locator('#saveNote').innerText(); };
     // stricter: all at once, with live preview before Save
     await p.click('#strictness button[data-v=strict]'); await p.fill('#plan', 'drink water');
-    await p.setChecked('#askQuestions', false); await p.setChecked('#youtubeHint', false);
     const preview1 = await p.locator('#saveNote').innerText();
     check('settings', 'before Save, the note previews what will change and says it applies on Save', /Applies on Save/.test(preview1) && /Standard.*→.*Strict/.test(preview1), preview1);
     let note = await save(), st = await settings();
-    const strict = { limitMin: 3, strictness: 'strict', snoozeMin: 3, overridesPerHour: 1, budgetMin: 15, cooloffMin: 10, plan: 'drink water', askQuestions: false, youtubeHint: false };
+    const strict = { limitMin: 3, strictness: 'strict', snoozeMin: 3, overridesPerHour: 1, budgetMin: 15, cooloffMin: 10, plan: 'drink water', askIntent: true, askQuestions: true, youtubeHint: true, shieldAdult: true };
     let bad = Object.keys(strict).filter((k) => st.s[k] !== strict[k]);
     check('settings', 'stricter preset (syncing limit, keep-going length/count, budget) and neutral changes apply at once', !bad.length && !Object.keys(st.pending).length && /Applied now/.test(note), { bad, note, pending: st.pending });
     await p.reload(); await sleep(500);
     const shown = await p.evaluate(() => ({ strictness: document.querySelector('#strictness button.on').getAttribute('data-v'),
       pLimit: document.getElementById('pLimit').textContent, pBudget: document.getElementById('pBudget').textContent,
-      plan: document.getElementById('plan').value, askQuestions: document.getElementById('askQuestions').checked, youtubeHint: document.getElementById('youtubeHint').checked }));
-    check('settings', 'after reopening the page every field and preset summary shows what was saved', shown.strictness === 'strict' && /3 min/.test(shown.pLimit) && /15 min/.test(shown.pBudget) && shown.plan === 'drink water' && shown.askQuestions === false && shown.youtubeHint === false, shown);
-    // stepping back: each one waits out the 10-minute cooling-off, and no cooling-off dropdown or "looser" wording is on the page
-    check('settings', 'no cooling-off dropdown and no "looser" wording on the page', !(await p.locator('#cooloffMin').count()) && !/looser|loser/i.test(await p.locator('body').innerText()));
-    await p.click('#strictness button[data-v=gentle]'); await p.setChecked('#askIntent', false);
-    await p.setChecked('#shieldAdult', false);
-    await p.setChecked('#askQuestions', true); await p.fill('#plan', 'open my notes');
+      plan: document.getElementById('plan').value }));
+    check('settings', 'after reopening the page every field and preset summary shows what was saved', shown.strictness === 'strict' && /3 min/.test(shown.pLimit) && /15 min/.test(shown.pBudget) && shown.plan === 'drink water', shown);
+    // stepping back: waits out the 10-minute cooling-off, and no cooling-off dropdown, loose checkboxes, or "looser" wording on the page
+    check('settings', 'no cooling-off dropdown, loose detector/shield checkboxes, or "looser" wording on the page',
+      !(await p.locator('#cooloffMin, #askIntent, #askQuestions, #youtubeHint, #shieldAdult').count()) && !/looser|loser/i.test(await p.locator('body').innerText()));
+    await p.click('#strictness button[data-v=gentle]');
+    await p.fill('#plan', 'open my notes');
     const preview2 = await p.locator('#saveNote').innerText();
     check('settings', 'before Save, stepping back previews the cooling-off wait and from → to values', /Waits 10 min on Save/.test(preview2) && /Strict.*→.*Gentle/.test(preview2), preview2);
     note = await save(); st = await settings();
-    const lax = ['strictness', 'askIntent', 'shieldAdult'];
+    const lax = ['strictness'];
     const notWaiting = lax.filter((k) => !st.pending[k]);
     check('settings', 'stepping back waits for the cooling-off instead of applying', !notWaiting.length && st.s.limitMin === 3 && st.s.strictness === 'strict', { notWaiting, note });
     const waitOk = lax.every((k) => !st.pending[k] || Math.abs(st.pending[k].applyAt - Date.now() - 10 * 60000) < 120000);
     check('settings', 'the wait is the built-in 10-minute cooling-off', waitOk);
-    check('settings', 'neutral changes (quick questions, plan) still apply at once', st.s.askQuestions === true && st.s.plan === 'open my notes');
-    check('settings', 'the save note and inline preset banner say what waits (from → to) and until when', /waits until/.test(note) && /Strict.*→.*Gentle/.test(note) && !(await p.locator('#strictPending').isHidden()), note);
+    check('settings', 'neutral changes (plan) still apply at once', st.s.plan === 'open my notes');
+    check('settings', 'the save note, waiting button badge, and inline preset banner show what waits and until when',
+      /waits until/.test(note) && /Strict.*→.*Gentle/.test(note) && !(await p.locator('#strictPending').isHidden()) && /waiting/.test(await p.locator('#strictness button[data-v=gentle]').innerText()), note);
     const rows = await p.locator('#pendingList .item').allInnerTexts();
     check('settings', 'the waiting list shows a row per waiting change, with readable from → to names', rows.length === lax.length && rows.every((r) => !/^[a-z]+[A-Z]/.test(r) && /→/.test(r)), rows);
-    const row = p.locator('#pendingList .item', { hasText: 'Ask what a visit is for' });
-    await row.locator('button').click(); await sleep(400); st = await settings();
-    check('settings', 'Cancel on a waiting change removes it', !st.pending.askIntent && st.s.askIntent === true);
-    // block list
+    await p.click('#strictPendingCancel'); await sleep(400); st = await settings();
+    check('settings', 'Cancel on a waiting change removes it', !st.pending.strictness && st.s.strictness === 'strict');
+    await p.click('#strictness button[data-v=gentle]'); await save();
+    // block list (including Enter key and accurate removal name when multiple sites exist)
+    await p.fill('#blockAdd', 'keep.com'); await p.locator('#blockAdd').press('Enter'); await sleep(400);
     await p.fill('#blockAdd', 'audit.com'); await p.click('#blockAddBtn'); await sleep(400);
     st = await settings();
-    check('settings', 'adding a site to the block list is instant and shows as a chip', st.s.blockList.includes('audit.com') && /audit\.com/.test(await p.locator('#blockChips').innerText()));
+    check('settings', 'adding a site to the block list (by Enter or Add button) is instant and shows as a chip', st.s.blockList.includes('keep.com') && st.s.blockList.includes('audit.com') && /audit\.com/.test(await p.locator('#blockChips').innerText()));
     await p.fill('#blockAdd', 'notasite'); await p.click('#blockAddBtn'); await sleep(300);
     check('settings', 'a block-list entry that is not a site name is refused with a note', /does not look like/.test(await p.locator('#blockNote').innerText()));
     await p.locator('#blockChips span', { hasText: 'audit.com' }).locator('button').click(); await sleep(400); st = await settings();
-    check('settings', 'taking a site off the block list waits out the cooling-off', st.s.blockList.includes('audit.com') && st.pending.blockList && /comes off/.test(await p.locator('#blockNote').innerText()));
+    const pendBlockRow = (await p.locator('#pendingList .item').allInnerTexts()).find((r) => /Take off the block list/.test(r)) || '';
+    check('settings', 'taking a site off the block list waits out the cooling-off and names the removed site (not the kept one)',
+      st.s.blockList.includes('audit.com') && st.pending.blockList && /comes off/.test(await p.locator('#blockNote').innerText()) && /audit\.com/.test(pendBlockRow) && !/keep\.com/.test(pendBlockRow), { pendBlockRow });
     // forgetting sites it learned
     await S(() => { ST.learner.personal.site['drift-audit.com'] = 1.2; ST.learner.personal.site['fine-audit.com'] = -1; touch('learner'); });
     await p.reload(); await sleep(500);
@@ -226,7 +233,7 @@ async function section(name, fn) {
     // time passes: everything waiting applies
     await S(() => run((s) => { tickCommit(s, Date.now() + 61 * 60000); touch('commit'); }));
     st = await settings();
-    check('settings', 'after the cooling-off the looser preset and its rules apply', st.s.limitMin === 8 && st.s.budgetMin === 45 && st.s.strictness === 'gentle' && st.s.cooloffMin === 10 && st.s.useWaits === true && st.s.shieldAdult === false && !st.s.blockList.includes('audit.com') && !Object.keys(st.pending).length, st);
+    check('settings', 'after the cooling-off the looser preset and its rules apply', st.s.limitMin === 8 && st.s.budgetMin === 45 && st.s.strictness === 'gentle' && st.s.cooloffMin === 10 && st.s.useWaits === true && st.s.shieldAdult === true && !st.s.blockList.includes('audit.com') && st.s.blockList.includes('keep.com') && !Object.keys(st.pending).length, st);
     check('settings', 'after the cooling-off the forgotten site is gone', await S(() => !('drift-audit.com' in ST.learner.personal.site)));
     // the daily report: no switch, no server box, and it goes regardless of anything an old copy saved
     await p.reload(); await sleep(500);
@@ -680,7 +687,7 @@ async function section(name, fn) {
   // ================================================================ 9. the ways round the rules
   await section('loopholes', async () => {
     const A = 'loopholes';
-    await S(() => run((s) => { s.commit.pending = {}; Object.assign(s.commit.settings, { cooloffMin: 10, limitMin: 5, strictness: 'standard' }); s.meter.nudges = []; s.meter.rest = {}; s.meter.meter = 0; s.meter.lastDrift = null; touch('commit', 'meter'); }));
+    await S(() => run((s) => { s.commit.pending = {}; s.commit.free = { day: '', usedSec: 0, log: [] }; Object.assign(s.commit.settings, { cooloffMin: 10, limitMin: 5, strictness: 'standard' }); s.meter.nudges = []; s.meter.rest = {}; s.meter.meter = 0; s.meter.lastDrift = null; touch('commit', 'meter'); }));
     const p = await ctx.newPage(); await p.goto(EXTURL + 'options.html'); await sleep(500);
     await p.click('#strictness button[data-v=gentle]');
     await p.click('#save'); await sleep(500);

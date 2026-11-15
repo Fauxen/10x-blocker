@@ -1,7 +1,25 @@
 const $ = (id) => document.getElementById(id);
 const ask = (msg) => new Promise((res) => chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; res(r || null); }));
 
+function badSiteToken(raw) {
+  for (const x of String(raw || '').split(/[\s,]+/)) {
+    let h = x.trim().toLowerCase();
+    if (!h) continue;
+    try { if (/^[a-z]+:\/\//.test(h)) h = new URL(h).hostname; } catch (e) { return x; }
+    h = h.replace(/^www\./, '').replace(/\/.*$/, '');
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(h)) return x;
+  }
+  return '';
+}
+
 async function start() {
+  const bad = badSiteToken($('blockList').value);
+  if (bad) {
+    const msg = '“' + bad + '” does not look like a site name (use example.com).';
+    $('blockNote').textContent = msg; $('note').textContent = msg; $('blockList').focus();
+    return;
+  }
+  $('blockNote').textContent = ''; $('note').textContent = '';
   const patch = {
     strictness: (document.querySelector('input[name=strictness]:checked') || {}).value || 'standard',
     plan: $('plan').value, blockList: $('blockList').value
@@ -45,4 +63,7 @@ async function start() {
   main.appendChild(done);
 }
 $('start').addEventListener('click', start);
+$('startBottom').addEventListener('click', start);
+$('blockList').addEventListener('input', () => { $('blockNote').textContent = ''; });
+$('blockList').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); start(); } });
 $('privacy').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('transparency.html') }));

@@ -61,7 +61,6 @@ function fill(v, keepNote) {
   view = v;
   const s = v.settings;
   strict = s.strictness; paintStrict();
-  for (const k of ['askIntent', 'askQuestions', 'youtubeHint', 'shieldAdult']) $(k).checked = !!s[k];
   $('plan').value = s.plan || '';
   renderPending(); renderLearned(); renderBlock(); renderBlur();
   if (!keepNote) previewDiff();
@@ -70,9 +69,11 @@ function fill(v, keepNote) {
 function renderSiteList(key, boxId, noteId, empty) {
   const box = $(boxId); box.textContent = '';
   const list = view.settings[key] || [];
+  const removing = (view.pending && view.pending[key] && view.pending[key].remove) || [];
   if (!list.length) box.append(el('span', 'small muted', empty));
   for (const site of list) {
-    const chip = el('span', '', site);
+    const waiting = removing.indexOf(site) >= 0;
+    const chip = el('span', waiting ? 'pending' : '', waiting ? site + ' (waiting)' : site);
     const x = el('button', '', '×'); x.setAttribute('aria-label', 'Remove ' + site);
     x.addEventListener('click', async () => {
       const r = await ask({ type: 'settings:set', patch: { [key]: list.filter((y) => y !== site) } });
@@ -86,17 +87,24 @@ function renderSiteList(key, boxId, noteId, empty) {
 function renderBlock() { renderSiteList('blockList', 'blockChips', 'blockNote', 'Nothing blocked.'); }
 function renderBlur() { renderSiteList('blurList', 'blurChips', 'blurNote', 'No sites yet.'); }
 function paintStrict() {
-  document.querySelectorAll('#strictness button').forEach((b) => b.classList.toggle('on', b.getAttribute('data-v') === strict));
+  const ps = view && view.pending && view.pending.strictness;
+  document.querySelectorAll('#strictness button').forEach((b) => {
+    const v = b.getAttribute('data-v'), info = PRESET_INFO[v] || PRESET_INFO.standard;
+    const isWait = !!(ps && ps.value === v && strict !== v);
+    b.classList.toggle('on', v === strict);
+    b.classList.toggle('waiting', isWait);
+    b.textContent = isWait ? info.label + ' (waiting)' : info.label;
+  });
   const info = PRESET_INFO[strict] || PRESET_INFO.standard;
   $('strictHint').textContent = info.hint;
   $('pLimit').textContent = info.limit;
   $('pBudget').textContent = info.budget;
   $('pKeep').textContent = info.keep;
   $('pRest').textContent = info.rest;
-  const ps = view && view.pending && view.pending.strictness;
   $('strictPending').hidden = !ps;
   if (ps) {
-    $('strictPendingText').textContent = 'Waiting: ' + fmtChange('strictness', view.settings.strictness, ps.value) + ' at ' + fmtTime(ps.applyAt) + (ps.hot ? HOT_NOTE : '');
+    const toLabel = (PRESET_INFO[ps.value] && PRESET_INFO[ps.value].label) || ps.value;
+    $('strictPendingText').textContent = 'Switching to ' + toLabel + ' at ' + fmtTime(ps.applyAt) + (ps.hot ? HOT_NOTE : '');
   }
 }
 function renderPending() {
@@ -107,7 +115,7 @@ function renderPending() {
     const row = el('div', 'item'), pk = view.pending[k], cur = view.settings[k];
     const label = (k.startsWith('forget:') ? 'Forget what it learned about ' + k.slice(7) + ' (a site you drift on, so this waits out your cooling-off) at ' + fmtTime(pk.applyAt)
       : k === 'reset' ? 'Reset everything it learned at ' + fmtTime(pk.applyAt)
-      : k === 'blockList' || k === 'blurList' ? (NAMES[k] || k) + ': ' + (Array.isArray(cur) ? cur.filter((x) => !(pk.value || []).includes(x)).join(', ') || fmtVal(k, pk.value) : fmtVal(k, pk.value)) + ' at ' + fmtTime(pk.applyAt)
+      : k === 'blockList' || k === 'blurList' ? (NAMES[k] || k) + ' → ' + (Array.isArray(pk.remove) ? pk.remove.join(', ') : fmtVal(k, pk.value)) + ' at ' + fmtTime(pk.applyAt)
       : fmtChange(k, cur, pk.value) + ' at ' + fmtTime(pk.applyAt)) + (pk.hot ? HOT_NOTE : '');
     row.append(el('span', '', label));
     const c = el('button', '', 'Cancel');
@@ -132,8 +140,7 @@ function renderLearned() {
 function collect() {
   return {
     strictness: strict,
-    askIntent: $('askIntent').checked, askQuestions: $('askQuestions').checked, youtubeHint: $('youtubeHint').checked,
-    shieldAdult: $('shieldAdult').checked, plan: $('plan').value
+    plan: $('plan').value
   };
 }
 
@@ -157,10 +164,8 @@ async function load(keepNote) { const v = await ask({ type: 'settings:get' }); i
 
 document.querySelectorAll('#strictness button').forEach((b) => b.addEventListener('click', () => { strict = b.getAttribute('data-v'); paintStrict(); previewDiff(); }));
 $('strictPendingCancel').addEventListener('click', async () => { await ask({ type: 'settings:cancel', key: 'strictness' }); load(); });
-for (const id of ['askIntent', 'askQuestions', 'youtubeHint', 'shieldAdult', 'plan']) {
-  $(id).addEventListener('input', previewDiff);
-  $(id).addEventListener('change', previewDiff);
-}
+$('plan').addEventListener('input', previewDiff);
+$('plan').addEventListener('change', previewDiff);
 $('save').addEventListener('click', async () => {
   const before = Object.assign({}, view.settings), p = collect();
   const r = await ask({ type: 'settings:set', patch: p });
@@ -181,7 +186,9 @@ async function addToList(key, inputId, noteId, done) {
   load();
 }
 $('blockAddBtn').addEventListener('click', () => addToList('blockList', 'blockAdd', 'blockNote', 'Blocked.'));
+$('blockAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addToList('blockList', 'blockAdd', 'blockNote', 'Blocked.'); } });
 $('blurAddBtn').addEventListener('click', () => addToList('blurList', 'blurAdd', 'blurNote', 'Pictures there are blurred now.'));
+$('blurAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addToList('blurList', 'blurAdd', 'blurNote', 'Pictures there are blurred now.'); } });
 // Private windows: browsers only run an extension there if you allow it on its details page. There, 10x Blocker works
 // as usual from memory only (background.js, PV): nothing about private browsing is saved or learned from.
 function renderPrivate() {
@@ -199,16 +206,22 @@ $('export').addEventListener('click', async () => {
   const data = await ask({ type: 'export' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
-  a.download = '10x-blocker-export-' +new Date().toISOString().slice(0, 10) + '.json';
+  a.download = '10x-blocker-export-' + new Date().toISOString().slice(0, 10) + '.json';
   a.click();
 });
 $('resetLearning').addEventListener('click', async () => {
-  if (!confirm('Forget everything 10x Blocker learned about you? Settings stay. This waits out your cooling-off.')) return;
   const r = await ask({ type: 'clearLearning' });
-  $('saveNote').textContent = r && r.delayed ? 'It forgets everything at ' + fmtTime(r.delayed) + '. You can cancel that under “Waiting for cooling-off”.' : 'Forgotten.';
+  const msg = r && r.delayed ? 'It forgets everything at ' + fmtTime(r.delayed) + '. You can cancel that under “Waiting for cooling-off”.' : 'Forgotten.';
+  $('privacyNote').textContent = msg;
+  $('saveNote').textContent = msg;
   load(true);
 });
-$('wipe').addEventListener('click', async () => { if (confirm('Delete all 10x Blocker data on this device? Settings stay.')) { await ask({ type: 'clearAll' }); load(); } });
+$('wipe').addEventListener('click', async () => {
+  if (!confirm('Delete all 10x Blocker data on this device? Settings stay.')) return;
+  await ask({ type: 'clearAll' });
+  $('privacyNote').textContent = 'All stored data deleted. Your active rules and commitments stay.';
+  load(true);
+});
 load();
 
 // "Lock it on" (src/core/lockfile.js). The browser tells whether 10x Blocker is installed by a policy ("admin"),

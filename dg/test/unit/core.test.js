@@ -310,9 +310,9 @@ test('meter: chatting and typing never fill the meter or bring a nudge; a restin
   for (let i = 0; i < 10 && !later; i++) later = MT.push(S, feedWin(t += 5000), ctxOf(st)).nudge;
   assert.ok(later, 'it comes once the typing has stopped for ' + MT.TALK_HOLD + ' s and the scrolling goes on');
   S = MT.newMeter(); t = T;
-  for (let i = 0; i < 400; i++) { t += 5000; if (t >= due.t - 5000) break; MT.push(S, feedWin(t), ctxOf(st)); }
-  MT.push(S, dm(t += 5000), ctxOf(st));
-  assert.ok(MT.push(S, feedWin(t += 5000), ctxOf(st)).nudge, 'a chat window on another site does not hold a due nudge on the feed site');
+  for (let i = 0; i < 400; i++) { t += 5000; if (t >= due.t) break; MT.push(S, feedWin(t), ctxOf(st)); }
+  MT.push(S, dm(t - 5000), ctxOf(st));
+  assert.ok(MT.push(S, feedWin(t), ctxOf(st)).nudge, 'a chat window on another site does not hold a due nudge on the feed site');
   // a resting site: the feed is covered, the messages are not
   S = MT.newMeter(); t = T;
   S.rest['instagram.com'] = { until: t + 10 * U.MIN, minutes: 10, since: t };

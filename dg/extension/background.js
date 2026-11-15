@@ -951,7 +951,7 @@ function status(tabId) {
     const state = snap ? PO.stateOf(h, now) : '';
     const rest = snap ? MT.resting(v.meter, snap.site, now) || (v.priv ? MT.resting(s.meter, snap.site, now) : null) : null;
     return {
-      version: VERSION, onboarded: !!s.sync.onboarded,
+      version: VERSION, onboarded: !!s.sync.onboarded, strictness: st.strictness,
       paused: K.isPaused(s.commit, now), pauseUntil: s.commit.pause.until, pausePending: s.commit.pause.pending, quickLeft: K.quickPausesLeft(s.commit, now),
       pending: s.commit.pending,
       meter: { value: Math.round(s.meter.meter), limit: st.limitMin * 60 },

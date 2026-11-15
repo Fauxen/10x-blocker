@@ -167,7 +167,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const f = await page(feedUrl('popup'), VIEWS[0]);
     for (let i = 0; i < 6; i++) { await f.p.mouse.wheel(0, 600); await sleep(1000); }
     await S(() => run((s) => { const now = Date.now();
-      s.commit.pending = { limitMin: { value: 20, applyAt: now + 3600000, hot: true }, blockList: { remove: ['the-very-long-name-of-a-scrolling-site-for-testing.com'], value: 'the-very-long-name-of-a-scrolling-site-for-testing.com', applyAt: now + 600000 } };
+      s.commit.pending = { strictness: { value: 'gentle', applyAt: now + 3600000, hot: true }, blockList: { remove: ['the-very-long-name-of-a-scrolling-site-for-testing.com'], value: 'the-very-long-name-of-a-scrolling-site-for-testing.com', applyAt: now + 600000 } };
       s.commit.pause.pending = { minutes: 15, applyAt: now + 600000 }; s.meter.ease = U.dayKey(now); s.meter.day.rests = 3; touch('commit', 'meter'); }));
     const pop = await ctx.newPage(); await pop.setViewportSize({ width: 360, height: 760 });
     await pop.addInitScript((tid) => { const q = chrome.tabs.query.bind(chrome.tabs); chrome.tabs.query = async (o) => (o && o.active ? [await chrome.tabs.get(tid)] : q(o)); }, f.id);
