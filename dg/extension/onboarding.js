@@ -1,5 +1,16 @@
 const $ = (id) => document.getElementById(id);
 const ask = (msg) => new Promise((res) => chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; res(r || null); }));
+const dirty = { strictness: false, plan: false, blockList: false };
+
+(async () => {
+  const v = await ask({ type: 'settings:get' });
+  const s = v && v.settings;
+  if (!s) return;
+  const rad = document.querySelector('input[name=strictness][value="' + (s.strictness || 'standard') + '"]');
+  if (rad && !dirty.strictness) rad.checked = true;
+  if (s.plan && !dirty.plan && !$('plan').value) $('plan').value = s.plan;
+  if (Array.isArray(s.blockList) && s.blockList.length && !dirty.blockList && !$('blockList').value) $('blockList').value = s.blockList.join(', ');
+})();
 
 function badSiteToken(raw) {
   for (const x of String(raw || '').split(/[\s,]+/)) {
@@ -64,6 +75,8 @@ async function start() {
 }
 $('start').addEventListener('click', start);
 $('startBottom').addEventListener('click', start);
-$('blockList').addEventListener('input', () => { $('blockNote').textContent = ''; });
+document.querySelectorAll('input[name=strictness]').forEach((r) => r.addEventListener('change', () => { dirty.strictness = true; }));
+$('plan').addEventListener('input', () => { dirty.plan = true; });
+$('blockList').addEventListener('input', () => { dirty.blockList = true; $('blockNote').textContent = ''; });
 $('blockList').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); start(); } });
 $('privacy').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('transparency.html') }));

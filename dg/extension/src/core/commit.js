@@ -23,9 +23,9 @@
   'use strict';
 
   const PRESETS = {
-    gentle: { limitMin: 8, budgetMin: 45, snoozeMin: 5, overridesPerHour: 3, useWaits: true, askIntent: true, askQuestions: true, youtubeHint: true, shieldAdult: true },
-    standard: { limitMin: 5, budgetMin: 30, snoozeMin: 5, overridesPerHour: 2, useWaits: true, askIntent: true, askQuestions: true, youtubeHint: true, shieldAdult: true },
-    strict: { limitMin: 3, budgetMin: 15, snoozeMin: 3, overridesPerHour: 1, useWaits: true, askIntent: true, askQuestions: true, youtubeHint: true, shieldAdult: true }
+    gentle: { limitMin: 8, budgetMin: 45, snoozeMin: 5, overridesPerHour: 3, cooloffMin: 10, useWaits: true, askIntent: true, askQuestions: true, youtubeHint: true, shieldAdult: true },
+    standard: { limitMin: 5, budgetMin: 30, snoozeMin: 5, overridesPerHour: 2, cooloffMin: 10, useWaits: true, askIntent: true, askQuestions: true, youtubeHint: true, shieldAdult: true },
+    strict: { limitMin: 3, budgetMin: 15, snoozeMin: 3, overridesPerHour: 1, cooloffMin: 10, useWaits: true, askIntent: true, askQuestions: true, youtubeHint: true, shieldAdult: true }
   };
 
   const SPEC = {
@@ -98,7 +98,7 @@
     return false;
   }
 
-  function newCommit() { return { settings: defaults(), pending: {}, pause: { until: 0, day: '', quick: 0, pending: null }, intents: {}, offers: [], free: { day: '', used: 0, log: [] } }; }
+  function newCommit() { return { settings: defaults(), pending: {}, pause: { until: 0, day: '', quick: 0, pending: null }, intents: {}, intentSkip: {}, offers: [], free: { day: '', used: 0, log: [] } }; }
 
   // ------------------------------------------------------------------ the day's free time
   // Every minute handed out outside the rules comes out of ONE daily allowance: your daily feed budget. That covers a
@@ -154,21 +154,36 @@
       const wait = waitMs(C, opts);
       if (SPEC[key].type === 'list') {
         // additions apply now; removals wait out the cooling-off
-        const added = to.filter((x) => from.indexOf(x) < 0), removed = from.filter((x) => to.indexOf(x) < 0);
+        const prevPend = C.pending[key] && Array.isArray(C.pending[key].remove) ? C.pending[key].remove : [];
+        const prevBySite = (C.pending[key] && C.pending[key].bySite) || {};
+        const added = to.filter((x) => from.indexOf(x) < 0);
+        const newlyRemoved = from.filter((x) => to.indexOf(x) < 0 && prevPend.indexOf(x) < 0);
         if (added.length) { C.settings[key] = from.concat(added).slice(0, SPEC[key].max); out.applied.push(key); }
-        if (removed.length && wait > 0) {
-          const pend = C.pending[key] && Array.isArray(C.pending[key].remove) ? C.pending[key].remove : [];
-          const allRemoved = Array.from(new Set(pend.concat(removed)));
-          C.pending[key] = { remove: allRemoved, value: allRemoved.join(', '), applyAt: now + wait, hot };
-          out.delayed.push({ key, value: allRemoved, applyAt: now + wait, hot });
-        } else if (removed.length) { C.settings[key] = C.settings[key].filter((x) => removed.indexOf(x) < 0); if (!added.length) out.applied.push(key); }
-        if (!removed.length) delete C.pending[key];
+        const keptPend = prevPend.filter((x) => to.indexOf(x) < 0 || (added.length > 0 && !newlyRemoved.length && added.indexOf(x) < 0));
+        const allRemoved = keptPend.concat(newlyRemoved);
+        if (allRemoved.length && wait > 0) {
+          const bySite = {};
+          for (const s of allRemoved) bySite[s] = prevBySite[s] && newlyRemoved.indexOf(s) < 0 && (!hot || (C.pending[key] && C.pending[key].hot)) ? prevBySite[s] : now + wait;
+          const applyAt = Math.min(...Object.values(bySite));
+          const isHot = hot || !!(C.pending[key] && C.pending[key].hot && keptPend.length);
+          C.pending[key] = { remove: allRemoved, bySite, value: allRemoved.join(', '), applyAt, hot: isHot };
+          if (newlyRemoved.length) out.delayed.push({ key, value: allRemoved, applyAt: bySite[newlyRemoved[0]], hot: isHot });
+        } else if (newlyRemoved.length) {
+          C.settings[key] = C.settings[key].filter((x) => newlyRemoved.indexOf(x) < 0);
+          if (!added.length) out.applied.push(key);
+          delete C.pending[key];
+        } else if (!allRemoved.length) {
+          delete C.pending[key];
+        }
         continue;
       }
       if (to === from) { delete C.pending[key]; continue; }
       if (isLaxer(key, from, to) && wait > 0) {
-        C.pending[key] = { value: to, applyAt: now + wait, hot };
-        out.delayed.push({ key, value: to, applyAt: now + wait, hot });
+        const prev = C.pending[key];
+        const applyAt = prev && prev.value === to && (!hot || prev.hot) ? prev.applyAt : now + wait;
+        const isHot = hot || !!(prev && prev.value === to && prev.hot);
+        C.pending[key] = { value: to, applyAt, hot: isHot };
+        out.delayed.push({ key, value: to, applyAt, hot: isHot });
       } else {
         C.settings[key] = to; delete C.pending[key]; out.applied.push(key);
         if (key === 'strictness') applyPreset(C, to, patch);
@@ -198,8 +213,21 @@
     for (const key of Object.keys(C.pending)) {
       if (C.pending[key].applyAt > now) continue;
       if (C.pending[key].forget || C.pending[key].reset) { /* the caller forgets the site, or resets (see background.js) */ }
-      else if (Array.isArray(C.pending[key].remove)) { const rm = C.pending[key].remove; C.settings[key] = (C.settings[key] || []).filter((x) => rm.indexOf(x) < 0); }
-      else {
+      else if (Array.isArray(C.pending[key].remove)) {
+        const pk = C.pending[key], by = pk.bySite || {};
+        const minBy = Object.keys(by).length ? Math.min(...Object.values(by)) : pk.applyAt;
+        const due = pk.applyAt < minBy ? pk.remove.slice() : pk.remove.filter((x) => (by[x] || pk.applyAt) <= now);
+        if (!due.length) continue;
+        C.settings[key] = (C.settings[key] || []).filter((x) => due.indexOf(x) < 0);
+        const left = pk.remove.filter((x) => due.indexOf(x) < 0);
+        if (left.length) {
+          for (const d of due) delete by[d];
+          pk.remove = left; pk.value = left.join(', ');
+          pk.applyAt = Math.min(...left.map((x) => by[x] || pk.applyAt));
+          applied.push(key);
+          continue;
+        }
+      } else {
         C.settings[key] = C.pending[key].value;
         if (key === 'strictness') applyPreset(C, C.settings[key], C.pending);
       }
@@ -207,7 +235,10 @@
     }
     const pp = C.pause.pending;
     if (pp && pp.applyAt <= now) { C.pause.until = now + pp.minutes * U.MIN; C.pause.pending = null; applied.push('pause'); spendFree(C, pp.minutes, now, 'pause'); }
-    for (const site of Object.keys(C.intents)) if (C.intents[site].until + U.HOUR < now) delete C.intents[site];
+    for (const site of Object.keys(C.intents)) {
+      const skips = (C.intentSkip && C.intentSkip[site]) || 0;
+      if (C.intents[site].until + (skips >= 3 ? U.DAY : U.HOUR) < now) delete C.intents[site];
+    }
     C.offers = U.pruneTimes(C.offers, now - U.HOUR);
     return applied;
   }
@@ -242,6 +273,7 @@
   // kind: 'task' (here for one thing), 'break' (minutes 5/10/15), 'browse' (just browsing), 'dismiss'
   function setIntent(C, site, kind, now, minutes) {
     if (!site) return null;
+    if (kind !== 'dismiss' && C.intentSkip) delete C.intentSkip[site];
     const mins = kind === 'break' ? (BREAK_CHOICES.indexOf(Number(minutes)) >= 0 ? Number(minutes) : 5) : INTENT_MIN[kind] || 30;
     C.intents[site] = { kind, since: now, until: now + mins * U.MIN, mins, extended: false, over: false };
     return C.intents[site];
@@ -265,14 +297,22 @@
     return true;
   }
   // Offer the one-tap "what's this visit for?" question on a site that might turn into a feed.
+  // If dismissed or ignored 3 times in a row on a site, back off for a day there so it doesn't nag.
   function shouldOfferIntent(C, site, risky, now) {
     if (!C.settings.askIntent || !site || !risky) return false;
     const it = C.intents[site];
-    if (it && now < it.until + 30 * U.MIN) return false;
+    const skips = (C.intentSkip && C.intentSkip[site]) || 0;
+    if (it && now < (skips >= 3 ? it.since + U.DAY : it.until + 30 * U.MIN)) return false;
     C.offers = U.pruneTimes(C.offers, now - U.HOUR);
     return C.offers.length < 4;
   }
-  function recordOffer(C, site, now) { C.offers.push(now); if (!C.intents[site]) setIntent(C, site, 'dismiss', now); }
+  function recordOffer(C, site, now) {
+    C.offers.push(now);
+    const sk = C.intentSkip || (C.intentSkip = {});
+    const next = (sk[site] || 0) + 1;
+    if (!C.intents[site] || C.intents[site].until <= now) setIntent(C, site, 'dismiss', now);
+    sk[site] = next;
+  }
 
   return { PRESETS, SPEC, HOT_MIN, QUICK_PAUSE, OUT_KEEP_MIN, BREAK_CHOICES, sanitize, defaults, clampSettings, blocked, blurred, bareHost, isLaxer, newCommit, applyPreset, propose, proposeForget, proposeReset, cancel, tick,
     freeLeft, freeAllowance, spendFree, startBreak,

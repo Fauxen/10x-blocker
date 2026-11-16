@@ -220,6 +220,9 @@ async function section(name, fn) {
     const pendBlockRow = (await p.locator('#pendingList .item').allInnerTexts()).find((r) => /Take off the block list/.test(r)) || '';
     check('settings', 'taking a site off the block list waits out the cooling-off and names the removed site (not the kept one)',
       st.s.blockList.includes('audit.com') && st.pending.blockList && /comes off/.test(await p.locator('#blockNote').innerText()) && /audit\.com/.test(pendBlockRow) && !/keep\.com/.test(pendBlockRow), { pendBlockRow });
+    await p.locator('#blockChips span.pending', { hasText: 'audit.com' }).locator('button').click(); await sleep(400); st = await settings();
+    check('settings', 'clicking × on a waiting chip cancels the removal and keeps the site on the list', !st.pending.blockList && st.s.blockList.includes('audit.com') && /stays on the list/.test(await p.locator('#blockNote').innerText()));
+    await p.locator('#blockChips span', { hasText: 'audit.com' }).locator('button').click(); await sleep(400);
     // forgetting sites it learned
     await S(() => { ST.learner.personal.site['drift-audit.com'] = 1.2; ST.learner.personal.site['fine-audit.com'] = -1; touch('learner'); });
     await p.reload(); await sleep(500);
@@ -708,9 +711,15 @@ async function section(name, fn) {
     const r = await p.evaluate(() => new Promise((res) => chrome.runtime.sendMessage({ type: 'pause', minutes: 15 }, res)));
     check(A, 'a pause right after a nudge (quick pauses used up) waits an hour', r && !r.now && r.hot && near(r.applyAt, 60), r);
     await S(() => run((s) => { s.commit.pause.pending = null; s.commit.pending = {}; touch('commit'); }));
-    // the setup page, opened again later (even 1 minute after onboarding), is not a way round the cooling-off
-    await S(() => run((s) => { s.sync.onboarded = Date.now() - 60000; Object.assign(s.commit.settings, { strictness: 'strict', limitMin: 3 }); touch('sync', 'commit'); }));
-    const ob = await ctx.newPage(); await ob.goto(EXTURL + 'onboarding.html'); await sleep(300);
+    // the setup page, opened again later (even 1 minute after onboarding), pre-fills saved settings and is not a way round the cooling-off
+    await S(() => run((s) => { s.sync.onboarded = Date.now() - 60000; Object.assign(s.commit.settings, { strictness: 'strict', limitMin: 3, plan: 'my saved plan', blockList: ['keep.com'] }); touch('sync', 'commit'); }));
+    const ob0 = await ctx.newPage(); await ob0.goto(EXTURL + 'onboarding.html'); await sleep(400);
+    await ob0.click('#start'); await sleep(400);
+    st = await settings();
+    check(A, 'revisiting the setup page and clicking Start without touching the form preserves saved preset, plan, and block list',
+      st.s.strictness === 'strict' && st.s.plan === 'my saved plan' && st.s.blockList.includes('keep.com') && !Object.keys(st.pending).length, st);
+    await ob0.close();
+    const ob = await ctx.newPage(); await ob.goto(EXTURL + 'onboarding.html'); await sleep(400);
     check(A, 'the setup page has no cooling-off dropdown or "looser" wording either', !(await ob.locator('#cooloffMin').count()) && !/looser|loser/i.test(await ob.locator('body').innerText()));
     await ob.$$eval('details', (ds) => ds.forEach((d) => { d.open = true; }));
     await ob.locator('input[name=strictness][value=gentle]').check();
@@ -719,7 +728,7 @@ async function section(name, fn) {
     st = await settings();
     check(A, 'the setup page opened again later sends stepping-back choices through the cooling-off', st.s.strictness === 'strict' && st.s.limitMin === 3 && !!st.pending.strictness && /waits? out your cooling-off/.test(await ob.locator('main').innerText()), st);
     await ob.close(); await p.close();
-    await S(() => run((s) => { s.commit.pending = {}; s.meter.nudges = []; Object.assign(s.commit.settings, { limitMin: 20, strictness: 'standard', plan: 'stand up and open my notes' }); touch('commit', 'meter'); }));
+    await S(() => run((s) => { s.commit.pending = {}; s.meter.nudges = []; Object.assign(s.commit.settings, { limitMin: 20, strictness: 'standard', plan: 'stand up and open my notes', blockList: [] }); touch('commit', 'meter'); }));
   });
 
   // ================================================================ 10. chats and typing are not drifting

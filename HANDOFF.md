@@ -76,7 +76,7 @@ In their words:
 | **Tell a friend** | Built. Hidden until the extension has a store page to link to (or `SHARE_URL` is set). |
 | **Lock it on** | Built (Windows, opt-in). The user ran the trial registry files in both Chrome and Edge on 10 Nov 2026: "worked flawlessly". The full lock needs a store copy, because browsers only force-install extensions from a store. |
 | **Code** | Private GitHub repo `Fauxen/10x-blocker`, branch `main`. |
-| **Tests** | All run 16 Nov 2026: core unit 49/49, server unit 10/10, end-to-end (`run.js`) 46/46, full audit (`audit.js --no-web`) 394/394 with 0 failures, visual sweep (`visual.js`) 0 warnings. |
+| **Tests** | All run 16 Nov 2026: core unit 49/49, server unit 10/10, end-to-end (`run.js`) 46/46, full audit (`audit.js --no-web`) 396/396 with 0 failures, visual sweep (`visual.js`) 0 warnings. |
 
 **Next, in order:**
 1. **Upload the rebuilt server zip,** so the live privacy page matches and the server accepts the new report format.

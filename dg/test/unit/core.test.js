@@ -215,8 +215,33 @@ test('commit: stricter is instant, laxer waits, cooling-off guards itself, and n
   assert.equal(c2.settings.limitMin, 3); assert.equal(c2.settings.budgetMin, 15); assert.equal(c2.settings.overridesPerHour, 1);
   K.propose(c2, { strictness: 'gentle' }, t);
   assert.equal(c2.settings.limitMin, 3, 'loosening preset waits out the cooling-off');
+  K.propose(c2, { strictness: 'gentle', plan: 'walk' }, t + 4 * U.MIN);
+  assert.equal(c2.pending.strictness.applyAt, t + 10 * U.MIN, 're-saving the same pending preset does not restart its timer');
   K.tick(c2, t + 10 * U.MIN);
   assert.equal(c2.settings.strictness, 'gentle'); assert.equal(c2.settings.limitMin, 8); assert.equal(c2.settings.budgetMin, 45);
+  assert.equal(K.freeAllowance(c2), 45, 'Gentle free-time allowance equals its budgetMin (45 min)');
+  // blockList pending removals keep independent per-site timers and survive adding another site
+  const cList = K.newCommit();
+  K.propose(cList, { blockList: ['a.com', 'b.com'] }, t);
+  K.propose(cList, { blockList: ['b.com'] }, t);
+  K.propose(cList, { blockList: [] }, t + 3 * U.MIN);
+  K.propose(cList, { blockList: ['a.com', 'b.com', 'c.com'] }, t + 4 * U.MIN); // adding c.com from current settings
+  assert.deepEqual(cList.pending.blockList.remove, ['a.com', 'b.com'], 'adding c.com keeps pending removals');
+  K.tick(cList, t + 10 * U.MIN);
+  assert.deepEqual(cList.settings.blockList, ['b.com', 'c.com'], 'a.com comes off at its own 10-min mark while b.com waits');
+  K.tick(cList, t + 13 * U.MIN);
+  assert.deepEqual(cList.settings.blockList, ['c.com'], 'b.com comes off at its own 10-min mark');
+  // arrival intent bar backs off for a day after 3 unanswered offers on a site, and resets when used
+  const cInt = K.newCommit();
+  for (let i = 0; i < 3; i++) {
+    const now = t + i * 65 * U.MIN;
+    assert.equal(K.shouldOfferIntent(cInt, 'reddit.com', true, now), true);
+    K.recordOffer(cInt, 'reddit.com', now);
+  }
+  assert.equal(K.shouldOfferIntent(cInt, 'reddit.com', true, t + 4 * U.HOUR), false, 'backed off for 24h after 3 unanswered offers');
+  assert.equal(K.shouldOfferIntent(cInt, 'reddit.com', true, t + 2 * 65 * U.MIN + U.DAY + 1000), true, 'offered again after 24h');
+  K.setIntent(cInt, 'reddit.com', 'task', t + 2 * 65 * U.MIN + U.DAY + 2000);
+  assert.equal(cInt.intentSkip['reddit.com'], undefined, 'using the intent bar resets the skip count');
 });
 
 test('commit: there is no "none" cooling-off, a loosening in the heat of the moment waits an hour, and reset waits too', () => {

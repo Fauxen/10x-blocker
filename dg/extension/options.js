@@ -1,57 +1,39 @@
 const $ = (id) => document.getElementById(id);
 const ask = (msg) => new Promise((res) => chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; res(r || null); }));
 const fmtTime = (t) => new Date(t).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-const PRESET_INFO = {
-  gentle: {
-    label: 'Gentle',
-    short: 'Gentle (8 min nudge, 45 min budget)',
-    hint: 'Two corner cards an hour before dimming; closes a site after 4 tune-outs.',
-    limit: '8 min of scrolling',
-    budget: '45 min (30 min free time)',
-    keep: '3 an hour · 5 min each',
-    rest: '10–30 min after 4 tune-outs'
-  },
-  standard: {
-    label: 'Standard',
-    short: 'Standard (5 min nudge, 30 min budget)',
-    hint: 'A corner card first, then dims if you carry on; closes a site after 3 tune-outs.',
-    limit: '5 min of scrolling',
-    budget: '30 min (30 min free time)',
-    keep: '2 an hour · 5 min each',
-    rest: '10–30 min after 3 tune-outs'
-  },
-  strict: {
-    label: 'Strict',
-    short: 'Strict (3 min nudge, 15 min budget)',
-    hint: 'Dims from the first nudge; closes a site after 2 tune-outs.',
-    limit: '3 min of scrolling',
-    budget: '15 min (15 min free time)',
-    keep: '1 an hour · 3 min',
-    rest: '10–30 min after 2 tune-outs'
-  }
+const PRESET_META = {
+  gentle: { label: 'Gentle', hint: 'Two corner cards an hour before dimming; closes a site after 4 tune-outs in an hour (or 3 returns).', tuneouts: 4, returns: 3 },
+  standard: { label: 'Standard', hint: 'A corner card first, then dims if you carry on; closes a site after 3 tune-outs in an hour (or 2 returns).', tuneouts: 3, returns: 2 },
+  strict: { label: 'Strict', hint: 'Dims from the first nudge; closes a site after 2 tune-outs in an hour (or 2 returns).', tuneouts: 2, returns: 2 }
 };
+function presetInfo(mode) {
+  const m = PRESET_META[mode] || PRESET_META.standard;
+  const p = (view && view.presets && view.presets[mode]) || { limitMin: mode === 'gentle' ? 8 : mode === 'strict' ? 3 : 5, budgetMin: mode === 'gentle' ? 45 : mode === 'strict' ? 15 : 30, snoozeMin: mode === 'strict' ? 3 : 5, overridesPerHour: mode === 'gentle' ? 3 : mode === 'strict' ? 1 : 2 };
+  return {
+    label: m.label,
+    short: m.label + ' (' + p.limitMin + ' min nudge, ' + p.budgetMin + ' min budget)',
+    hint: m.hint,
+    limit: p.limitMin + ' min of scrolling',
+    budget: p.budgetMin + ' min (' + p.budgetMin + ' min free time)',
+    keep: p.overridesPerHour + ' an hour · ' + p.snoozeMin + (p.overridesPerHour > 1 ? ' min each' : ' min'),
+    rest: '10–30 min after ' + m.tuneouts + ' tune-outs/h (or ' + m.returns + ' returns)'
+  };
+}
 const STRICT_RANK = { gentle: 0, standard: 1, strict: 2 };
 const NAMES = {
-  limitMin: 'Nudge after', strictness: 'Preset', snoozeMin: '“Keep going” length', overridesPerHour: '“Keep going” per hour',
-  budgetMin: 'Daily feed budget', useWaits: 'Repeat “Got it” waits', askIntent: 'Ask what a visit is for',
-  askQuestions: 'Ask when unsure', youtubeHint: 'YouTube video categories', cooloffMin: 'Cooling-off',
-  blockList: 'Take off the block list', shieldAdult: 'Blur adult sites', blurList: 'Stop blurring pictures on', plan: 'Your plan'
+  strictness: 'Preset', cooloffMin: 'Cooling-off',
+  blockList: 'Take off the block list', blurList: 'Stop blurring pictures on', plan: 'Your plan'
 };
 const HOT_NOTE = ' (asked right after a nudge, so it waits at least an hour)';
 function fmtVal(k, v) {
-  if (k === 'strictness') return (PRESET_INFO[v] && PRESET_INFO[v].short) || v;
+  if (k === 'strictness') return presetInfo(v).short;
   if (k === 'cooloffMin') return Number(v) === 1440 ? '24 hours' : Number(v) === 60 ? '1 hour' : v + ' min';
-  if (k === 'limitMin' || k === 'budgetMin' || k === 'snoozeMin') return v + ' min';
-  if (k === 'overridesPerHour') return v + '/hr';
   if (k === 'plan') return v ? '“' + String(v).slice(0, 32) + (String(v).length > 32 ? '…”' : '”') : 'empty';
   return v === false ? 'off' : v === true ? 'on' : String(v);
 }
 const fmtChange = (k, from, to) => (NAMES[k] || k) + ': ' + fmtVal(k, from) + ' → ' + fmtVal(k, to);
 function isLaxerUI(k, cur, next) {
-  if (k === 'strictness') return STRICT_RANK[next] < STRICT_RANK[cur];
-  if (k === 'cooloffMin') return Number(next) < Number(cur);
-  if (k === 'askIntent' || k === 'shieldAdult' || k === 'useWaits') return cur === true && next === false;
-  return false;
+  return k === 'strictness' && STRICT_RANK[next] < STRICT_RANK[cur];
 }
 let view = null, strict = 'standard';
 
@@ -74,9 +56,15 @@ function renderSiteList(key, boxId, noteId, empty) {
   for (const site of list) {
     const waiting = removing.indexOf(site) >= 0;
     const chip = el('span', waiting ? 'pending' : '', waiting ? site + ' (waiting)' : site);
-    const x = el('button', '', '×'); x.setAttribute('aria-label', 'Remove ' + site);
+    const x = el('button', '', '×'); x.setAttribute('aria-label', waiting ? 'Keep ' + site : 'Remove ' + site);
     x.addEventListener('click', async () => {
-      const r = await ask({ type: 'settings:set', patch: { [key]: list.filter((y) => y !== site) } });
+      if (waiting) {
+        await ask({ type: 'settings:set', patch: { [key]: list.filter((y) => y === site || removing.indexOf(y) < 0) } });
+        $(noteId).textContent = site + ' stays on the list.';
+        load(true);
+        return;
+      }
+      const r = await ask({ type: 'settings:set', patch: { [key]: list.filter((y) => y !== site && removing.indexOf(y) < 0) } });
       const d = r && r.delayed && r.delayed[0];
       $(noteId).textContent = d ? site + ' comes off the list at ' + fmtTime(d.applyAt) + (d.hot ? HOT_NOTE : '') + '.' : site + ' removed.';
       load(true);
@@ -88,22 +76,23 @@ function renderBlock() { renderSiteList('blockList', 'blockChips', 'blockNote', 
 function renderBlur() { renderSiteList('blurList', 'blurChips', 'blurNote', 'No sites yet.'); }
 function paintStrict() {
   const ps = view && view.pending && view.pending.strictness;
+  const curStrict = (view && view.settings && view.settings.strictness) || 'standard';
   document.querySelectorAll('#strictness button').forEach((b) => {
-    const v = b.getAttribute('data-v'), info = PRESET_INFO[v] || PRESET_INFO.standard;
+    const v = b.getAttribute('data-v'), info = presetInfo(v);
     const isWait = !!(ps && ps.value === v && strict !== v);
     b.classList.toggle('on', v === strict);
     b.classList.toggle('waiting', isWait);
     b.textContent = isWait ? info.label + ' (waiting)' : info.label;
   });
-  const info = PRESET_INFO[strict] || PRESET_INFO.standard;
-  $('strictHint').textContent = info.hint;
+  const info = presetInfo(strict);
+  $('strictHint').textContent = info.hint + (strict !== curStrict ? ' (Unsaved preview — click Save changes below.)' : '');
   $('pLimit').textContent = info.limit;
   $('pBudget').textContent = info.budget;
   $('pKeep').textContent = info.keep;
   $('pRest').textContent = info.rest;
   $('strictPending').hidden = !ps;
   if (ps) {
-    const toLabel = (PRESET_INFO[ps.value] && PRESET_INFO[ps.value].label) || ps.value;
+    const toLabel = presetInfo(ps.value).label;
     $('strictPendingText').textContent = 'Switching to ' + toLabel + ' at ' + fmtTime(ps.applyAt) + (ps.hot ? HOT_NOTE : '');
   }
 }
@@ -155,8 +144,9 @@ function previewDiff() {
   }
   if (!now.length && !wait.length) { $('saveNote').textContent = ''; return; }
   const parts = [];
+  const waitMin = view.hot ? Math.max(s.cooloffMin || 10, 60) : (s.cooloffMin || 10);
   if (now.length) parts.push('Applies on Save: ' + now.join('; '));
-  if (wait.length) parts.push('Waits ' + fmtVal('cooloffMin', s.cooloffMin || 10) + ' on Save: ' + wait.join('; '));
+  if (wait.length) parts.push('Waits ' + fmtVal('cooloffMin', waitMin) + (view.hot ? ' (right after a nudge)' : '') + ' on Save: ' + wait.join('; '));
   $('saveNote').textContent = parts.join('. ') + '.';
 }
 
@@ -219,7 +209,7 @@ $('resetLearning').addEventListener('click', async () => {
 $('wipe').addEventListener('click', async () => {
   if (!confirm('Delete all 10x Blocker data on this device? Settings stay.')) return;
   await ask({ type: 'clearAll' });
-  $('privacyNote').textContent = 'All stored data deleted. Your active rules and commitments stay.';
+  $('privacyNote').textContent = 'All learning and history deleted. Your active rules and blocks stay in place.';
   load(true);
 });
 load();

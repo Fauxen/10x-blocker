@@ -444,17 +444,17 @@ function onWindow(rec, tab) {
       else if (rec.after !== fx.mode) sendTab(tab.id, { type: 'after', mode: fx.mode, until: fx.until, site: rec.site });
     } else if (rec.after && rec.after !== 'none') sendTab(tab.id, { type: 'after', mode: 'none' });
 
-    // a planned break that has ended: say so once, then stop holding the meter if it is ignored for 2 minutes
+    // a planned break that has ended: say so once, then stop holding the meter if it is ignored for 2 minutes while scrolling
     if (it && it.kind === 'break' && K.breakOver(s.commit, rec.site, now)) {
       if (!it.announced) {
         it.announced = now; touch('commit');
         sendTab(tab.id, { type: 'breakOver', mins: it.mins, canExtend: !it.extended && K.freeLeft(s.commit, now) > 0, planText: String(st.plan || '').slice(0, 140) });
-      } else if (now - it.announced > 2 * U.MIN) { K.spendFree(s.commit, 2, now, 'break'); K.endBreak(s.commit, rec.site, 'ignored', now); touch('commit'); }
+      } else if (res.ownDrift && now - it.announced > 2 * U.MIN) { K.spendFree(s.commit, 2, now, 'break'); K.endBreak(s.commit, rec.site, 'ignored', now); touch('commit'); }
       return;
     }
     if (res.nudge) return deliverNudge(s, res, rec, tab, now);
     if (res.talk) return; // writing a message or reading a chat: no question in the middle of it (rule-talk)
-    if (now - pr.since < 20000 && K.shouldOfferIntent(s.commit, rec.site, risky(s, rec.site, rec.host), now)) {
+    if (now - pr.since < 20000 && !MT.easing(s.meter, now) && K.shouldOfferIntent(s.commit, rec.site, risky(s, rec.site, rec.host), now)) {
       K.recordOffer(s.commit, rec.site, now); touch('commit');
       sendTab(tab.id, { type: 'intentAsk', breaks: breakChoices(s, now) });
       return;
@@ -970,9 +970,10 @@ function status(tabId) {
 
 function settingsView() {
   return run((s) => {
-    tickCommit(s, Date.now());
+    const now = Date.now();
+    tickCommit(s, now);
     return {
-      settings: s.commit.settings, pending: s.commit.pending, spec: K.SPEC, presets: K.PRESETS, learned: L.summary(s.learner)
+      settings: s.commit.settings, pending: s.commit.pending, hot: hotNow(s, now), spec: K.SPEC, presets: K.PRESETS, learned: L.summary(s.learner)
     };
   });
 }
@@ -1283,7 +1284,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         };
         const dayCarry = m.day && m.day.key === U.dayKey(Date.now()) ? { driftSec: m.day.driftSec || 0, rests: m.day.rests || 0 } : null;
         const pause = { until: c.pause.until, day: c.pause.day, quick: c.pause.quick, pending: c.pause.pending };
-        const pending = c.pending, allow = s.fx.allow, installedAt = s.sync.installedAt, onboarded = s.sync.onboarded || Date.now(), free = c.free, lock = c.lock;
+        const pending = c.pending, allow = s.fx.allow, installedAt = s.sync.installedAt, onboarded = s.sync.onboarded || 0, free = c.free, lock = c.lock;
         await chrome.storage.local.clear();
         ST = fresh(); ST.commit.settings = keep; ST.commit.pause = pause; ST.commit.pending = pending; ST.fx.allow = allow;
         if (lock) ST.commit.lock = lock; // a lock date is a commitment too

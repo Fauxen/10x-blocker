@@ -80,6 +80,7 @@
     for (const s of Object.keys(S.rest || {})) if (S.rest[s].until <= ts) delete S.rest[s];
     for (const s of Object.keys(S.watch || {})) if (ts - S.watch[s].at > 2 * U.MIN) delete S.watch[s];
     for (const s of Object.keys(S.quietUntil || {})) if (S.quietUntil[s] <= ts) delete S.quietUntil[s];
+    for (const s of Object.keys(S.talkSites || {})) if (S.talkSites[s] <= ts) delete S.talkSites[s];
     for (const s of Object.keys(S.sess || {})) if (ts - S.sess[s].last > SESSION_GAP * 1000) delete S.sess[s];
     S.breaks = U.pruneTimes(S.breaks, ts - U.HOUR);
   }
@@ -134,7 +135,8 @@
     const limitSec = st.limitMin * 60;
     const onBreak = ctx.intent && ctx.intent.kind === 'break';
     const talk = !!rec.talk || !!rec.chat;
-    if (talk) { S.talkUntil = ts + TALK_HOLD * 1000; S.talkSite = site; }
+    if (!S.talkUntil || typeof S.talkSites !== 'object') S.talkSites = {};
+    if (talk) { S.talkUntil = ts + TALK_HOLD * 1000; S.talkSites[site] = S.talkUntil; }
     const out = { p: s.p, pOwn, meter: S.meter, limitSec, nudge: null, block: null, spent: null, ret: false, score: s, f, drifting: false, ownDrift: false, active, talk };
     prune(S, ts);
 
@@ -192,7 +194,7 @@
       (S.day.sites[site] || (S.day.sites[site] = { d: 0, f: 0 })).f += dt;
     }
 
-    const talkHold = (S.talkUntil || 0) > ts && (!S.talkSite || S.talkSite === site);
+    const talkHold = ((S.talkSites && S.talkSites[site]) || 0) > ts;
     const due = !ctx.paused && !onBreak && !talk && !still && S.meter >= limitSec && pOwn >= 0.5 &&
       ts >= S.snoozeUntil && ts >= (S.quietUntil[site] || 0) && !talkHold;
     if (due) {

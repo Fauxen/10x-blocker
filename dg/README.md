@@ -24,7 +24,7 @@ It addresses the three things that make other blockers fail:
     - any site you choose, with one tap in the popup or in Settings.
   - **SafeSearch stays on.** On Google, Bing and DuckDuckGo it adds the engine's own SafeSearch word to the search address before the results load (`safe=active`, `adlt=strict`, `kp=1`), so the engine's own filter does the judging. If an engine sends the page back without it, that page is blurred instead. It stays on during "Show them". There is no picture-recognition model.
   - **Showing them** takes “I choose to see this” and a “Keep going”.
-  - **Getting round it:** pausing does not lift it, and turning it off or taking a site off the list waits out the cooling-off.
+  - **Getting round it:** pausing does not lift it, and taking a site off your list waits out the cooling-off.
   - **Privacy:** it all happens in the browser, and nothing about it is sent.
   - **Deliberately light.** No picture recognition: feeds are the target, and adult feeds already get nudged like any other. The shield is extra protection for the obvious cases.
 - **Private windows work as usual, from memory only.** Browsers run an extension in InPrivate / Incognito only if you allow it on its details page; Settings → Private windows links there.
@@ -32,8 +32,8 @@ It addresses the three things that make other blockers fail:
   - **Nothing kept:** its state is held apart from everything saved. It lives in memory and in the browser's session storage, which [Chrome keeps in memory and never writes to disk](https://developer.chrome.com/docs/extensions/reference/api/storage); the worker needs that because the browser stops it when idle. It is never learned from, never in a report, the stats, the history or an export. It is wiped once no private tab it has seen is open and the browser lists no private window, and the browser clears it on quitting anyway.
   - **Not a way round:** only plain numbers that name no site are shared with normal windows: the meter's level, the hour's "Keep going" count and breaks, the day's free time, easing off and the pause. A private window counts the normal windows' nudges and feed time today, so it does not start a fresh ladder. A site closed privately stays closed only in private windows; showing it in a normal window would tell anyone there what was open.
 - **Every way to buy time costs time** (rule-hot-wait).
-  - **No “none” cooling-off.** In 1.1 one 10-minute wait to set it to none made every later loosening instant. A saved “none” becomes 10 minutes.
-  - **Loosening in the heat of the moment waits at least an hour.** That means within 15 minutes of a nudge, with a site resting, or with the meter past half on a feed. Calm changes wait the normal cooling-off. The two quick pauses a day stay instant, because a small way out keeps the drastic ones (disabling or removing the extension) unattractive.
+  - **Fixed cooling-off, three presets.** Rules are chosen as a self-contained preset (`Gentle`, `Standard`, or `Strict`), with a fixed 10-minute cooling-off (a saved “none” from 1.1 becomes 10 minutes).
+  - **Stepping back in the heat of the moment waits at least an hour.** That means within 15 minutes of a nudge, with a site resting, or with the meter past half on a feed. Calm changes wait the normal 10-minute cooling-off. The two quick pauses a day stay instant, because a small way out keeps the drastic ones (disabling or removing the extension) unattractive.
   - **The setup page, opened again later,** goes through the cooling-off like Settings.
   - **“Reset what it learned” waits too.** “Delete all data” stays instant (a privacy right) and still keeps what you committed to.
 - **A goodbye page.** If a copy that learns with a server is removed, the browser opens the server's goodbye page.
@@ -393,7 +393,7 @@ The tests run in Node and in real Chromium:
   - **The extension's own screens:** every onboarding path, every setting (applied at once or waiting out the cooling-off), every popup button, every nudge kind × big button × level, every button on a nudge and its effect, both blocks, the intent bar, the quick question and the end of a break.
   - **The ways round the rules:** loosening in the heat of the moment, the setup page again, and reset.
   - **Chats and typing:** a messaging page, a resting site's messages, and a nudge held until the typing stops.
-  - **The picture shield:** rating tag, adult name from the first frame, NSFW-marked posts, the popup's one tap, "Show them", pause, and the setting off.
+  - **The picture shield:** rating tag, adult name from the first frame, NSFW-marked posts, the popup's one tap, "Show them", and pause.
   - **The goodbye page.**
   - **The Support link:** nothing without an address; before and after Start; never asked twice; the exact address opened, with nothing added; no link in a private window; an address that is not plain https refused. With a rupee checkout set too: the page loads nothing from the network, both links go to exactly the addresses set, a link that is not plain https is never offered, and it fits a tiny window. This part runs two more browsers with the link switched on.
   - **Private windows:** a real nudge from the meter with nothing saved or learned, "Keep going" drawing on the same hour and free time, closures in both directions, "Show them", the shield, the block list, and the wipe when the last private tab closes.
