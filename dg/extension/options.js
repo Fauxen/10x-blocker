@@ -22,7 +22,8 @@ function presetInfo(mode) {
 const STRICT_RANK = { gentle: 0, standard: 1, strict: 2 };
 const NAMES = {
   strictness: 'Preset', cooloffMin: 'Cooling-off',
-  blockList: 'Take off the block list', blurList: 'Stop blurring pictures on', plan: 'Your plan'
+  blockList: 'Take off the block list', blurList: 'Stop blurring pictures on',
+  workSites: 'Add to work sites', shieldAllow: 'Never blur pictures on', plan: 'Your plan'
 };
 const HOT_NOTE = ' (asked right after a nudge, so it waits at least an hour)';
 function fmtVal(k, v) {
@@ -35,16 +36,16 @@ const fmtChange = (k, from, to) => (NAMES[k] || k) + ': ' + fmtVal(k, from) + ' 
 function isLaxerUI(k, cur, next) {
   return k === 'strictness' && STRICT_RANK[next] < STRICT_RANK[cur];
 }
-let view = null, strict = 'standard';
+let view = null, strict = 'standard', strictPicked = false;
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 
 function fill(v, keepNote) {
   view = v;
   const s = v.settings;
-  strict = s.strictness; paintStrict();
+  strict = s.strictness; strictPicked = false; paintStrict();
   $('plan').value = s.plan || '';
-  renderPending(); renderLearned(); renderBlock(); renderBlur();
+  renderPending(); renderLearned(); renderBlock(); renderBlur(); renderWork(); renderShieldAllow();
   if (!keepNote) previewDiff();
 }
 // the block list and the "always blur" list work the same way: adding is instant, taking off waits out the cooling-off
@@ -59,7 +60,7 @@ function renderSiteList(key, boxId, noteId, empty) {
     const x = el('button', '', '×'); x.setAttribute('aria-label', waiting ? 'Keep ' + site : 'Remove ' + site);
     x.addEventListener('click', async () => {
       if (waiting) {
-        await ask({ type: 'settings:set', patch: { [key]: list.filter((y) => y === site || removing.indexOf(y) < 0) } });
+        await ask({ type: 'settings:cancel', key, site });
         $(noteId).textContent = site + ' stays on the list.';
         load(true);
         return;
@@ -74,12 +75,44 @@ function renderSiteList(key, boxId, noteId, empty) {
 }
 function renderBlock() { renderSiteList('blockList', 'blockChips', 'blockNote', 'Nothing blocked.'); }
 function renderBlur() { renderSiteList('blurList', 'blurChips', 'blurNote', 'No sites yet.'); }
+// work sites and wrongly-flagged picture sites are the mirror image: adding waits out the cooling-off, removing is instant
+function renderLaxAddList(key, boxId, noteId, empty) {
+  const box = $(boxId); if (!box) return; box.textContent = '';
+  const active = view.settings[key] || [];
+  const pk = view.pending && view.pending[key];
+  const adding = (pk && pk.add) || [];
+  const bySite = (pk && pk.bySite) || {};
+  if (!active.length && !adding.length) { box.append(el('span', 'small muted', empty)); return; }
+  for (const site of active) {
+    const chip = el('span', '', site);
+    const x = el('button', '', '×'); x.setAttribute('aria-label', 'Remove ' + site);
+    x.addEventListener('click', async () => {
+      await ask({ type: 'settings:set', patch: { [key]: active.filter((y) => y !== site) } });
+      $(noteId).textContent = site + ' removed.';
+      load(true);
+    });
+    chip.append(x); box.append(chip);
+  }
+  for (const site of adding) {
+    const at = bySite[site] || (pk && pk.applyAt);
+    const chip = el('span', 'pending', site + (at ? ' (ready ' + fmtTime(at) + ')' : ' (waiting)'));
+    const x = el('button', '', '×'); x.setAttribute('aria-label', 'Cancel ' + site);
+    x.addEventListener('click', async () => {
+      await ask({ type: 'settings:cancel', key, site });
+      $(noteId).textContent = 'Cancelled adding ' + site + '.';
+      load(true);
+    });
+    chip.append(x); box.append(chip);
+  }
+}
+function renderWork() { renderLaxAddList('workSites', 'workChips', 'workNote', 'No work sites added yet.'); }
+function renderShieldAllow() { renderLaxAddList('shieldAllow', 'shieldAllowChips', 'shieldAllowNote', 'No sites added.'); }
 function paintStrict() {
   const ps = view && view.pending && view.pending.strictness;
   const curStrict = (view && view.settings && view.settings.strictness) || 'standard';
   document.querySelectorAll('#strictness button').forEach((b) => {
     const v = b.getAttribute('data-v'), info = presetInfo(v);
-    const isWait = !!(ps && ps.value === v && strict !== v);
+    const isWait = !!(ps && ps.value === v);
     b.classList.toggle('on', v === strict);
     b.classList.toggle('waiting', isWait);
     b.textContent = isWait ? info.label + ' (waiting)' : info.label;
@@ -105,6 +138,7 @@ function renderPending() {
     const label = (k.startsWith('forget:') ? 'Forget what it learned about ' + k.slice(7) + ' (a site you drift on, so this waits out your cooling-off) at ' + fmtTime(pk.applyAt)
       : k === 'reset' ? 'Reset everything it learned at ' + fmtTime(pk.applyAt)
       : k === 'blockList' || k === 'blurList' ? (NAMES[k] || k) + ' → ' + (Array.isArray(pk.remove) ? pk.remove.join(', ') : fmtVal(k, pk.value)) + ' at ' + fmtTime(pk.applyAt)
+      : k === 'workSites' || k === 'shieldAllow' ? (NAMES[k] || k) + ' → ' + (Array.isArray(pk.add) ? pk.add.join(', ') : fmtVal(k, pk.value)) + ' at ' + fmtTime(pk.applyAt)
       : fmtChange(k, cur, pk.value) + ' at ' + fmtTime(pk.applyAt)) + (pk.hot ? HOT_NOTE : '');
     row.append(el('span', '', label));
     const c = el('button', '', 'Cancel');
@@ -121,23 +155,32 @@ function renderLearned() {
     const left = el('span');
     left.append(el('b', '', x.site + ' '), el('span', 'tag ' + (x.offset > 0 ? 'up' : 'down'), x.offset > 0 ? 'more likely a feed for you' : 'more likely fine for you'));
     const f = el('button', '', 'Forget');
-    f.addEventListener('click', async () => { await ask({ type: 'forgetSite', site: x.site }); load(true); });
+    f.addEventListener('click', async () => {
+      const r = await ask({ type: 'forgetSite', site: x.site });
+      await load(true);
+      if (r && r.delayed) $('learnedSummary').textContent = 'Forgetting ' + x.site + ' waits until ' + fmtTime(r.delayed) + ' (see “Waiting for cooling-off” above).';
+      else if (view.learned.sites.length) $('learnedSummary').textContent = 'Forgot ' + x.site + '.';
+    });
     row.append(left, f); sites.appendChild(row);
   }
 }
 
 function collect() {
-  return {
-    strictness: strict,
-    plan: $('plan').value
-  };
+  const out = { plan: $('plan').value };
+  const cur = view && view.settings && view.settings.strictness;
+  const ps = view && view.pending && view.pending.strictness;
+  if (strictPicked && (strict !== cur || ps)) out.strictness = strict;
+  return out;
 }
 
 function previewDiff() {
   if (!view) return;
-  const p = collect(), s = view.settings, now = [], wait = [];
+  const p = collect(), s = view.settings, ps = view.pending && view.pending.strictness, now = [], wait = [];
   for (const k of Object.keys(p)) {
-    if (p[k] === s[k]) continue;
+    if (p[k] === s[k]) {
+      if (k === 'strictness' && ps) now.push('Cancel pending switch to ' + presetInfo(ps.value).label);
+      continue;
+    }
     const desc = fmtChange(k, s[k], p[k]);
     if (isLaxerUI(k, s[k], p[k])) wait.push(desc);
     else now.push(desc);
@@ -152,52 +195,168 @@ function previewDiff() {
 
 async function load(keepNote) { const v = await ask({ type: 'settings:get' }); if (v) fill(v, keepNote); }
 
-document.querySelectorAll('#strictness button').forEach((b) => b.addEventListener('click', () => { strict = b.getAttribute('data-v'); paintStrict(); previewDiff(); }));
+document.querySelectorAll('#strictness button').forEach((b) => b.addEventListener('click', () => { strict = b.getAttribute('data-v'); strictPicked = true; paintStrict(); previewDiff(); }));
 $('strictPendingCancel').addEventListener('click', async () => { await ask({ type: 'settings:cancel', key: 'strictness' }); load(); });
 $('plan').addEventListener('input', previewDiff);
 $('plan').addEventListener('change', previewDiff);
 $('save').addEventListener('click', async () => {
-  const before = Object.assign({}, view.settings), p = collect();
+  const before = Object.assign({}, view.settings), beforePend = view.pending && view.pending.strictness, p = collect();
   const r = await ask({ type: 'settings:set', patch: p });
   if (!r) { $('saveNote').textContent = 'Could not save.'; return; }
   const parts = [];
   if (r.applied.length) parts.push('Applied now: ' + r.applied.map((k) => fmtChange(k, before[k], p[k])).join('; '));
+  if ('strictness' in p && p.strictness === before.strictness && beforePend) parts.push('Cancelled pending switch to ' + presetInfo(beforePend.value).label);
   if (r.delayed.length) parts.push(r.delayed.map((d) => fmtChange(d.key, before[d.key], p[d.key]) + ' waits until ' + fmtTime(d.applyAt)).join('; ') + (r.delayed.some((d) => d.hot) ? HOT_NOTE : ''));
   if (r.easing) parts.push('Nudges are gentler for the rest of today, though a site can still close for a while');
   $('saveNote').textContent = parts.length ? parts.join('. ') + '.' : 'Nothing changed.';
   load(true);
 });
 async function addToList(key, inputId, noteId, done) {
-  const v = $(inputId).value.trim();
-  if (!v) return;
-  const r = await ask({ type: 'settings:set', patch: { [key]: (view.settings[key] || []).concat(v.split(/[\s,]+/)) } });
-  $(noteId).textContent = r && r.applied.indexOf(key) >= 0 ? done : 'That does not look like a site name (example.com).';
-  $(inputId).value = '';
+  const raw = $(inputId).value.trim();
+  if (!raw) return;
+  const tokens = raw.split(/[\s,]+/).filter(Boolean);
+  const cur = view.settings[key] || [];
+  const valid = [], bad = [], dup = [];
+  for (const tok of tokens) {
+    let h = tok.toLowerCase();
+    try { if (/^[a-z]+:\/\//.test(h)) h = new URL(h).hostname; } catch (e) { bad.push(tok); continue; }
+    h = h.replace(/^www\./, '').replace(/\/.*$/, '').replace(/:\d+$/, '').replace(/\.+$/, '');
+    if (!(h === 'localhost' || /^[a-z0-9.-]+\.[a-z]{2,}$/.test(h))) { bad.push(tok); continue; }
+    if (cur.indexOf(h) >= 0 || valid.indexOf(h) >= 0) dup.push(h);
+    else valid.push(h);
+  }
+  if (bad.length && !valid.length) {
+    $(noteId).textContent = '“' + bad[0] + '” does not look like a site name (example.com).';
+    $(inputId).focus();
+    return;
+  }
+  if (!valid.length && dup.length) {
+    $(noteId).textContent = dup.join(', ') + ' is already on the list.';
+    $(inputId).value = '';
+    return;
+  }
+  if (cur.length >= 50) {
+    $(noteId).textContent = 'The list already has 50 sites (the maximum).';
+    return;
+  }
+  const space = 50 - cur.length, toAdd = valid.slice(0, space), dropped = valid.slice(space);
+  const r = await ask({ type: 'settings:set', patch: { [key]: cur.concat(toAdd) } });
+  const parts = [];
+  if (r && r.applied.indexOf(key) >= 0) parts.push(done);
+  if (dup.length) parts.push('Already listed: ' + dup.join(', ') + '.');
+  if (dropped.length) parts.push('List full (50 max): skipped ' + dropped.join(', ') + '.');
+  if (bad.length) parts.push('Ignored invalid: ' + bad.join(', ') + '.');
+  $(noteId).textContent = parts.join(' ') || 'Could not add that.';
+  $(inputId).value = bad.length ? bad.join(', ') : '';
   load();
 }
 $('blockAddBtn').addEventListener('click', () => addToList('blockList', 'blockAdd', 'blockNote', 'Blocked.'));
 $('blockAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addToList('blockList', 'blockAdd', 'blockNote', 'Blocked.'); } });
 $('blurAddBtn').addEventListener('click', () => addToList('blurList', 'blurAdd', 'blurNote', 'Pictures there are blurred now.'));
 $('blurAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addToList('blurList', 'blurAdd', 'blurNote', 'Pictures there are blurred now.'); } });
+async function addToLaxList(key, inputId, noteId, refusedMsg) {
+  const raw = $(inputId).value.trim();
+  if (!raw) return;
+  const tokens = raw.split(/[\s,]+/).filter(Boolean);
+  const cur = view.settings[key] || [];
+  const adding = (view.pending && view.pending[key] && view.pending[key].add) || [];
+  const max = (view.spec && view.spec[key] && view.spec[key].max) || 50;
+  const valid = [], bad = [], dup = [];
+  for (const tok of tokens) {
+    let h = tok.toLowerCase();
+    try { if (/^[a-z]+:\/\//.test(h)) h = new URL(h).hostname; } catch (e) { bad.push(tok); continue; }
+    h = h.replace(/^www\./, '').replace(/\/.*$/, '').replace(/:\d+$/, '').replace(/\.+$/, '');
+    if (!(h === 'localhost' || /^[a-z0-9.-]+\.[a-z]{2,}$/.test(h))) { bad.push(tok); continue; }
+    if (cur.indexOf(h) >= 0 || adding.indexOf(h) >= 0 || valid.indexOf(h) >= 0) dup.push(h);
+    else valid.push(h);
+  }
+  if (bad.length && !valid.length) {
+    $(noteId).textContent = '“' + bad[0] + '” does not look like a site name (example.com).';
+    $(inputId).focus();
+    return;
+  }
+  if (!valid.length && dup.length) {
+    $(noteId).textContent = dup.join(', ') + ' is already listed or waiting.';
+    $(inputId).value = '';
+    return;
+  }
+  if (cur.length + adding.length >= max) {
+    $(noteId).textContent = 'The list already has ' + max + ' sites (the maximum).';
+    return;
+  }
+  const space = max - cur.length - adding.length, toAdd = valid.slice(0, space), dropped = valid.slice(space);
+  const r = await ask({ type: 'settings:set', patch: { [key]: cur.concat(toAdd) } });
+  const d = r && r.delayed && r.delayed.find((x) => x.key === key);
+  const parts = [];
+  if (d) parts.push(toAdd.join(', ') + ' activates at ' + fmtTime(d.applyAt) + (d.hot ? HOT_NOTE : '') + '.');
+  else if (r && r.applied && r.applied.indexOf(key) >= 0) parts.push('Added ' + toAdd.join(', ') + '.');
+  else parts.push(refusedMsg);
+  if (dup.length) parts.push('Already listed: ' + dup.join(', ') + '.');
+  if (dropped.length) parts.push('List full (' + max + ' max): skipped ' + dropped.join(', ') + '.');
+  if (bad.length) parts.push('Ignored invalid: ' + bad.join(', ') + '.');
+  $(noteId).textContent = parts.join(' ');
+  $(inputId).value = bad.length ? bad.join(', ') : '';
+  load(true);
+}
+const WORK_REFUSED = 'Streaming and adult sites aren’t eligible for Work sites.';
+const SHIELD_REFUSED = 'Known adult sites stay blurred and can’t be added here.';
+$('workAddBtn').addEventListener('click', () => addToLaxList('workSites', 'workAdd', 'workNote', WORK_REFUSED));
+$('workAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addToLaxList('workSites', 'workAdd', 'workNote', WORK_REFUSED); } });
+$('shieldAllowAddBtn').addEventListener('click', () => addToLaxList('shieldAllow', 'shieldAllowAdd', 'shieldAllowNote', SHIELD_REFUSED));
+$('shieldAllowAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addToLaxList('shieldAllow', 'shieldAllowAdd', 'shieldAllowNote', SHIELD_REFUSED); } });
 // Private windows: browsers only run an extension there if you allow it on its details page. There, 10x Blocker works
 // as usual from memory only (background.js, PV): nothing about private browsing is saved or learned from.
 function renderPrivate() {
+  const isEdge = (((navigator.userAgentData && navigator.userAgentData.brands) || []).some((b) => /Edge/i.test(b.brand))) || /Edg\//.test(navigator.userAgent);
   const set = (ok) => {
-    $('privLine').textContent = ok ? 'Covered. Nothing about private browsing is saved, learned from or sent.'
+    const pl = $('privLine'), ps = $('privSteps');
+    pl.textContent = ok ? '✓ Covered in private windows. Nothing about private browsing is saved, learned from or sent.'
       : 'Not covered yet. Open the extension page and turn on “Allow in InPrivate” (Edge) or “Allow in Incognito” (Chrome). It keeps nothing from them.';
+    pl.style.color = ok ? 'var(--good)' : '';
+    if (ps) {
+      ps.textContent = '';
+      if (!ok) {
+        const items = isEdge
+          ? ['Click “Open 10x Blocker’s extension page” below.', 'Scroll down to “Allow in InPrivate” and tick the box.', 'Switch back here — this line turns green once it’s active.']
+          : ['Click “Open 10x Blocker’s extension page” below.', 'Scroll halfway down to “Allow in Incognito” and switch it on.', 'Come back here — Chrome reloads 10x Blocker and turns this line green.'];
+        for (const t of items) { const li = document.createElement('li'); li.textContent = t; ps.appendChild(li); }
+      }
+      ps.hidden = !!ok;
+    }
   };
   try { chrome.extension.isAllowedIncognitoAccess((ok) => set(!!ok)); } catch (e) { set(false); }
 }
 renderPrivate();
 window.addEventListener('focus', renderPrivate); // back from the extension page with the switch turned on
-$('openExt').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/?id=' + chrome.runtime.id }));
-$('openTransp').addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('transparency.html') }));
-$('export').addEventListener('click', async () => {
+$('openExt').addEventListener('click', () => {
+  try { chrome.storage.local.set({ privPending: { page: 'options', ts: Date.now() } }); } catch (e) { /* ignore */ }
+  chrome.tabs.create({ url: 'chrome://extensions/?id=' + chrome.runtime.id });
+});
+$('openTransp').addEventListener('click', (e) => { e.preventDefault(); chrome.tabs.create({ url: chrome.runtime.getURL('transparency.html') }); });
+async function downloadBackup() {
   const data = await ask({ type: 'export' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
   a.download = '10x-blocker-export-' + new Date().toISOString().slice(0, 10) + '.json';
   a.click();
+}
+$('export').addEventListener('click', downloadBackup);
+$('importBtn').addEventListener('click', () => $('importFile').click());
+$('importFile').addEventListener('change', async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  if (f.size > 1024 * 1024) { $('privacyNote').textContent = 'That file is over 1 MB and does not look like a 10x Blocker backup.'; return; }
+  let parsed = null;
+  try { parsed = JSON.parse(await f.text()); } catch (err) { $('privacyNote').textContent = 'Could not read that file — choose a JSON backup downloaded from 10x Blocker.'; return; }
+  const r = await ask({ type: 'import', data: parsed });
+  if (!r || !r.ok) { $('privacyNote').textContent = (r && r.note) || 'Could not import that backup.'; return; }
+  const parts = [];
+  if (r.applied && r.applied.length) parts.push('Restored now: ' + r.applied.map((k) => NAMES[k] || k).join(', '));
+  if (r.learnedSites) parts.push('Restored ' + r.learnedSites + ' learned ' + (r.learnedSites === 1 ? 'site' : 'sites'));
+  if (r.delayed && r.delayed.length) parts.push('Waiting for cooling-off: ' + r.delayed.map((d) => (NAMES[d.key] || d.key) + ' (at ' + fmtTime(d.applyAt) + ')').join(', '));
+  $('privacyNote').textContent = (parts.length ? parts.join('. ') : 'Backup checked — everything in it already matches your current rules') + '.';
+  load(true);
 });
 $('resetLearning').addEventListener('click', async () => {
   const r = await ask({ type: 'clearLearning' });
@@ -234,15 +393,28 @@ async function renderLock() {
   try { lockSelf = await chrome.management.getSelf(); } catch (e) { lockSelf = null; }
   const r = await ask({ type: 'lock:get' }) || {}, l = r.lock, now = r.now || Date.now();
   const type = lockSelf ? lockSelf.installType : '';
+  const relockPending = !!(lockSelf && lockSelf.mayDisable === true && l && l.relockAt);
+  const unlocked = !!(lockSelf && lockSelf.mayDisable === true && l && l.unlockAt && !l.relockAt);
   const show = (plans, undo) => { $('lockPlans').hidden = !plans; $('lockUndoRow').hidden = !undo; };
   if (!IS_WIN) { $('lockState').textContent = 'Windows only for now.'; show(false, false); return; }
   if (type === 'admin') {
-    if (l && l.until > now) {
-      $('lockState').textContent = 'Locked. 10x Blocker stays on until at least ' + fmtDay(l.until) + '. The undo file is here from then, after your cooling-off. You can lock it for longer now; it never gets shorter.';
+    if (relockPending) {
+      $('lockState').textContent = 'Not locked yet: run the file you downloaded, then restart ' + BNAME + '. Your date: ' + fmtDay(l.until) + '.';
+      $('lockPlansLabel').textContent = 'Download the lock file again, for'; show(true, false);
+      return;
+    }
+    if (unlocked) {
+      $('lockState').textContent = 'Unlocked — 10x Blocker and your data stayed installed, its on/off switch is unlocked, and private windows are back. Lock it again whenever you want, or use “Get the undo file” if you ever want to remove the browser policy completely.';
+      $('lockPlansLabel').textContent = 'Lock for'; show(true, true);
+      if ($('lockUnlock')) $('lockUnlock').hidden = true;
+    } else if (l && l.until > now) {
+      $('lockState').textContent = 'Locked. 10x Blocker stays on until at least ' + fmtDay(l.until) + '. Unlocking is here from then, after your cooling-off. You can lock it for longer now; it never gets shorter.';
       $('lockPlansLabel').textContent = 'Lock for longer:'; show(true, false);
+      if ($('lockUnlock')) $('lockUnlock').hidden = false;
     } else {
-      $('lockState').textContent = l ? 'Locked, and your date has passed. You can undo it, or keep it.' : '10x Blocker is installed by a policy on this computer, maybe by your workplace or school. If you set it up yourself, you can get the undo file after your cooling-off.';
+      $('lockState').textContent = l ? 'Locked, and your date has passed. You can unlock it (keeping 10x Blocker and your data), extend it, or remove the policy completely.' : '10x Blocker is installed by a policy on this computer, maybe by your workplace or school. If you set it up yourself, you can unlock it after your cooling-off.';
       $('lockPlansLabel').textContent = 'Lock for longer:'; show(true, true);
+      if ($('lockUnlock')) $('lockUnlock').hidden = false;
     }
     steps([]);
     return;
@@ -258,22 +430,50 @@ async function renderLock() {
 document.querySelectorAll('#lockPlans [data-plan]').forEach((b) => b.addEventListener('click', async () => {
   const r = await ask({ type: 'lock:start', plan: b.getAttribute('data-plan') });
   if (!r || !r.ok) { $('lockState').textContent = 'That didn’t work. Try again.'; return; }
-  if (!lockSelf || lockSelf.installType !== 'admin') {
+  const needFile = !lockSelf || lockSelf.installType !== 'admin' || !!r.wasUnlocked || !!(lockSelf.mayDisable === true && r.lock && r.lock.relockAt);
+  if (needFile) {
     saveFile('10x-Blocker-lock-' + BROWSER + '.reg', LF.lockReg({ browser: BROWSER, id: chrome.runtime.id, updateUrl: lockSelf && lockSelf.updateUrl }));
+  }
+  await renderLock();
+  if (needFile) {
     steps(['Open the file you just downloaded. Windows asks for your admin password, then whether to add it: say Yes.',
       'Restart ' + BNAME + '. This card then says “Locked”, until ' + fmtDay(r.lock.until) + '.']);
   }
-  renderLock();
+  if (r.kept) $('lockState').textContent = 'Already locked longer, until ' + fmtDay(r.lock.until) + ' (a lock never gets shorter).';
 }));
+if ($('lockUnlock')) $('lockUnlock').addEventListener('click', async () => {
+  const r = await ask({ type: 'lock:unlock' }) || {};
+  if (r.until) { $('lockState').textContent = 'Not yet: unlocking is here from ' + fmtDay(r.until) + '.'; return; }
+  if (!r.ok) { $('lockState').textContent = 'It waits out your cooling-off first: ready at ' + fmtTime(r.undoAt) + '. Come back then.'; return; }
+  saveFile('10x-Blocker-unlock-' + BROWSER + '.reg', LF.unlockReg({ browser: BROWSER, id: chrome.runtime.id, updateUrl: lockSelf && lockSelf.updateUrl }));
+  steps(['Open the file you just downloaded. Windows asks for your admin password, then whether to add it: say Yes.',
+    'Restart ' + BNAME + '. 10x Blocker and all your data stay installed — its on/off switch and private windows unlock. (The “Managed by your organization” notice stays unless you use “Get the undo file”.)']);
+});
+if ($('lockBackup')) $('lockBackup').addEventListener('click', downloadBackup);
 $('lockUndo').addEventListener('click', async () => {
   const r = await ask({ type: 'lock:undo' }) || {};
   if (r.until) { $('lockState').textContent = 'Not yet: the undo file is here from ' + fmtDay(r.until) + '.'; return; }
   if (!r.ok) { $('lockState').textContent = 'It waits out your cooling-off first: ready at ' + fmtTime(r.undoAt) + '. Come back then.'; return; }
   saveFile('10x-Blocker-undo-lock-' + BROWSER + '.reg', LF.undoReg({ browser: BROWSER }));
   steps(['Open the file you just downloaded. Windows asks for your admin password, then whether to add it: say Yes.',
-    'Restart ' + BNAME + '. It takes 10x Blocker off too; install it again from the store if you want it without the lock.']);
+    'Restart ' + BNAME + '. Full policy removal makes the browser take 10x Blocker off too; install it again from the store (and import your backup) if you want it without the policy, or use “Unlock” above to keep 10x Blocker and your data.']);
 });
 renderLock();
+
+function jumpToHash() {
+  if (!location.hash) return;
+  const el = document.getElementById(location.hash.slice(1));
+  if (!el) return;
+  setTimeout(() => {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.remove('flash', 'flash-fade');
+    void el.offsetWidth;
+    el.classList.add('flash');
+    setTimeout(() => el.classList.add('flash-fade'), 900);
+  }, 120);
+}
+jumpToHash();
+window.addEventListener('hashchange', jumpToHash);
 
 // One small line at the very bottom, if this build has a way to pay set up: a page people open themselves, so it is
 // the one place besides the popup where Support sits all the time. It opens the Support page inside the extension.

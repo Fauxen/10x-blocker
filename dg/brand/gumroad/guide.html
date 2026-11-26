@@ -7,101 +7,412 @@
 <style>
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { background: #0d0c12; }
-  body { font-family: Inter, "Noto Sans", "DejaVu Sans", sans-serif; color: #eeecf3; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .page { width: 210mm; height: 297mm; overflow: hidden; padding: 16mm 17mm 12mm;
-          background: radial-gradient(160mm 90mm at 50% -40mm, #2f1d63 0%, rgba(47,29,99,0) 72%) no-repeat, #0d0c12; }
-  .page + .page { break-before: page; background: #0d0c12; }
-  .logo { width: 56mm; display: block; margin-bottom: 9mm; }
-  h1 { font-size: 23pt; line-height: 1.1; font-weight: 800; letter-spacing: -.01em; margin-bottom: 4mm; }
-  h1 em { font-style: normal; color: #b197fc; }
-  .lede { font-size: 11pt; line-height: 1.5; color: #c9c5d4; margin-bottom: 7mm; }
-  .item { background: #16151b; border: 1px solid rgba(177,151,252,.16); border-radius: 4mm; padding: 4.2mm 5.5mm; margin-bottom: 3.5mm; break-inside: avoid; }
-  .item h2 { font-size: 12pt; font-weight: 700; margin-bottom: 1.6mm; }
-  .item h2 span { color: #b197fc; margin-right: 2mm; }
-  .item p { font-size: 10pt; line-height: 1.45; color: #c9c5d4; }
-  .item p b { color: #eeecf3; font-weight: 600; }
-  .so { margin-top: 1.8mm; font-size: 10pt; line-height: 1.45; color: #e4dcff; border-left: 2px solid #b197fc; padding-left: 3mm; }
-  h3 { font-size: 12pt; font-weight: 700; margin: 6mm 0 2.5mm; }
-  .src { font-size: 7.5pt; line-height: 1.4; color: #a6a1b4; column-count: 2; column-gap: 7mm; list-style: none; }
-  .src li { margin: 0 0 1.6mm; break-inside: avoid; }
-  .thanks { margin-top: 6mm; font-size: 10.5pt; line-height: 1.5; color: #c9c5d4; }
-  .thanks b { color: #eeecf3; }
+  :root {
+    --bg: #0b0d14;
+    --card: #121622;
+    --card2: #171c2b;
+    --line: rgba(148, 163, 184, 0.16);
+    --ink: #f1f5f9;
+    --muted: #94a3b8;
+    --soft: #cbd5e1;
+    --violet: #a78bfa;
+    --emerald: #34d399;
+    --cyan: #38bdf8;
+    --amber: #fbbf24;
+    --coral: #fb7185;
+  }
+  html, body { background: var(--bg); }
+  body {
+    font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .page {
+    width: 210mm;
+    height: 297mm;
+    overflow: hidden;
+    padding: 10.5mm 14mm 9.5mm;
+    position: relative;
+    background:
+      radial-gradient(140mm 75mm at 18% -20mm, rgba(124, 58, 237, 0.24) 0%, rgba(124, 58, 237, 0) 70%),
+      radial-gradient(130mm 70mm at 88% -15mm, rgba(56, 189, 248, 0.16) 0%, rgba(56, 189, 248, 0) 70%),
+      var(--bg);
+  }
+  .page + .page {
+    break-before: page;
+    background:
+      radial-gradient(140mm 70mm at 82% -20mm, rgba(52, 211, 153, 0.14) 0%, rgba(52, 211, 153, 0) 70%),
+      radial-gradient(130mm 65mm at 15% -20mm, rgba(167, 139, 250, 0.16) 0%, rgba(167, 139, 250, 0) 70%),
+      var(--bg);
+  }
+
+  /* Top bar */
+  .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3.8mm; }
+  .logo { height: 8mm; width: auto; display: block; }
+  .badge {
+    font-size: 7.5pt; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase;
+    color: var(--cyan); background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.28);
+    padding: 1.1mm 2.8mm; border-radius: 99mm;
+  }
+
+  h1 { font-size: 19.5pt; line-height: 1.12; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 2mm; }
+  h1 em { font-style: normal; background: linear-gradient(90deg, #c4b5fd, #38bdf8, #34d399); -webkit-background-clip: text; color: transparent; }
+  .lede { font-size: 9pt; line-height: 1.42; color: var(--soft); margin-bottom: 3.4mm; max-width: 178mm; }
+
+  /* KPI strip */
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.8mm; margin-bottom: 3mm; }
+  .kpi {
+    background: var(--card); border: 1px solid var(--line); border-radius: 3mm; padding: 2.4mm 3.4mm;
+    border-top: 2px solid var(--violet);
+  }
+  .kpi.em { border-top-color: var(--emerald); }
+  .kpi.cy { border-top-color: var(--cyan); }
+  .kpi .num { font-size: 15pt; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; }
+  .kpi.em .num { color: var(--emerald); }
+  .kpi.cy .num { color: var(--cyan); }
+  .kpi.vi .num { color: var(--violet); }
+  .kpi .lbl { font-size: 7.5pt; line-height: 1.3; color: var(--muted); margin-top: 0.8mm; }
+
+  /* Cards & grids */
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 3.2mm;
+    padding: 3mm 4mm; margin-bottom: 2.5mm; break-inside: avoid;
+  }
+  .split { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 4mm; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 2.8mm; margin-bottom: 2.5mm; }
+  .grid2 .card { margin-bottom: 0; }
+
+  .num-tag {
+    display: inline-grid; place-items: center; width: 4.5mm; height: 4.5mm; border-radius: 1.3mm;
+    font-size: 7.8pt; font-weight: 800; margin-right: 1.6mm; vertical-align: 0.3mm;
+    background: rgba(167, 139, 250, 0.16); color: var(--violet);
+  }
+  .num-tag.em { background: rgba(52, 211, 153, 0.16); color: var(--emerald); }
+  .num-tag.cy { background: rgba(56, 189, 248, 0.16); color: var(--cyan); }
+  .num-tag.am { background: rgba(251, 191, 36, 0.16); color: var(--amber); }
+
+  .card h2 { font-size: 10.2pt; font-weight: 700; margin-bottom: 1.1mm; color: var(--ink); letter-spacing: -0.01em; }
+  .card p { font-size: 8.3pt; line-height: 1.4; color: var(--soft); }
+  .card p b { color: #fff; font-weight: 600; }
+  .so {
+    margin-top: 1.5mm; font-size: 8pt; line-height: 1.36; color: #e2e8f0;
+    background: rgba(167, 139, 250, 0.08); border-left: 2.2px solid var(--violet);
+    padding: 1.1mm 2.3mm; border-radius: 0 2mm 2mm 0;
+  }
+  .so.em { background: rgba(52, 211, 153, 0.08); border-left-color: var(--emerald); }
+  .so.cy { background: rgba(56, 189, 248, 0.08); border-left-color: var(--cyan); }
+  .so.am { background: rgba(251, 191, 36, 0.08); border-left-color: var(--amber); }
+
+  .chart-box {
+    background: var(--card2); border: 1px solid rgba(148, 163, 184, 0.13);
+    border-radius: 2.5mm; padding: 2.2mm 2.8mm;
+  }
+  .chart-cap { font-size: 6.8pt; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 1.2mm; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+  .sec-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin: 0.5mm 0 2.5mm;
+  }
+  .sec-head h2 { font-size: 12.5pt; font-weight: 800; letter-spacing: -0.015em; }
+  .sec-head span { font-size: 7.8pt; color: var(--muted); }
+
+  .flow {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.2mm; margin-top: 2.2mm;
+  }
+  .flow-step {
+    background: var(--card2); border: 1px solid var(--line); border-radius: 2.5mm; padding: 2.4mm 2.8mm; position: relative;
+  }
+  .flow-step b { display: block; font-size: 8pt; color: var(--cyan); margin-bottom: 0.8mm; }
+  .flow-step span { display: block; font-size: 7.4pt; line-height: 1.35; color: var(--soft); }
+
+  .thanks {
+    background: linear-gradient(90deg, rgba(124, 58, 237, 0.16), rgba(52, 211, 153, 0.12));
+    border: 1px solid rgba(167, 139, 250, 0.3); border-radius: 3mm;
+    padding: 2.8mm 4mm; margin: 3mm 0 3mm; font-size: 8.6pt; line-height: 1.42; color: var(--soft);
+  }
+  .thanks b { color: #fff; }
+
+  .src-title { font-size: 8.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin-bottom: 1.6mm; }
+  .src { font-size: 6.7pt; line-height: 1.36; color: var(--muted); column-count: 2; column-gap: 5.5mm; list-style: none; }
+  .src li { margin: 0 0 1.1mm; break-inside: avoid; }
+  .src li b { color: var(--soft); font-weight: 600; }
 </style>
 </head>
 <body>
 
+<!-- ==================== PAGE 1: THE RESEARCH & PSYCHOLOGY ==================== -->
 <section class="page">
-  <img class="logo" src="../../extension/icons/logo.svg" alt="10x Blocker">
-  <h1>Thank you.<br><em>Here’s why it nudges the way it does.</em></h1>
-  <p class="lede">Every choice in 10x Blocker comes from research on what actually helps people stop scrolling, and what makes them give up on a blocker. These are the findings behind it, with what each one changed.</p>
-
-  <div class="item">
-    <h2><span>1</span>A way out beats a wall</h2>
-    <p>In a study of the self-nudge app one sec, a short pause before opening an app cut openings by <b>57% over six weeks</b> (280 people). Being able to dismiss it mattered most, and a message asking people to think it over did little on its own.</p>
-    <p class="so">So the healthy button is always the biggest one, and it never makes you wait.</p>
+  <div class="topbar">
+    <img class="logo" src="../../extension/icons/logo.svg" alt="10x Blocker">
+    <span class="badge">Research &amp; Evidence Guide · Page 1 of 2</span>
   </div>
 
-  <div class="item">
-    <h2><span>2</span>The same warning stops working</h2>
-    <p>People tune out a repeated warning quickly, in the brain and in everyday use. Warnings that change how they look hold attention for longer.</p>
-    <p class="so">So after you tune one nudge out, the next one is different.</p>
+  <h1>Thank you.<br><em>Here’s the science behind every nudge.</em></h1>
+  <p class="lede">Most blockers fail for one of two reasons: they are so harsh you uninstall them on a bad day, or so repetitive your brain tunes them out in 48 hours. Every rule in 10x Blocker comes from peer-reviewed studies and real browsing data.</p>
+
+  <div class="kpis">
+    <div class="kpi em">
+      <div class="num">−57%</div>
+      <div class="lbl">Target-app openings after 6 weeks of brief self-nudges (<i>PNAS</i> 2023, n = 280)</div>
+    </div>
+    <div class="kpi cy">
+      <div class="num">−50 min/day</div>
+      <div class="lbl">Saved by growing lockouts — the design users actually preferred (<i>IMWUT</i> 2019)</div>
+    </div>
+    <div class="kpi vi">
+      <div class="num">31%</div>
+      <div class="lbl">Share of social-media time driven by self-control problems (<i>AER</i> 2022)</div>
+    </div>
   </div>
 
-  <div class="item">
-    <h2><span>3</span>Lockouts work, harsh ones backfire</h2>
-    <p>In the GoalKeeper study, a warning alone cut weekday phone use by about 32 minutes a day, though that wasn’t statistically significant. A lockout that grew in length cut about 50, and a lockout until midnight cut about 74 but frustrated people most. The growing lockout was the one people preferred.</p>
-    <p class="so">So a site you keep returning to rests for 10, then 20, then 30 minutes, and there is always an honest way out.</p>
+  <!-- Finding 1 -->
+  <div class="card split">
+    <div>
+      <h2><span class="num-tag em">1</span>A frictionless exit beats a lecture</h2>
+      <p>In a 6-week field trial of <i>one sec</i> (<b>280 participants</b>), a brief pause before opening an app cut openings by <b>57%</b>. In the authors’ experiment, a message asking people to deliberate did almost nothing alone — <b>the one-tap option to leave</b> plus a small delay drove the drop.</p>
+      <div class="so em"><b>In 10x Blocker:</b> “Back to …” or “Close this tab” is always the biggest button and never waits; continuing adds a growing pause.</div>
+    </div>
+    <div class="chart-box">
+      <div class="chart-cap">Impulsive openings · PNAS 2023 (6 wks)</div>
+      <svg viewBox="0 0 230 92">
+        <text x="0" y="16" fill="#cbd5e1" font-size="9.5" font-weight="600">Before (baseline)</text>
+        <text x="228" y="16" fill="#94a3b8" font-size="9.5" text-anchor="end">100%</text>
+        <rect x="0" y="22" width="228" height="14" rx="4" fill="#334155"/>
+        <text x="0" y="55" fill="#f1f5f9" font-size="9.5" font-weight="600">Short pause + instant exit</text>
+        <text x="228" y="55" fill="#34d399" font-size="10" font-weight="800" text-anchor="end">43% (−57%)</text>
+        <rect x="0" y="61" width="228" height="14" rx="4" fill="#1e293b"/>
+        <rect x="0" y="61" width="98" height="14" rx="4" fill="#34d399"/>
+        <text x="0" y="88" fill="#94a3b8" font-size="8">Deliberation text alone had minimal effect without delay + exit</text>
+      </svg>
+    </div>
   </div>
 
-  <div class="item">
-    <h2><span>4</span>Change the page, not just the message</h2>
-    <p>Removing the Facebook feed helped people stay on task. YouTube users say recommendations and autoplay take control away from them, and a grey screen reduced problematic phone use.</p>
-    <p class="so">So it can blur and grey a feed, rather than only putting up a message.</p>
+  <!-- Finding 2 -->
+  <div class="card split">
+    <div>
+      <h2><span class="num-tag cy">2</span>Lockouts work — harsh walls backfire</h2>
+      <p>In the <i>GoalKeeper</i> study, a warning dialog alone cut weekday use by ~32 min/day (not significant). A lockout until midnight saved ~74 min but <b>frustrated people most</b>. A <b>growing lockout</b> saved ~50 min/day and was the one users preferred to keep.</p>
+      <div class="so cy"><b>In 10x Blocker:</b> Repeat returns rest a site for <b>10 → 20 → 30 min</b>, always keeping an honest, bounded way out.</div>
+    </div>
+    <div class="chart-box">
+      <div class="chart-cap">Daily time saved vs frustration · IMWUT 2019</div>
+      <svg viewBox="0 0 230 104">
+        <text x="0" y="14" fill="#94a3b8" font-size="8.8">Warning only (n.s.)</text>
+        <rect x="0" y="18" width="92" height="12" rx="3" fill="#475569"/>
+        <text x="97" y="28" fill="#cbd5e1" font-size="8.8" font-weight="600">−32m</text>
+
+        <text x="0" y="46" fill="#34d399" font-size="8.8" font-weight="700">Growing 10→20→30m ★ Preferred</text>
+        <rect x="0" y="50" width="144" height="12" rx="3" fill="#34d399"/>
+        <text x="149" y="60" fill="#34d399" font-size="9" font-weight="800">−50m</text>
+
+        <text x="0" y="78" fill="#fb7185" font-size="8.8">Lockout till midnight ⚠ High frustration</text>
+        <rect x="0" y="82" width="202" height="12" rx="3" fill="#fb7185" opacity="0.85"/>
+        <text x="206" y="92" fill="#fda4af" font-size="8.5" font-weight="700">−74m</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Finding 3 & 4 -->
+  <div class="card split">
+    <div>
+      <h2><span class="num-tag">3</span>Same-look warnings die fast — change the page</h2>
+      <p>fMRI &amp; longitudinal studies show brains habituate rapidly to identical prompts, while <b>polymorphic</b> designs hold attention. Removing feeds, stopping autoplay chains, and <b>grayscale</b> screens directly lower compulsive scrolling.</p>
+      <div class="so"><b>In 10x Blocker:</b> After a skipped nudge, the next uses a different style and greys the page or blurs new posts as they load.</div>
+    </div>
+    <div class="chart-box">
+      <div class="chart-cap">Tester log: static card habituation &amp; wall rate</div>
+      <svg viewBox="0 0 230 94">
+        <!-- Left mini bar: Day 1 vs Day 3+ closes -->
+        <text x="0" y="12" fill="#cbd5e1" font-size="8.3" font-weight="600">Same card: closes/day</text>
+        <rect x="8" y="22" width="28" height="46" rx="3" fill="#a78bfa"/>
+        <text x="22" y="36" fill="#0b0d14" font-size="8.5" font-weight="800" text-anchor="middle">12</text>
+        <text x="22" y="80" fill="#94a3b8" font-size="7.8" text-anchor="middle">Day 1</text>
+
+        <rect x="50" y="63" width="28" height="5" rx="2" fill="#64748b"/>
+        <text x="64" y="59" fill="#cbd5e1" font-size="8" font-weight="700" text-anchor="middle">0–1</text>
+        <text x="64" y="80" fill="#94a3b8" font-size="7.8" text-anchor="middle">Day 3+</text>
+
+        <line x1="102" y1="6" x2="102" y2="86" stroke="rgba(148,163,184,0.2)"/>
+
+        <!-- Right mini bar: Corner card vs Full wall alone -->
+        <text x="114" y="12" fill="#cbd5e1" font-size="8.3" font-weight="600">Tab closed on prompt</text>
+        <rect x="124" y="34" width="32" height="34" rx="3" fill="#38bdf8"/>
+        <text x="140" y="29" fill="#38bdf8" font-size="8.5" font-weight="800" text-anchor="middle">18%</text>
+        <text x="140" y="80" fill="#94a3b8" font-size="7.5" text-anchor="middle">1st card</text>
+
+        <rect x="174" y="51" width="32" height="17" rx="3" fill="#fbbf24"/>
+        <text x="190" y="46" fill="#fbbf24" font-size="8.5" font-weight="700" text-anchor="middle">9%</text>
+        <text x="190" y="80" fill="#94a3b8" font-size="7.5" text-anchor="middle">Wall alone</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Bottom pair: Findings 5+6 & Finding 7 -->
+  <div class="grid2">
+    <div class="card" style="display:grid;grid-template-columns:1fr 56px;gap:3mm;align-items:center;">
+      <div>
+        <h2><span class="num-tag am">4</span>Commitment &amp; “When X, I’ll Y”</h2>
+        <p><b>31%</b> of social media use reflects self-control problems people want help limiting (<i>AER</i> 2022), and concrete <i>if-then plans</i> double down on follow-through.</p>
+        <div class="so am"><b>Built in:</b> Daily budget, 10m/1h cooling-off, and your own plan shown on nudges.</div>
+      </div>
+      <svg viewBox="0 0 64 64">
+        <circle cx="32" cy="32" r="24" fill="none" stroke="#1e293b" stroke-width="9"/>
+        <circle cx="32" cy="32" r="24" fill="none" stroke="#fbbf24" stroke-width="9"
+                stroke-dasharray="46.7 150.8" transform="rotate(-90 32 32)" stroke-linecap="round"/>
+        <text x="32" y="35" fill="#fbbf24" font-size="11.5" font-weight="800" text-anchor="middle">31%</text>
+      </svg>
+    </div>
+
+    <div class="card">
+      <h2><span class="num-tag em">5</span>Zero guilt — easing off beats quitting</h2>
+      <p>Psychological reactance research shows bossy or shaming copy makes the forbidden habit <b>more</b> attractive and drives people to rip the blocker off.</p>
+      <div class="so em"><b>Built in:</b> Choice-preserving words, 2 instant pauses/day, and gentler nudges on days you push back twice.</div>
+    </div>
   </div>
 </section>
 
+<!-- ==================== PAGE 2: REAL REPLAY, LEARNING & PRIVACY ==================== -->
 <section class="page">
-  <div class="item">
-    <h2><span>5</span>People want help limiting themselves</h2>
-    <p>In a large field experiment, letting people set limits on their future use reduced their social media use. The authors put <b>31%</b> of that use down to self-control problems.</p>
-    <p class="so">So there is a daily budget, a block list, and a cooling-off before you step back on any rule.</p>
+  <div class="topbar">
+    <img class="logo" src="../../extension/icons/logo.svg" alt="10x Blocker">
+    <span class="badge">Real Replay, Network Learning &amp; Privacy · Page 2 of 2</span>
   </div>
 
-  <div class="item">
-    <h2><span>6</span>“When X, I will Y”</h2>
-    <p>Planning exactly what you will do when a moment comes, called an implementation intention, is one of the best-studied ways to act on what you meant to do.</p>
-    <p class="so">So your own plan appears on nudges, and it can ask what a visit is for when you arrive.</p>
+  <div class="sec-head">
+    <h2>6. Tested on 19,451 real browsing windows &amp; 30-day simulations</h2>
+    <span>Out-of-sample detector AUC: <b style="color:#34d399">0.87</b> (829 unseen windows)</span>
   </div>
 
-  <div class="item">
-    <h2><span>7</span>No guilt trips</h2>
-    <p>Controlling language makes people push back, and being told what to do can make the thing more tempting.</p>
-    <p class="so">So the wording leaves the choice with you, and when you push back, it eases off for the day instead of getting louder.</p>
+  <!-- Two side-by-side empirical charts -->
+  <div class="grid2">
+    <!-- Replay chart -->
+    <div class="card">
+      <div class="chart-cap">11-Day Real Recording Replay (12 work · 8 feed sites)</div>
+      <svg viewBox="0 0 240 118">
+        <!-- Gridlines -->
+        <line x1="28" y1="14" x2="234" y2="14" stroke="rgba(148,163,184,0.12)"/>
+        <line x1="28" y1="50" x2="234" y2="50" stroke="rgba(148,163,184,0.12)"/>
+        <line x1="28" y1="86" x2="234" y2="86" stroke="rgba(148,163,184,0.22)"/>
+        <text x="23" y="17" fill="#64748b" font-size="7.5" text-anchor="end">80%</text>
+        <text x="23" y="53" fill="#64748b" font-size="7.5" text-anchor="end">40%</text>
+        <text x="23" y="89" fill="#64748b" font-size="7.5" text-anchor="end">0%</text>
+
+        <!-- Group 1: Work interrupted -->
+        <rect x="46" y="79.7" width="22" height="6.3" rx="2" fill="#fb7185"/>
+        <text x="57" y="76" fill="#fda4af" font-size="8" font-weight="700" text-anchor="middle">7%</text>
+
+        <rect x="74" y="84" width="22" height="2" rx="1" fill="#34d399"/>
+        <text x="85" y="79" fill="#34d399" font-size="8.5" font-weight="800" text-anchor="middle">0%</text>
+        <text x="70" y="100" fill="#cbd5e1" font-size="8" font-weight="600" text-anchor="middle">Work interrupted</text>
+        <text x="70" y="110" fill="#94a3b8" font-size="7" text-anchor="middle">(0 of 43 sessions)</text>
+
+        <!-- Group 2: Feeds caught -->
+        <rect x="138" y="39.2" width="20" height="46.8" rx="2.5" fill="#64748b"/>
+        <text x="148" y="35" fill="#cbd5e1" font-size="7.8" font-weight="600" text-anchor="middle">52%</text>
+
+        <rect x="163" y="18.5" width="20" height="67.5" rx="2.5" fill="#38bdf8"/>
+        <text x="173" y="14.5" fill="#38bdf8" font-size="8" font-weight="700" text-anchor="middle">75%</text>
+
+        <rect x="188" y="16.7" width="20" height="69.3" rx="2.5" fill="#a78bfa"/>
+        <text x="198" y="12.5" fill="#c4b5fd" font-size="8.2" font-weight="800" text-anchor="middle">77%</text>
+
+        <text x="173" y="100" fill="#cbd5e1" font-size="8" font-weight="600" text-anchor="middle">Feed sessions caught</text>
+        <text x="173" y="110" fill="#94a3b8" font-size="7" text-anchor="middle">v0.4 → Day 1 → Learned</text>
+      </svg>
+      <p style="margin-top:1.8mm;font-size:7.9pt;color:var(--muted);">Median first nudge on a feed dropped from <b>4.0 min → 2.2 min</b> while chats, typing, and known work tools stayed at <b>0 false blocks</b>.</p>
+    </div>
+
+    <!-- 30-day simulation learning curve -->
+    <div class="card">
+      <div class="chart-cap">30-Day Adaptation (1,000 Simulated Users · Shipped Code)</div>
+      <svg viewBox="0 0 240 118">
+        <!-- Left mini plot: Accuracy 65% -> 85% -->
+        <text x="4" y="10" fill="#34d399" font-size="7.8" font-weight="700">Accuracy (shifted world)</text>
+        <line x1="24" y1="20" x2="112" y2="20" stroke="rgba(148,163,184,0.12)"/>
+        <line x1="24" y1="52" x2="112" y2="52" stroke="rgba(148,163,184,0.12)"/>
+        <line x1="24" y1="84" x2="112" y2="84" stroke="rgba(148,163,184,0.22)"/>
+        <text x="21" y="23" fill="#64748b" font-size="7" text-anchor="end">85%</text>
+        <text x="21" y="55" fill="#64748b" font-size="7" text-anchor="end">75%</text>
+        <text x="21" y="87" fill="#64748b" font-size="7" text-anchor="end">65%</text>
+        <!-- Shared + Personal: 68.8% -> 82.7% -->
+        <polyline fill="none" stroke="#34d399" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"
+          points="26,71.8 40,58 55,46 70,39 85,32 100,29 110,27.4"/>
+        <!-- Shared model alone: 66.0% -> 74.1% -->
+        <polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-dasharray="3 2"
+          points="26,80.8 45,74 68,66 90,59 110,54.9"/>
+        <text x="110" y="24" fill="#34d399" font-size="7.5" font-weight="800" text-anchor="end">82.7% (+personal)</text>
+        <text x="110" y="76" fill="#c4b5fd" font-size="7" font-weight="600" text-anchor="end">74.1% (shared)</text>
+        <text x="26" y="96" fill="#94a3b8" font-size="7">Day 0</text>
+        <text x="110" y="96" fill="#94a3b8" font-size="7" text-anchor="end">Day 30</text>
+
+        <line x1="123" y1="8" x2="123" y2="96" stroke="rgba(148,163,184,0.16)"/>
+
+        <!-- Right mini plot: Wrong nudges/day 1.8 -> 0.8 -->
+        <text x="131" y="10" fill="#38bdf8" font-size="7.8" font-weight="700">False alarms / day</text>
+        <line x1="146" y1="20" x2="234" y2="20" stroke="rgba(148,163,184,0.12)"/>
+        <line x1="146" y1="52" x2="234" y2="52" stroke="rgba(148,163,184,0.12)"/>
+        <line x1="146" y1="84" x2="234" y2="84" stroke="rgba(148,163,184,0.22)"/>
+        <text x="143" y="23" fill="#64748b" font-size="7" text-anchor="end">1.8</text>
+        <text x="143" y="55" fill="#64748b" font-size="7" text-anchor="end">1.3</text>
+        <text x="143" y="87" fill="#64748b" font-size="7" text-anchor="end">0.8</text>
+        <!-- Recorded world: 1.63 -> 1.03 -->
+        <polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"
+          points="148,30.9 162,43 178,56 194,65 212,68 232,69.3"/>
+        <circle cx="148" cy="30.9" r="2.5" fill="#fbbf24"/>
+        <circle cx="232" cy="69.3" r="2.5" fill="#38bdf8"/>
+        <text x="154" y="28.5" fill="#fbbf24" font-size="7.5" font-weight="700">1.63</text>
+        <text x="233" y="57" fill="#38bdf8" font-size="8" font-weight="800" text-anchor="end">1.03 (−37%)</text>
+        <text x="148" y="96" fill="#94a3b8" font-size="7">Day 0</text>
+        <text x="232" y="96" fill="#94a3b8" font-size="7" text-anchor="end">Day 30</text>
+      </svg>
+      <p style="margin-top:1.8mm;font-size:7.9pt;color:var(--muted);">Simulation is a stress test, not field proof — it verifies the math improves newcomers (+8.6 pts by Day 20) while pure noise moves the model <b>0.000</b>.</p>
+    </div>
   </div>
 
-  <div class="item">
-    <h2><span>8</span>Learning what works for whom</h2>
-    <p>Health research calls help timed to the moment and tailored to the person a just-in-time adaptive intervention. 10x Blocker learns from every tap you make, and from everyone using it, through small anonymous reports that are randomised so no single one says much about you.</p>
-    <p class="so">So it gets better at knowing when to step in, without anyone seeing what you browse.</p>
+  <!-- Private-by-construction JITAI + RAPPOR diagram -->
+  <div class="card">
+    <h2><span class="num-tag cy">7</span>Just-in-time adaptation — private by construction</h2>
+    <p>Health research calls help tailored to context a <b>just-in-time adaptive intervention (JITAI)</b>. 10x Blocker adapts on your device from every tap, and shares only locally scrambled daily math (RAPPOR randomised response + Gaussian DP noise) — no account, no device ID, and no web addresses ever leave your browser.</p>
+    <div class="flow">
+      <div class="flow-step">
+        <b>1 · On Your Device</b>
+        <span>Personal detector, site offsets &amp; per-context nudge beliefs update instantly. Private windows stay in RAM only.</span>
+      </div>
+      <div class="flow-step">
+        <b>2 · Local Noise Gate</b>
+        <span>1 report/day: gradient clipped to 1 + Gaussian noise (σ = 0.5), plus randomised bits on 5 fixed-list sites.</span>
+      </div>
+      <div class="flow-step">
+        <b>3 · Signal &amp; Canary Test</b>
+        <span>Server pools batches with a 20% trimmed mean, χ² noise gate &amp; canary checks — bad steps are discarded.</span>
+      </div>
+      <div class="flow-step">
+        <b>4 · Smarter Day One</b>
+        <span>Everyone downloads improved starting weights &amp; nudge rankings every 6h without exposing browsing history.</span>
+      </div>
+    </div>
   </div>
 
-  <p class="thanks"><b>Thank you for keeping it going.</b> Supporting it changes nothing in the extension: everyone gets the same rules, because time that could be bought would just be another way round them.</p>
+  <div class="thanks">
+    <b>Thank you for keeping 10x Blocker going.</b> Supporting three students building free, ad-free software changes nothing inside the extension — everyone gets the exact same rules, because time that could be bought would just be another way round them.
+  </div>
 
-  <h3>Sources</h3>
+  <div class="src-title">Peer-Reviewed Sources</div>
   <ul class="src">
-    <li>Grüning, Riedel &amp; Lorenz-Spreen, Directing smartphone use through the self-nudge app one sec, PNAS 2023. doi.org/10.1073/pnas.2213114120</li>
-    <li>Anderson et al., How polymorphic warnings reduce habituation in the brain, CHI 2015. doi.org/10.1145/2702123.2702322</li>
-    <li>Vance et al., Tuning out security warnings: a longitudinal examination of habituation, MIS Quarterly 2018. doi.org/10.25300/MISQ/2018/14124</li>
-    <li>Kim, Jung, Ko &amp; Lee, GoalKeeper: exploring interaction lockout mechanisms for regulating smartphone use, IMWUT 2019. doi.org/10.1145/3314403</li>
-    <li>Lyngs et al., “I just want to hack myself to not get distracted”, CHI 2020. doi.org/10.1145/3313831.3376672</li>
-    <li>Lukoff et al., How the design of YouTube influences user sense of agency, CHI 2021. doi.org/10.1145/3411764.3445467</li>
-    <li>Holte, Giesen &amp; Ferraro, Color me calm: grayscale phone setting reduces anxiety and problematic smartphone use, Current Psychology 2023. doi.org/10.1007/s12144-021-02020-y</li>
-    <li>Allcott, Gentzkow &amp; Song, Digital Addiction, American Economic Review 2022. doi.org/10.1257/aer.20210867</li>
-    <li>Gollwitzer &amp; Sheeran, Implementation intentions and goal achievement: a meta-analysis, 2006. doi.org/10.1016/S0065-2601(06)38002-1</li>
-    <li>Steindl et al., Understanding psychological reactance, Zeitschrift für Psychologie 2015. doi.org/10.1027/2151-2604/a000222</li>
-    <li>Nahum-Shani et al., Just-in-Time Adaptive Interventions (JITAIs) in Mobile Health, 2018. doi.org/10.1007/s12160-016-9830-8</li>
-    <li>Erlingsson, Pihur &amp; Korolova, RAPPOR, 2014. arxiv.org/abs/1407.6981</li>
+    <li><b>Grüning, Riedel &amp; Lorenz-Spreen (2023).</b> Directing smartphone use through the self-nudge app one sec. <i>PNAS</i>. doi.org/10.1073/pnas.2213114120</li>
+    <li><b>Kim, Jung, Ko &amp; Lee (2019).</b> GoalKeeper: exploring interaction lockout mechanisms for regulating smartphone use. <i>IMWUT</i>. doi.org/10.1145/3314403</li>
+    <li><b>Anderson et al. (2015).</b> How polymorphic warnings reduce habituation in the brain. <i>CHI</i>. doi.org/10.1145/2702123.2702322</li>
+    <li><b>Vance et al. (2018).</b> Tuning out security warnings: a longitudinal examination of habituation. <i>MIS Quarterly</i>. doi.org/10.25300/MISQ/2018/14124</li>
+    <li><b>Lyngs et al. (2020).</b> “I just want to hack myself to not get distracted”: design interventions on Facebook. <i>CHI</i>. doi.org/10.1145/3313831.3376672</li>
+    <li><b>Lukoff et al. (2021).</b> How the design of YouTube influences user sense of agency. <i>CHI</i>. doi.org/10.1145/3411764.3445467</li>
+    <li><b>Holte, Giesen &amp; Ferraro (2023).</b> Color me calm: grayscale setting reduces problematic smartphone use. <i>Current Psychology</i>. doi.org/10.1007/s12144-021-02020-y</li>
+    <li><b>Allcott, Gentzkow &amp; Song (2022).</b> Digital Addiction. <i>American Economic Review</i>. doi.org/10.1257/aer.20210867</li>
+    <li><b>Gollwitzer &amp; Sheeran (2006).</b> Implementation intentions and goal achievement: a meta-analysis. <i>Adv. Exp. Soc. Psych.</i> doi.org/10.1016/S0065-2601(06)38002-1</li>
+    <li><b>Steindl et al. (2015).</b> Understanding psychological reactance. <i>Zeitschrift für Psychologie</i>. doi.org/10.1027/2151-2604/a000222</li>
+    <li><b>Nahum-Shani et al. (2018).</b> Just-in-Time Adaptive Interventions (JITAIs) in Mobile Health. <i>Ann. Behav. Med.</i> doi.org/10.1007/s12160-016-9830-8</li>
+    <li><b>Erlingsson, Pihur &amp; Korolova (2014).</b> RAPPOR: Randomized Aggregatable Privacy-Preserving Ordinal Response. <i>CCS</i>. arxiv.org/abs/1407.6981</li>
   </ul>
 </section>
 

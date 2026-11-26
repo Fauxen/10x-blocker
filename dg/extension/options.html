@@ -56,45 +56,63 @@
     <h2>Your block list</h2>
     <p class="muted small">Adding a site is instant. Taking one off waits out your cooling-off.</p>
     <div id="blockChips" class="chips-list"></div>
-    <div class="row"><input type="text" id="blockAdd" placeholder="example.com"><button id="blockAddBtn">Add</button></div>
+    <div class="row"><input type="text" id="blockAdd" class="site-input" placeholder="example.com"><button id="blockAddBtn">Add</button></div>
     <span id="blockNote" class="small muted"></span>
   </section>
 
-  <section class="card">
-    <h2>Pictures</h2>
-    <p class="muted small">Adult sites, NSFW posts, and adult searches are blurred automatically, and SafeSearch stays on. Always blur the pictures on these sites too:</p>
-    <div id="blurChips" class="chips-list"></div>
-    <div class="row"><input type="text" id="blurAdd" placeholder="example.com"><button id="blurAddBtn">Add</button></div>
-    <span id="blurNote" class="small muted"></span>
+  <section class="card" id="workCard">
+    <h2>Sites I use for work</h2>
+    <p class="muted small">Up to 5 sites (such as YouTube, Reddit, X, or Pinterest). Adding a site waits out your cooling-off; taking one off is instant. Single pages, playlists, lectures, threads, and searches stay quiet unless you race through them — Shorts, Reels, and home feeds still count.</p>
+    <div id="workChips" class="chips-list"></div>
+    <div class="row"><input type="text" id="workAdd" class="site-input" placeholder="example.com"><button id="workAddBtn">Add</button></div>
+    <span id="workNote" class="small muted" aria-live="polite"></span>
   </section>
 
-  <section class="card">
+  <section class="card" id="privCard">
     <h2>Private windows</h2>
     <p id="privLine" class="muted small"></p>
+    <ol id="privSteps" class="onboard-steps" hidden></ol>
     <div class="row"><button id="openExt">Open 10x Blocker’s extension page</button></div>
   </section>
 
   <section class="card" id="lockCard">
     <h2>Lock it on (Windows)</h2>
-    <p class="muted small">Keeps 10x Blocker on until a date you choose. You run one file, which asks for the Windows admin password. The two quick pauses a day still work.</p>
+    <p class="muted small">Keeps 10x Blocker on until a date you choose. You run one file, which asks for the Windows admin password. The two quick pauses a day still work, and unlocking afterwards keeps 10x Blocker and your data.</p>
     <p class="small" id="lockState" aria-live="polite"></p>
     <div class="row" id="lockPlans">
       <span class="muted small" id="lockPlansLabel">Lock for</span>
-      <button data-plan="week">1 week</button><button data-plan="month">1 month</button>
+      <button data-plan="day">1 day (try it)</button><button data-plan="week">1 week</button><button data-plan="month">1 month</button>
     </div>
-    <div class="row" id="lockUndoRow" hidden><button id="lockUndo">Get the undo file</button></div>
-    <ol class="small" id="lockSteps" hidden></ol>
+    <div class="row" id="lockUndoRow" hidden>
+      <button id="lockUnlock" class="primary">Unlock (keep 10x Blocker &amp; data)</button>
+      <button id="lockBackup">Download backup</button>
+      <button id="lockUndo">Get the undo file</button>
+    </div>
+    <ol class="onboard-steps small" id="lockSteps" hidden></ol>
     <details class="small muted">
       <summary>What it changes, exactly</summary>
       <ul>
         <li>10x Blocker can’t be switched off or removed from the extensions page, and its icon stays on the toolbar.</li>
         <li>Private windows, guest windows and adding new profiles are off.</li>
-        <li>The browser says “Managed by your organization” while it is on.</li>
+        <li>The browser says “Managed by your organization” while the policy is in place.</li>
         <li>Only this browser on this computer. Other browsers stay as they are.</li>
-        <li>After your date, the undo file is here, once your cooling-off has passed. Removing the lock makes the browser take 10x Blocker off too; install it again from the store if you want it without the lock.</li>
+        <li>After your date (and your cooling-off), click <b>Unlock (keep 10x Blocker &amp; data)</b> to unlock its on/off switch and restore private windows without losing 10x Blocker or your data. If you want to clear the “Managed by your organization” notice completely, download a backup first and use <b>Get the undo file</b> — full policy removal makes the browser take 10x Blocker off too, so install it again from the store and import your backup.</li>
         <li>Not for a work or school computer: it could replace that organisation’s own settings for these.</li>
       </ul>
     </details>
+  </section>
+
+  <section class="card">
+    <h2>Pictures</h2>
+    <p class="muted small">Adult sites, NSFW posts, and adult searches are blurred automatically, and SafeSearch stays on. Press and hold a blurred post for 1.5 seconds if it isn’t adult. Always blur the pictures on these sites too:</p>
+    <div id="blurChips" class="chips-list"></div>
+    <div class="row"><input type="text" id="blurAdd" class="site-input" placeholder="example.com"><button id="blurAddBtn">Add</button></div>
+    <span id="blurNote" class="small muted"></span>
+    <h3>Never blur wrongly flagged sites</h3>
+    <p class="muted small">For ordinary sites blurred by a misleading age tag. Adding a site waits out your cooling-off; removing is instant. Known adult sites and adult searches stay blurred.</p>
+    <div id="shieldAllowChips" class="chips-list"></div>
+    <div class="row"><input type="text" id="shieldAllowAdd" class="site-input" placeholder="example.com"><button id="shieldAllowAddBtn">Add</button></div>
+    <span id="shieldAllowNote" class="small muted" aria-live="polite"></span>
   </section>
 
   <section class="card">
@@ -105,15 +123,27 @@
 
   <section class="card">
     <h2>Your privacy</h2>
-    <p class="muted small" id="privacyLine">What it learns stays in this browser. It never sends your browsing history, what’s on a page or what you type. Once a day it sends one small anonymous report: counts and scrambled numbers, with no account or device id. <a id="openTransp">See what it sends</a></p>
+    <p class="muted small" id="privacyLine">What it learns stays in this browser. It never sends your browsing history, what’s on a page or what you type. Once a day it sends one small anonymous report: counts and scrambled numbers, with no account or device id. <a id="openTransp" href="#">See what it sends</a></p>
     <div class="row">
       <button id="export">Download my data</button>
+      <button id="importBtn">Import backup</button>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
       <button id="resetLearning" class="danger">Reset what it learned</button>
       <button id="wipe" class="danger">Delete all data</button>
     </div>
     <span id="privacyNote" class="small muted" aria-live="polite"></span>
   </section>
-  <p class="small muted" id="tipLine" hidden>10x Blocker is free and has no ads. <a id="tipLink" target="_blank" rel="noopener noreferrer" hidden>Support it ♥</a><span id="tipSep" hidden> · </span><a id="shareLink" target="_blank" rel="noopener noreferrer" hidden>Tell a friend</a></p>
+  <div class="promo-row" id="tipLine" hidden>
+    <a id="tipLink" class="promo-btn support-btn" target="_blank" rel="noopener noreferrer" hidden>
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      <span>Support 10x Blocker</span>
+    </a>
+    <span id="tipSep" class="promo-sep" aria-hidden="true" hidden></span>
+    <a id="shareLink" class="promo-btn share-card-btn" target="_blank" rel="noopener noreferrer" hidden>
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+      <span>Tell a friend</span>
+    </a>
+  </div>
 </main>
 <script src="config.js"></script>
 <script src="tip.js"></script>

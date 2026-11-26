@@ -1,7 +1,7 @@
 /* 10x Blocker core: the public list of sites that population priors exist for, and the day-one priors.
  *
  * The server can learn "people mostly drift on this site" only for sites on this fixed list, and only through
- * randomised responses (privacy.js): each day a device reports about ONE site picked uniformly at random from the
+ * randomised responses (privacy.js): each day a device reports about FIVE sites picked uniformly at random from the
  * whole list, visited or not, and the answer is randomised. Sites that are not on the list are never reported.
  * Sensitive categories (health, religion, politics-only, dating, adult) are deliberately left out.
  * Append only: the position in this list is the site's id.
@@ -63,11 +63,11 @@
     'dailymotion.com': 0.4, 'imdb.com': 0.3, 'daraz.pk': 0.6, 'aliexpress.com': 0.6, 'temu.com': 0.8, 'shein.com': 0.8,
     'amazon.com': 0.2, 'ebay.com': 0.3, 'etsy.com': 0.4, 'poki.com': 0.5, 'crazygames.com': 0.5, 'roblox.com': 0.3,
     'character.ai': 0.5,
-    'spotify.com': -0.5, 'whatsapp.com': -0.5, 'archive.org': -1.5, 'dev.to': -0.5, 'maps.google.com': -0.5,
-    'wikipedia.org': -1.0, 'openai.com': -1.0, 'kaggle.com': -1.0, 'researchgate.net': -1.0, 'microsoft.com': -1.0,
-    'live.com': -1.0, 'canva.com': -1.5, 'slack.com': -1.0, 'huggingface.co': -1.0, 'nature.com': -1.0, 'quizlet.com': -1.0,
-    'translate.google.com': -1.0, 'grok.com': -0.5, 'duolingo.com': -0.5,
-    'stackoverflow.com': -1.5, 'stackexchange.com': -1.2, 'github.com': -1.5, 'gitlab.com': -1.5, 'notion.so': -1.5,
+    'spotify.com': -0.5, 'music.youtube.com': -0.5, 'whatsapp.com': -0.5, 'archive.org': -1.5, 'dev.to': -0.5, 'maps.google.com': -0.5,
+    'wikipedia.org': -1.5, 'openai.com': -1.5, 'kaggle.com': -1.5, 'researchgate.net': -1.5, 'microsoft.com': -1.0,
+    'live.com': -1.0, 'canva.com': -1.5, 'slack.com': -1.5, 'huggingface.co': -1.5, 'nature.com': -1.5, 'quizlet.com': -1.5,
+    'translate.google.com': -1.5, 'grok.com': -0.5, 'duolingo.com': -0.5,
+    'stackoverflow.com': -1.5, 'stackexchange.com': -1.5, 'github.com': -1.5, 'gitlab.com': -1.5, 'notion.so': -1.5,
     'chatgpt.com': -1.5, 'claude.ai': -1.5, 'gemini.google.com': -1.5, 'perplexity.ai': -1.5, 'deepseek.com': -1.5,
     'copilot.microsoft.com': -1.5, 'arxiv.org': -1.5, 'coursera.org': -1.5, 'udemy.com': -1.5, 'edx.org': -1.5,
     'khanacademy.org': -1.5, 'w3schools.com': -1.5, 'geeksforgeeks.org': -1.2, 'mozilla.org': -1.5, 'office.com': -1.5,
@@ -85,15 +85,21 @@
     'nih.gov': -1.5, 'biorxiv.org': -1.5, 'medrxiv.org': -1.5, 'ssrn.com': -1.5, 'wiley.com': -1.5, 'tandfonline.com': -1.5, 'sagepub.com': -1.5,
     'mdpi.com': -1.5, 'frontiersin.org': -1.5, 'oup.com': -1.5, 'cambridge.org': -1.5, 'zotero.org': -1.5, 'mendeley.com': -1.5, 'wikimedia.org': -1.5,
     'britannica.com': -1.5, 'dropbox.com': -1.5, 'sharepoint.com': -1.5, 'box.com': -1.5, 'airtable.com': -1.5, 'asana.com': -1.5, 'clickup.com': -1.5,
-    'atlassian.net': -1.5, 'linear.app': -1.5,
+    'atlassian.net': -1.5, 'linear.app': -1.5, 'aws.amazon.com': -1.5, 'vscode.dev': -1.5, 'github.dev': -1.5,
+    'codesandbox.io': -1.5, 'stackblitz.com': -1.5, 'gitpod.io': -1.5, 'idx.google.com': -1.5,
+    'superuser.com': -1.5, 'serverfault.com': -1.5, 'askubuntu.com': -1.5, 'mathoverflow.net': -1.5,
+    'readthedocs.io': -1.5, 'readthedocs.org': -1.5, 'devdocs.io': -1.5, 'cppreference.com': -1.5, 'pkg.go.dev': -1.5,
+    'kubernetes.io': -1.5, 'pytorch.org': -1.5, 'tensorflow.org': -1.5, 'postgresql.org': -1.5,
     // PDF previews and notebooks render as a run of similar picture-like blocks, which looks like a feed to page shape
-    'overleaf.com': -2.0, 'colab.research.google.com': -2.0, 'docs.google.com': -2.0, 'notebooklm.google.com': -2.0,
+    'studio.youtube.com': -1.5, 'overleaf.com': -2.0, 'colab.research.google.com': -2.0, 'docs.google.com': -2.0, 'notebooklm.google.com': -2.0,
     'notebook.google.com': -2.0, 'classroom.google.com': -2.0
   };
-  // Local-only patterns (never reported): course sites, university sites, documentation.
+  // Local-only patterns (never reported): course sites, university sites, cloud consoles, localhost/LAN, documentation.
   const PATTERNS = [
     [/(^|\.)(lms|moodle|canvas|blackboard|elearning|learn|portal|classroom|courses?)\./, -1.5],
     [/\.(edu|ac)(\.[a-z]{2})?$/, -1.5],
+    [/(^|\.)(aws|console\.aws)\.amazon\.com$/, -1.5],
+    [/^localhost$|\.(local|localhost|internal|lan)$/, -1.5],
     [/(^|\.)(docs|developer|developers|devdocs|api)\./, -1.0]
   ];
 
@@ -107,12 +113,12 @@
     if (site && INDEX[site] !== undefined) return INDEX[site];
     return -1;
   }
-  // The day-one leaning for a page: the listed site's, else a matching pattern's, else 0.
+  // The day-one leaning for a page: exact host leaning, else a matching local pattern's, else the site's, else 0.
   function dayOne(host, site) {
     const h = host ? String(host).toLowerCase().replace(/^www\./, '') : '';
     if (h && DAY_ONE[h] !== undefined) return DAY_ONE[h];
-    if (site && DAY_ONE[site] !== undefined) return DAY_ONE[site];
     for (const [re, v] of PATTERNS) if (re.test(h)) return v;
+    if (site && DAY_ONE[site] !== undefined) return DAY_ONE[site];
     return 0;
   }
   return { VERSION, LIST, INDEX, DAY_ONE, PATTERNS, FEEDY, idOf, dayOne };

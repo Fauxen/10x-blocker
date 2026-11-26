@@ -10,7 +10,7 @@ Copy-paste material for the store forms. Check it against the build you upload.
 
 ## Single purpose
 
-10x Blocker helps people stop scrolling endless feeds on autopilot. It notices when a page has turned into a feed, from the page's layout and activity counts, and nudges the person out, with nudges and blocks they control. As part of the same purpose, it blurs pictures the person would rather not scroll through: adult sites by default (a setting), posts a site marks NSFW, and sites the person lists.
+10x Blocker helps people stop scrolling endless feeds on autopilot. It notices when a page has turned into a feed, from the page's layout and activity counts, and nudges the person out, with nudges and blocks they control. As part of the same purpose, it blurs pictures the person would rather not scroll through: adult sites, adult searches, posts a site marks NSFW, and sites the person lists.
 
 ## Permissions
 

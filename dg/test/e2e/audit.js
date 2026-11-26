@@ -334,10 +334,14 @@ async function section(name, fn) {
     await S(() => { CFG.DEFAULT_SERVER = ''; });
     await pop.fill('#fbText', 'no server'); await pop.click('#fbSend'); await sleep(600);
     check('popup', 'feedback bar without a server says so instead of pretending to send', /Could not send/.test(await pop.locator('#fbNote').innerText()), await pop.locator('#fbNote').innerText());
+    check('popup', 'Settings has a gear icon and Privacy link is removed from popup', await pop.locator('#settings svg').count() === 1 && await pop.locator('#transp').count() === 0);
     let np = ctx.waitForEvent('page'); await pop.click('#settings'); let q = await np.catch(() => null);
     check('popup', 'Settings link opens the settings page', q && /options\.html/.test(q.url())); if (q) await q.close();
-    np = ctx.waitForEvent('page'); await pop.click('#transp'); q = await np.catch(() => null);
-    check('popup', '"Privacy" opens the privacy page', q && /transparency\.html/.test(q.url())); if (q) await q.close();
+    if (process.platform === 'win32') {
+      check('popup', 'Lock button with icon is visible on Windows', await pop.locator('#lockLink').isVisible() && await pop.locator('#lockLink svg').count() >= 1);
+      np = ctx.waitForEvent('page'); await pop.click('#lockLink'); q = await np.catch(() => null);
+      check('popup', 'Lock button opens the Lock card in Settings', q && /options\.html#lockCard/.test(q.url())); if (q) await q.close();
+    }
     await pop.close(); await f.p.close();
   });
 
@@ -1226,6 +1230,7 @@ async function section(name, fn) {
     check(A, 'asked 3 times already: never again', r.text === '');
     await done(r);
     // with a link to share, "Yes" also offers passing it on (free, for anyone who can't pay)
+    const savedShare = await S(() => SHARE);
     await S(() => { SHARE = 'https://example.com/10x-blocker'; });
     await setup({ days: 8, left: 12 });
     r = await backOnce();
@@ -1235,7 +1240,7 @@ async function section(name, fn) {
     await shp.waitForLoadState('domcontentloaded');
     check(A, '"Tell a friend" opens the share page, and the card goes', shp.url() === EXTURL + 'share.html' && await supText(r.w.p) === '', shp.url());
     await shp.close(); await done(r);
-    await S(() => { SHARE = ''; });
+    await S((v) => { SHARE = v; }, savedShare);
 
     await S((v) => run((s) => { s.sync.onboarded = v.onb; s.stats.responses.left = v.left; s.stats.responses.leftLater = v.later; s.sync.supportAsk = {}; touch('sync', 'stats'); }), saved);
     await setWork(work.id);
@@ -1841,7 +1846,7 @@ async function section(name, fn) {
       check(A, 'it says it is free and arrives straight away, and the name their app will show (tidied)', /free and arrives straight away/.test(pkText) && /shows the name “Test Account”/.test(pkText), pkText);
       // a Raast transfer has no store to send the guide: it comes from the extension, on their word
       const pdf = await sp.evaluate(async () => { const r = await fetch(document.getElementById('guide').getAttribute('href')); const b = await r.arrayBuffer(); return { ok: r.ok, type: r.headers.get('content-type'), size: b.byteLength, magic: String.fromCharCode(...new Uint8Array(b.slice(0, 5))) }; });
-      check(A, 'QR payers: "I’ve sent it: get the guide (PDF)", the real PDF inside the extension', await sp.locator('#guide').isVisible() && /I’ve sent it: get the guide/.test(pkText) && pdf.ok && pdf.magic === '%PDF-' && pdf.size > 100000, pdf);
+      check(A, 'QR payers: "\"I’ve sent it\": get the guide (PDF)", the real PDF inside the extension', await sp.locator('#guide').isVisible() && /"I’ve sent it": get the guide/.test(pkText) && pdf.ok && pdf.magic === '%PDF-' && pdf.size > 100000, pdf);
       await sw4.evaluate(() => run((s) => { if (s.sync.supportAsk) delete s.sync.supportAsk.supported; touch('sync'); })); // (this browser's own background)
       const [gp] = await Promise.all([c4.waitForEvent('page'), sp.click('#guide')]); await sleep(600);
       const said = { note: await sp.locator('#guideNote').innerText(), supported: await sw4.evaluate(() => !!(ST.sync.supportAsk && ST.sync.supportAsk.supported)) };
@@ -1872,8 +1877,14 @@ async function section(name, fn) {
   // ================================================================ "Tell a friend"
   await section('share', async () => {
     const A = 'share', SH = require(path.join(ROOT, 'extension', 'src', 'core', 'share.js'));
-    // this copy was loaded by hand, with no SHARE_URL: nothing to share, so no Share anywhere
-    let p = await ctx.newPage(); await p.goto(EXTURL + 'popup.html'); await sleep(900);
+    // shipped build carries the live Chrome Web Store SHARE_URL, so even an unpacked copy shows both Support and Tell a friend
+    let p = await ctx.newPage(); await p.goto(EXTURL + 'options.html'); await sleep(600);
+    check(A, 'shipped build (unpacked): Settings shows both Support and Tell a friend at the bottom', await p.locator('#tipLink').isVisible() && await p.locator('#tipSep').isVisible() && await p.locator('#shareLink').isVisible());
+    await p.close();
+    // a copy loaded by hand with SHARE_URL cleared: nothing to share, so no Share anywhere
+    p = await ctx.newPage();
+    await p.addInitScript(() => { let v; Object.defineProperty(self, 'DG_CONFIG', { configurable: true, get: () => v, set: (x) => { v = Object.assign({}, x, { SHARE_URL: '' }); } }); });
+    await p.goto(EXTURL + 'popup.html'); await sleep(900);
     check(A, 'a copy loaded by hand, with no link set: no Share in the popup', await p.locator('#share').isHidden());
     await p.goto(EXTURL + 'support.html'); await sleep(500);
     check(A, '...nor on the Support page', await p.locator('#shareLine').isHidden());

@@ -938,6 +938,9 @@ test('"Tell a friend": which link is shared, and one plain link per app with onl
   assert.equal(SH.link({}, { id: ID, installType: 'admin', updateUrl: 'https://edge.microsoft.com/extensionwebstorebase/v1/crx' }), 'https://microsoftedge.microsoft.com/addons/detail/' + ID, 'a locked copy still shares its store page');
   assert.equal(SH.link({}, { id: ID, installType: 'development', updateUrl: '' }), '', 'a copy loaded by hand has nothing to share');
   assert.equal(SH.link({}, { id: ID, installType: 'normal', updateUrl: 'https://evil.example/u.xml' }), '', 'only the two stores');
+  const CWS = 'https://chromewebstore.google.com/detail/dhhccdcaifajnnaicnkcaodndeeliiko';
+  assert.equal(SH.link({ SHARE_URL: CWS }, { id: ID, installType: 'development', updateUrl: '' }), CWS, 'unpacked build falls back to shipped CWS SHARE_URL');
+  assert.equal(SH.link({ SHARE_URL: CWS }, { id: ID, installType: 'normal', updateUrl: 'https://edge.microsoft.com/extensionwebstorebase/v1/crx' }), 'https://microsoftedge.microsoft.com/addons/detail/' + ID, 'Edge store copy shares its own Edge page even when SHARE_URL is CWS');
   const url = 'https://example.com/10x', text = SH.message(url);
   assert.ok(text.endsWith(url) && /10x Blocker/.test(text) && /free/.test(text));
   const l = SH.links(text, url);
@@ -989,7 +992,13 @@ test('"Lock it on": the lock file sets exactly the browser\'s documented policie
   assert.throws(() => LF.lockReg({ browser: 'firefox', id: ID }));
   const bytes = LF.encode('Ab\r\n');
   assert.deepEqual([...bytes], [0xff, 0xfe, 65, 0, 98, 0, 13, 0, 10, 0], 'UTF-16LE with a byte-order mark, as regedit writes');
-  assert.deepEqual(LF.PLANS, { week: 7, month: 30 });
+  assert.deepEqual(LF.PLANS, { day: 1, week: 7, month: 30 });
+  const uc = read(LF.unlockReg({ browser: 'chrome', id: ID, updateUrl: LF.STORE_URL.chrome }));
+  assert.deepEqual(unq(uc.values.ExtensionSettings), { [ID]: { installation_mode: 'normal_installed', update_url: LF.STORE_URL.chrome } });
+  assert.deepEqual([uc.values.IncognitoModeAvailability, uc.values.BrowserGuestModeEnabled, uc.values.BrowserAddPersonEnabled], ['-', '-', '-']);
+  const ue = read(LF.unlockReg({ browser: 'edge', id: ID, updateUrl: '' }));
+  assert.deepEqual(unq(ue.values.ExtensionSettings), { [ID]: { installation_mode: 'normal_installed', update_url: LF.STORE_URL.edge } });
+  assert.deepEqual([ue.values.InPrivateModeAvailability, ue.values.BrowserGuestModeEnabled, ue.values.BrowserAddProfileEnabled], ['-', '-', '-']);
 });
 
 test('site access taken away: the background knows the same messaging pages as the page script, so chats are never closed', () => {
@@ -1016,4 +1025,308 @@ test('easing off never promises that sites stop closing, because they don\'t', (
     assert.ok(!/typing or rests|no rests/i.test(src), f + ' must not promise no rests while easing off');
     assert.ok(/can still close/.test(src), f + ' says a site can still close');
   }
+});
+
+test('commit: adding while hot preserves calm pending removals, hot waits stay monotonic, and intentSkip resets after 24h', () => {
+  const t0 = 1e12;
+  const C = K.newCommit();
+  K.applyPreset(C, 'strict'); C.settings.strictness = 'strict';
+  K.propose(C, { blockList: ['reddit.com', 'instagram.com'] }, t0, { hot: false });
+  K.propose(C, { blockList: ['reddit.com'] }, t0 + 1000, { hot: false });
+  const calmAt = C.pending.blockList.bySite['instagram.com'];
+  assert.equal(calmAt, t0 + 1000 + 10 * U.MIN);
+  K.propose(C, { blockList: ['reddit.com', 'instagram.com', 'facebook.com'] }, t0 + 2000, { hot: true });
+  assert.equal(C.pending.blockList.bySite['instagram.com'], calmAt, 'adding another site while hot must not extend calm removal');
+  assert.equal(C.pending.blockList.hot, false);
+  K.propose(C, { blockList: ['reddit.com', 'instagram.com'] }, t0 + 3000, { hot: true }); // remove facebook.com while hot
+  K.cancel(C, 'blockList', 'facebook.com'); // cancelling facebook.com keeps instagram.com's calm timer
+  assert.equal(C.pending.blockList.bySite['instagram.com'], calmAt);
+
+  K.propose(C, { strictness: 'standard' }, t0, { hot: true });
+  const hotStrictAt = C.pending.strictness.applyAt;
+  const hotForgetAt = K.proposeForget(C, 'reddit.com', t0, { hot: true });
+  const hotResetAt = K.proposeReset(C, t0, { hot: true });
+  C.pause.day = U.dayKey(t0);
+  C.pause.quick = 2;
+  const hotPauseAt = K.requestPause(C, 15, t0, { hot: true }).applyAt;
+  const later = t0 + 20 * U.MIN;
+  K.propose(C, { strictness: 'gentle' }, later, { hot: false });
+  assert.equal(C.pending.strictness.applyAt, hotStrictAt, 'switching pending laxer target after hot expires must not shrink 60m wait');
+  assert.equal(K.proposeForget(C, 'reddit.com', later, { hot: false }), hotForgetAt);
+  assert.equal(K.proposeReset(C, later, { hot: false }), hotResetAt);
+  assert.equal(K.requestPause(C, 15, later, { hot: false }).applyAt, hotPauseAt);
+  // Repeating out-of-free-time requestPause while pause.pending exists must not double-increment outPauses or extend applyAt
+  const cOut = K.newCommit(); K.spendFree(cOut, 30, t0, 'test');
+  const pOut1 = K.requestPause(cOut, 15, t0);
+  const pOut2 = K.requestPause(cOut, 15, t0 + 60000);
+  assert.equal(pOut2.applyAt, pOut1.applyAt);
+  assert.equal(cOut.free.outPauses, 1);
+
+  let now = t0;
+  for (let i = 0; i < 3; i++) { now += 2 * U.HOUR; K.tick(C, now); K.recordOffer(C, 'reddit.com', now); }
+  assert.equal(K.shouldOfferIntent(C, 'reddit.com', true, now + 12 * U.HOUR), false);
+  now += 25 * U.HOUR; K.tick(C, now);
+  assert.equal(C.intentSkip['reddit.com'], undefined, '24h backoff expiry clears strike count');
+  assert.equal(K.shouldOfferIntent(C, 'reddit.com', true, now), true);
+  K.recordOffer(C, 'reddit.com', now);
+  assert.equal(K.shouldOfferIntent(C, 'reddit.com', true, now + 2 * U.HOUR), true, 'day 2 takes 3 fresh dismissals');
+});
+
+test('policy: no zero-nudge repeat-rest cascade when a closure ends', () => {
+  const t0 = 1e12, h = PO.newSiteHist(), st = K.PRESETS.standard;
+  h.tuned.push(t0, t0 + 180000, t0 + 360000);
+  const first = PO.plan({ level: 2, restsToday: 0 }, { state: 'habituated', medium: 'feed' }, h, st, t0 + 360000, 'k');
+  assert.equal(first.rest, 10);
+  h.rests.push(t0 + 360000);
+  const afterEnd = PO.plan({ level: 2, restsToday: 1 }, { state: 'habituated', medium: 'feed' }, h, st, t0 + 360000 + 15 * U.MIN, 'k');
+  assert.ok(!afterEnd.rest, '0 post-rest tune-outs must not immediately trigger a 20m rest');
+  h.tuned.push(t0 + 360000 + 18 * U.MIN);
+  const second = PO.plan({ level: 2, restsToday: 1 }, { state: 'habituated', medium: 'feed' }, h, st, t0 + 360000 + 18 * U.MIN, 'k');
+  assert.equal(second.rest, 20);
+});
+
+test('learner: known-feed video category offset updates at most once per day across wrong/focused', () => {
+  const lr = L.newLearner();
+  const ex = { z: [1, 1, 0, 1], site: 'youtube.com', hb: 2, cat: 'Entertainment', prior: 0.3, intent: 0, global: 0.5 };
+  L.learn(lr, ex, 'wrong', 1e12, 1);
+  const first = lr.personal.cat.Entertainment;
+  L.learn(lr, ex, 'focused', 1e12 + 60000, 1);
+  L.learn(lr, ex, 'wrong', 1e12 + 120000, 1);
+  assert.equal(lr.personal.cat.Entertainment, first);
+});
+
+test('sites & util: pattern precedence for dev/docs subdomains and YouTube Studio split', () => {
+  assert.equal(S.dayOne('developers.facebook.com', U.siteOf('developers.facebook.com')), -1.0);
+  assert.equal(S.dayOne('docs.github.com', U.siteOf('docs.github.com')), -1.0);
+  assert.equal(U.siteOf('studio.youtube.com'), 'studio.youtube.com');
+  assert.equal(U.siteOf('music.youtube.com'), 'music.youtube.com');
+  assert.equal(U.siteOf('www.youtube.com'), 'youtube.com');
+  assert.equal(U.siteOf('m.youtube.com'), 'youtube.com');
+  assert.equal(S.dayOne('studio.youtube.com', U.siteOf('studio.youtube.com')), -1.5);
+  assert.equal(S.dayOne('music.youtube.com', U.siteOf('music.youtube.com')), -0.5);
+});
+
+test('meter: shared meter ignores non-drift other window within 7s and relapse skips paused/break', () => {
+  const normal = MT.newMeter(), priv = MT.newMeter(), st = K.PRESETS.standard;
+  for (const k of ['meter', 'lastTs', 'lastDriftTs']) {
+    Object.defineProperty(priv, k, { enumerable: true, get: () => normal[k], set: (v) => { normal[k] = v; } });
+  }
+  const score = (f, site) => M.score(f, { site, hb: 2, prior: site === 'reddit.com' ? 0.9 : 0 });
+  const t0 = 1e12;
+  MT.push(normal, { ts: t0, dur: 5, host: 'www.reddit.com', site: 'reddit.com', itemsInView: 5, mediaShare: 0.7, textShare: 0.05, itemsSeen: 3, shapeSamples: 5, activeSecs: 5, scrollEvents: 5, scrollPx: 500 }, { settings: st, score });
+  const m1 = normal.meter;
+  assert.ok(m1 > 0);
+  MT.push(priv, { ts: t0 + 1000, dur: 5, host: 'docs.google.com', site: 'docs.google.com', itemsInView: 1, mediaShare: 0, textShare: 0.9, itemsSeen: 0, shapeSamples: 5, activeSecs: 5, scrollEvents: 0, scrollPx: 0 }, { settings: st, score: () => ({ p: 0.05, parts: { cat: 0 } }) });
+  assert.equal(normal.meter, m1, 'calm window in other view must not drain shared meter within 7s of drift');
+  normal.sh['reddit.com'] = PO.newSiteHist(); normal.sh['reddit.com'].left = t0;
+  assert.equal(MT.push(normal, { ts: t0 + 120000, dur: 5, host: 'www.reddit.com', site: 'reddit.com', itemsInView: 5, mediaShare: 0.7, textShare: 0.05, itemsSeen: 3, shapeSamples: 5, activeSecs: 5, scrollEvents: 5, scrollPx: 500 }, { settings: st, score, intent: { kind: 'break' } }).ret, false);
+
+  // Rest closure limits (tuneLimit / backLimit) persist across ticks after initial creation
+  const strictM = MT.newMeter(), strictSt = Object.assign({ strictness: 'strict' }, K.PRESETS.strict);
+  let ts = t0, created = null;
+  for (let i = 0; i < 150 && !created; i++) {
+    ts += 5000;
+    const r = MT.push(strictM, { ts, dur: 5, host: 'www.reddit.com', site: 'reddit.com', itemsInView: 5, mediaShare: 0.7, textShare: 0.05, itemsSeen: 3, shapeSamples: 5, activeSecs: 5, scrollEvents: 5, scrollPx: 500 }, { settings: strictSt, score, freeOut: i > 40 });
+    if (r.nudge) MT.watchNudge(strictM, 'reddit.com', 'p' + i, ts);
+    if (r.block) created = r.block;
+  }
+  assert.equal(created.tuneLimit, 2);
+  assert.equal(created.backLimit, 2);
+  const nextTick = MT.push(strictM, { ts: ts + 5000, dur: 5, host: 'www.reddit.com', site: 'reddit.com', itemsInView: 5, mediaShare: 0.7, textShare: 0.05, itemsSeen: 3, shapeSamples: 5, activeSecs: 5, scrollEvents: 5, scrollPx: 500 }, { settings: strictSt, score });
+  assert.equal(nextTick.block.tuneLimit, 2);
+  assert.equal(nextTick.block.backLimit, 2);
+});
+
+test('shield: YouTube og:restrictions:age="18+" and innocent queries do not blur; RTA, adult rating, adult hosts and searches do; shieldAllow only lifts soft meta tags', () => {
+  const SHD = require('../../extension/shield.js');
+  // 1. YouTube /playlist emits <meta property="og:restrictions:age" content="18+"> on Data Warehousing tutorials — must NOT blur
+  const ytMeta = SHD.classifyMetaTags([{ name: '', httpEquiv: '', property: 'og:restrictions:age', content: '18+' }]);
+  assert.equal(ytMeta.rta, false);
+  assert.equal(ytMeta.soft, false);
+  const ytDec = SHD.decideShield({ cfg: { adult: true, blurList: [], shieldAllow: [], offUntil: 0 }, hostname: 'www.youtube.com', now: 1e12, hardAdult: ytMeta.rta, softAdult: ytMeta.soft, adultSearch: false, unsafeSearch: false });
+  assert.equal(ytDec.mode, 'marked', 'YouTube Data Warehousing playlist must not full-page blur');
+
+  // 2. RTA label is hard adult; plain rating="adult" is soft adult (eligible for shieldAllow, unlike RTA or adultHost)
+  const rtaMeta = SHD.classifyMetaTags([{ name: 'rating', content: 'RTA-5042-1996-1400-1577-RTA' }]);
+  assert.equal(rtaMeta.rta, true);
+  const softMeta = SHD.classifyMetaTags([{ name: 'rating', content: 'adult' }]);
+  assert.equal(softMeta.rta, false);
+  assert.equal(softMeta.soft, true);
+
+  // Soft rating="adult" blurs by default, and shieldAllow lifts ONLY soft meta tags
+  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldAllow: [] }, hostname: 'artforum.example', now: 1e12, hardAdult: false, softAdult: true }).mode, 'all');
+  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldAllow: ['artforum.example'] }, hostname: 'sub.artforum.example', now: 1e12, hardAdult: false, softAdult: true }).mode, 'marked');
+  // shieldAllow NEVER overrides RTA, adultHost, blurList, or adultSearch
+  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldAllow: ['rta.example'] }, hostname: 'rta.example', now: 1e12, hardAdult: rtaMeta.rta, softAdult: false }).mode, 'all');
+  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldAllow: ['pornhub.com'] }, hostname: 'www.pornhub.com', now: 1e12, hardAdult: SHD.hostHasAdultToken('www.pornhub.com'), softAdult: false }).mode, 'all');
+  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: ['artforum.example'], shieldAllow: ['artforum.example'] }, hostname: 'artforum.example', now: 1e12, hardAdult: false, softAdult: true }).reason, 'listed');
+  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldAllow: ['google.com'] }, hostname: 'www.google.com', now: 1e12, hardAdult: false, softAdult: false, adultSearch: true }).reason, 'search');
+
+  // 3. Host tokens & query false-positive / true-positive matrix
+  assert.equal(SHD.hostHasAdultToken('sexton.edu'), false, 'sex removed from host token false-positives');
+  assert.equal(SHD.hostHasAdultToken('essex.gov.uk'), false);
+  assert.equal(SHD.hostHasAdultToken('redporn.example'), true);
+  for (const safeQ of [
+    'https://www.google.com/search?q=sex+differences+in+ecg',
+    'https://www.youtube.com/results?search_query=sex+education+lecture+biology',
+    'https://www.google.com/search?q=naked+mole+rat+pictures',
+    'https://www.google.com/search?q=nude+lipstick+photos',
+    'https://www.google.com/search?q=great+tits+bird+photos',
+    'https://www.google.com/search?q=pussy+willow+images',
+    'https://www.google.com/search?q=horny+toad+pics',
+    'https://scholar.google.com/scholar?q=nude+portrait+history+photos',
+    'https://www.google.com/search?q=nude+heels+women',
+    'https://www.amazon.com/s?k=nude+dress+girl',
+    'https://www.google.com/search?q=naked+cake+photos',
+    'https://www.google.com/search?q=horny+goat+weed+photos',
+    'https://www.youtube.com/results?search_query=sex+trafficking+news+video',
+    'https://www.google.com/search?q=nissan+skyline+r34+wallpaper',
+    'https://www.youtube.com/results?search_query=nsfw+detection+dataset+github',
+    'https://www.google.com/search?q=blue+tits+photos',
+    'https://www.google.com/search?q=nude+nail+polish+pics',
+    'https://blog.example/post/?p=naked-truth-pics&s=nude+photos'
+  ]) assert.equal(SHD.isAdultQueryUrl(safeQ), false, 'innocent query must not blur: ' + safeQ);
+
+  for (const adultQ of [
+    'https://www.google.com/search?q=porn',
+    'https://www.google.com/search?Q=porn',
+    'https://www.google.com/search?q=cats&q=nude+pics',
+    'https://www.google.com/search?q=nude+naked+study+pics',
+    'https://www.google.com/search?q=xxx+videos',
+    'https://www.google.com/search?q=nude+pics',
+    'https://www.google.com/search?q=r34+pics',
+    'https://www.google.com/search?q=nsfw+pics',
+    'https://www.bing.com/images/search?q=boobs+naked',
+    'https://www.youtube.com/results?search_query=hentai'
+  ]) assert.equal(SHD.isAdultQueryUrl(adultQ), true, 'adult query must blur: ' + adultQ);
+
+  // 4. Token & substring sync check between shield.js and background.js
+  const fs = require('node:fs'), path = require('node:path');
+  const bgSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'extension', 'background.js'), 'utf8');
+  const bgToks = [...bgSrc.match(/const ADULT_HOST_TOKENS = new Set\(\[([\s\S]*?)\]\);/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]).sort();
+  assert.deepEqual([...SHD.TOKENS].sort(), bgToks, 'shield.js TOKENS and background.js ADULT_HOST_TOKENS must stay identical');
+  const bgSub = bgSrc.match(/const ADULT_SUBSTR = (\/[^;]+\/);/)[1];
+  assert.equal(String(SHD.ADULT_SUBSTR), bgSub, 'shield.js and background.js ADULT_SUBSTR must stay identical');
+
+  // 5. falseOffUntil lifts soft adult and weak/refused searches, NEVER hard adult, blurList, or strong adult search
+  const fCfg = { adult: true, blurList: ['listed.example'], shieldAllow: [], offUntil: 0, falseOffUntil: 2000 };
+  assert.deepEqual(SHD.decideShield({ cfg: fCfg, hostname: 'blog.example', now: 1000, softAdult: true }), { mode: 'marked', reason: '' });
+  assert.deepEqual(SHD.decideShield({ cfg: fCfg, hostname: 'google.com', now: 1000, adultSearch: true, searchKind: 'weak' }), { mode: 'marked', reason: '' });
+  assert.deepEqual(SHD.decideShield({ cfg: fCfg, hostname: 'google.com', now: 1000, adultSearch: true, searchKind: 'strong' }), { mode: 'all', reason: 'search' });
+  assert.deepEqual(SHD.decideShield({ cfg: fCfg, hostname: 'pornhub.com', now: 1000, hardAdult: true }), { mode: 'all', reason: 'adult' });
+  assert.deepEqual(SHD.decideShield({ cfg: fCfg, hostname: 'listed.example', now: 1000 }), { mode: 'all', reason: 'listed' });
+});
+
+test('commit & learner: workSites and shieldAllow wait out cooling-off on add, remove/cancel at once, cap at max, and unknown focused drops in one tap without poisoning feeds', () => {
+  const t0 = 1e12, C = K.newCommit();
+  // Adding a workSite waits 10 min when calm; removing is instant; cancelling pending is instant
+  const r1 = K.propose(C, { workSites: ['youtube.com', 'pinterest.com'] }, t0, { hot: false });
+  assert.deepEqual(C.settings.workSites, []);
+  assert.equal(r1.delayed.length, 1);
+  assert.equal(r1.delayed[0].applyAt, t0 + 10 * U.MIN);
+  assert.equal(K.workSite(C, 'www.youtube.com', t0 + 5 * U.MIN), '');
+  K.cancel(C, 'workSites', 'pinterest.com');
+  assert.deepEqual(C.pending.workSites.add, ['youtube.com']);
+
+  // Upgrading to hot extends if re-asked while hot, and never shrinks back when calm
+  K.propose(C, { workSites: ['youtube.com', 'reddit.com'] }, t0 + 60000, { hot: true });
+  const hotYoutubeAt = C.pending.workSites.bySite['youtube.com'];
+  assert.equal(hotYoutubeAt, t0 + 60000 + 60 * U.MIN);
+  K.propose(C, { workSites: ['youtube.com', 'reddit.com'] }, t0 + 25 * U.MIN, { hot: false });
+  assert.equal(C.pending.workSites.bySite['youtube.com'], hotYoutubeAt, 'hot wait never shrinks when calm');
+
+  // Tick applies due additions and enforces max 5 across active + pending
+  K.tick(C, t0 + 65 * U.MIN);
+  assert.deepEqual(C.settings.workSites, ['youtube.com', 'reddit.com']);
+  assert.equal(K.workSite(C, 'm.youtube.com', t0 + 66 * U.MIN), 'youtube.com');
+  K.propose(C, { workSites: ['youtube.com', 'reddit.com', 'x.com', 'github.com', 'linkedin.com', 'extra.com'] }, t0 + 70 * U.MIN, { hot: false });
+  assert.equal(C.settings.workSites.length + C.pending.workSites.add.length, 5, 'capped at 5 total');
+  // Removing active site is instant while preserving pending additions
+  K.propose(C, { workSites: ['youtube.com'].concat(C.pending.workSites.add) }, t0 + 71 * U.MIN, { hot: true });
+  assert.deepEqual(C.settings.workSites, ['youtube.com']);
+  assert.equal(C.pending.workSites.add.length, 3);
+
+  // startWork: 45 min, max 3 per site per day AND max 5 total per day across all sites, no free time spent
+  const freeBefore = K.freeLeft(C, t0);
+  assert.equal(K.startWork(C, 'pinterest.com', t0).ok, true);
+  assert.equal(K.intentOf(C, 'pinterest.com', t0 + 1000).kind, 'work');
+  assert.equal(K.intentOf(C, 'pinterest.com', t0 + 1000).mins, 45);
+  assert.equal(K.startWork(C, 'pinterest.com', t0 + 2000).ok, true);
+  assert.equal(K.startWork(C, 'pinterest.com', t0 + 3000).ok, true);
+  assert.equal(K.startWork(C, 'pinterest.com', t0 + 4000).reason, 'siteCap');
+  assert.equal(K.startWork(C, 'reddit.com', t0 + 5000).ok, true);
+  assert.equal(K.startWork(C, 'reddit.com', t0 + 6000).ok, true);
+  assert.equal(K.startWork(C, 'x.com', t0 + 7000).reason, 'dayCap', 'global cap 5/day prevents multi-site loophole');
+  assert.equal(K.freeLeft(C, t0 + 7000), freeBefore, 'work intent does not drain daily free-time budget');
+
+  // Unknown site + "I'm focused" drops p <= 0.3 in one tap (even if workMode is on), while knownFeed NEVER triggers oneTap
+  const lr = L.newLearner();
+  const f = { itemsInView: 5, mediaShare: 0.6, textShare: 0.1, itemsSeen: 0.1 };
+  const z = M.standardize(M.inputs(f), M.SEED);
+  assert.ok(M.score(f, { site: 'internal-bi.corp', hb: 3 }, M.SEED, lr.personal).p > 0.8);
+  const res = L.learn(lr, { z, site: 'internal-bi.corp', hb: 3, prior: 0, workMode: true, global: M.globalLogit(z, M.SEED) }, 'focused', t0, 0);
+  assert.equal(res.oneTap, true, 'unknown non-feed tool still gets oneTap even when listed in workSites');
+  assert.ok(M.score(f, { site: 'internal-bi.corp', hb: 3 }, M.SEED, lr.personal).p <= 0.31);
+  const resFeedWork = L.learn(L.newLearner(), { z, site: 'reddit.com', hb: 3, prior: 0, knownFeed: true, workMode: true, global: M.globalLogit(z, M.SEED) }, 'focused', t0, 0);
+  assert.equal(resFeedWork.oneTap, false, 'workMode on a known feed must never trigger permanent oneTap excuse');
+
+  // L1 video nudge: 20s reading or 60s muted video does NOT steal Keep going; 60s continuous unmuted unanswered video OR post-ack video DOES
+  const vm = MT.newMeter(), vst = K.PRESETS.standard;
+  const vScore = (ff) => M.score(ff, { site: 'youtube.com', cat: 'Entertainment' }, M.SEED);
+  MT.watchNudge(vm, 'youtube.com', 'p1', t0);
+  for (let i = 1; i <= 4; i++) {
+    const rv = MT.push(vm, { ts: t0 + i * 5000, dur: 5, host: 'www.youtube.com', site: 'youtube.com', itemsInView: 4, mediaShare: 0.9, textShare: 0.05, itemsSeen: 0, shapeSamples: 5, activeSecs: 5, videoSecs: 5, audibleVideo: 1 },
+      { settings: vst, score: vScore });
+    assert.equal(rv.spent, null, 'reading an L1 card for 20s while video plays must not spend Keep going');
+  }
+  MT.applyAction(vm, 'ack', t0 + 25000, 'youtube.com', vst, { pid: 'p1', latencySec: 5 });
+  let vSpent = null;
+  for (let i = 1; i <= 3; i++) {
+    const rv = MT.push(vm, { ts: t0 + 25000 + i * 5000, dur: 5, host: 'www.youtube.com', site: 'youtube.com', itemsInView: 4, mediaShare: 0.9, textShare: 0.05, itemsSeen: 0, shapeSamples: 5, activeSecs: 5, videoSecs: 5, audibleVideo: 1 },
+      { settings: vst, score: vScore });
+    vSpent = rv.spent || vSpent;
+  }
+  assert.ok(vSpent && vSpent.left === 1 && !vSpent.unanswered, 'continuing to watch leisure video after clicking Got it spends Keep going');
+
+  // Unanswered L1: muted video for 60s never spends; 60s continuous unmuted video spends once and escalates Gentle to L2
+  const vmMuted = MT.newMeter();
+  MT.watchNudge(vmMuted, 'youtube.com', 'pm', t0);
+  for (let i = 1; i <= 13; i++) {
+    const rv = MT.push(vmMuted, { ts: t0 + i * 5000, dur: 5, host: 'www.youtube.com', site: 'youtube.com', itemsInView: 4, mediaShare: 0.9, textShare: 0.05, itemsSeen: 0, shapeSamples: 5, activeSecs: 5, videoSecs: 5, audibleVideo: 0 },
+      { settings: K.PRESETS.gentle, score: vScore });
+    assert.equal(rv.spent, null, 'muted autoplay video must never count as unanswered video tune-out');
+  }
+  const vmUnans = MT.newMeter(), gst = K.PRESETS.gentle;
+  vmUnans.nudges.push({ ts: t0, site: 'youtube.com', level: 1 });
+  vmUnans.meter = gst.limitMin * 30;
+  MT.watchNudge(vmUnans, 'youtube.com', 'pu', t0);
+  let unansSpent = null;
+  for (let i = 1; i <= 12; i++) {
+    const rv = MT.push(vmUnans, { ts: t0 + i * 5000, dur: 5, host: 'www.youtube.com', site: 'youtube.com', itemsInView: 4, mediaShare: 0.9, textShare: 0.05, itemsSeen: 0, shapeSamples: 5, activeSecs: 5, videoSecs: 5, audibleVideo: 1 },
+      { settings: gst, score: vScore });
+    if (i < 12) assert.equal(rv.spent, null);
+    else unansSpent = rv.spent;
+  }
+  assert.ok(unansSpent && unansSpent.unanswered === true && unansSpent.left === 2, '60s continuous unmuted unanswered video spends 1 Keep going');
+  let nextGentle = null;
+  for (let i = 13; i <= 80 && !nextGentle; i++) {
+    nextGentle = MT.push(vmUnans, { ts: t0 + i * 5000, dur: 5, host: 'www.youtube.com', site: 'youtube.com', itemsInView: 4, mediaShare: 0.9, textShare: 0.05, itemsSeen: 0, shapeSamples: 5, activeSecs: 5, videoSecs: 5, audibleVideo: 1 },
+      { settings: gst, score: vScore }).nudge;
+  }
+  assert.ok(nextGentle && nextGentle.level >= 2 && nextGentle.allowAck === false, 'even in Gentle, ignoring L1 for 60s escalates next nudge to dimmed L2 with no free Got it');
+
+  // People & Blogs (0.1 < LEISURE), curated playlist continuity, PDF immunity, and cloud/localhost priors
+  assert.equal(M.CATEGORY_PRIOR['People & Blogs'], 0.1);
+  assert.equal(S.dayOne('console.aws.amazon.com', 'amazon.com'), -1.5);
+  assert.equal(S.dayOne('localhost', 'localhost'), -1.5);
+  assert.equal(S.dayOne('127.0.0.1', '127.0.0.1'), 0);
+  const pm = MT.newMeter(), pst = K.PRESETS.standard;
+  for (let i = 0; i < 6; i++) {
+    const rPl = MT.push(pm, { ts: t0 + i * 180000, dur: 5, host: 'www.youtube.com', site: 'youtube.com', itemsInView: 4, mediaShare: 0.9, textShare: 0.05, itemsSeen: 0, shapeSamples: 5, activeSecs: 5, videoSecs: 5, urlChanges: i > 0 ? 1 : 0, urlAutoChanges: i > 0 ? 1 : 0 },
+      { settings: pst, samePlaylist: true, score: (ff) => M.score(ff, { site: 'youtube.com', cat: 'Education' }, M.SEED) });
+    assert.equal(rPl.still, true, 'curated Education playlist auto-advancing across 5 3-min lessons stays still');
+  }
+  const rPdf = MT.push(MT.newMeter(), { ts: t0, dur: 5, host: 'papers.example', site: 'papers.example', isPdfPage: 1, itemsInView: 6, mediaShare: 0.9, textShare: 0, itemsSeen: 10, shapeSamples: 5, activeSecs: 5, scrollPx: 2000, scrollEvents: 15 },
+    { settings: pst, score: (ff) => M.score(ff, { site: 'papers.example' }, M.SEED) });
+  assert.equal(rPdf.still, true, 'application/pdf documents stay still even when scrolled fast');
 });

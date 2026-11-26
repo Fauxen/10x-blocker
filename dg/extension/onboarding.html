@@ -6,37 +6,39 @@
   <title>Welcome to 10x Blocker</title>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body class="page-bg">
+<body class="page-bg onboard">
 <main class="page">
-  <header>
+  <header id="hero">
     <img class="logo" src="icons/logo.svg" alt="10x Blocker">
-    <h1>10x Blocker notices when a page turns into a feed</h1>
-    <p class="muted">Reddit for an answer is fine. Reddit for forty minutes of “one more” is what it catches, on any site. There’s nothing to set up, and it never interrupts a chat.</p>
+    <h1 id="heroTitle">Stops endless feeds. Leaves the rest alone.</h1>
+    <p id="heroLead" class="muted">Reddit for an answer is fine. Forty minutes of “one more” isn’t. 10x Blocker notices when any page turns into a feed and offers a kind way out — nothing to set up, and never mid-chat.</p>
   </header>
 
-  <section class="card start" id="startCard">
+  <section class="start-hero" id="startCard">
     <button id="start" class="primary big">Start</button>
-    <p class="muted small">What it learns stays in this browser. Once a day it sends one small anonymous report that helps every copy get better: no account, no browsing history. <a id="privacy">Your privacy</a></p>
+    <p class="muted small">What it learns stays in this browser. Once a day it sends one small anonymous report that helps every copy get better: no account, no browsing history. <a id="privacy" href="#">Your privacy</a></p>
     <p id="note" class="small muted"></p>
   </section>
 
-  <details class="card">
-    <summary><b>Adjust the rules first</b> <span class="muted small">(optional)</span></summary>
-    <h2>Choose a preset</h2>
-    <div class="choices" id="strictness">
-      <label><input type="radio" name="strictness" value="gentle"><b>Gentle</b> <span class="muted small">— nudges after 8 min · 45 min daily budget · closes a site after 4 tune-outs</span></label>
-      <label><input type="radio" name="strictness" value="standard" checked><b>Standard</b> <span class="muted small">— nudges after 5 min · 30 min daily budget · closes a site after 3 tune-outs</span></label>
-      <label><input type="radio" name="strictness" value="strict"><b>Strict</b> <span class="muted small">— dims after 3 min · 15 min daily budget · closes a site after 2 tune-outs</span></label>
+  <details class="onboard-rules" id="rulesDetails">
+    <summary>Gentler or stricter? <span class="muted small">(optional)</span></summary>
+    <div class="onboard-rules-body">
+      <h2>Choose a preset</h2>
+      <div class="choices" id="strictness">
+        <label><input type="radio" name="strictness" value="gentle"><b>Gentle</b> <span class="muted small">— first nudge at 8 min · 45 min daily budget · closes a site after 4 skipped nudges</span></label>
+        <label><input type="radio" name="strictness" value="standard" checked><b>Standard</b> <span class="muted small">— first nudge at 5 min · 30 min daily budget · closes a site after 3 skipped nudges</span></label>
+        <label><input type="radio" name="strictness" value="strict"><b>Strict</b> <span class="muted small">— dims at 3 min · 15 min daily budget · closes a site after 2 skipped nudges</span></label>
+      </div>
+      <h2>Your plan, in your words</h2>
+      <p class="muted small">Shown on your nudges.</p>
+      <label for="plan" class="small">When 10x Blocker taps me on the shoulder, I will…</label>
+      <textarea id="plan" maxlength="140" placeholder="close the tab, stand up, and open my notes"></textarea>
+      <h2>Sites to block outright</h2>
+      <p class="muted small">Separate them with commas.</p>
+      <input type="text" id="blockList" placeholder="example.com, another.example">
+      <p id="blockNote" class="small muted"></p>
+      <button id="startBottom" type="button" class="primary big">Start</button>
     </div>
-    <h2>Your plan, in your words</h2>
-    <p class="muted small">Shown on your nudges.</p>
-    <label for="plan" class="small">When 10x Blocker taps me on the shoulder, I will…</label>
-    <textarea id="plan" maxlength="140" placeholder="close the tab, stand up, and open my notes"></textarea>
-    <h2>Sites to block outright</h2>
-    <p class="muted small">Separate them with commas.</p>
-    <input type="text" id="blockList" placeholder="example.com, another.example">
-    <p id="blockNote" class="small muted"></p>
-    <button id="startBottom" type="button" class="primary big">Start</button>
   </details>
 </main>
 <script src="onboarding.js"></script>

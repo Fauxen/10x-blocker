@@ -54,7 +54,7 @@ The server is one small Node process with no dependencies. `compose.yaml` runs i
   ```
   Logs are capped at 3 × 10 MB per container. They contain round results and errors, never IP addresses. Caddy's access log is off, so client addresses are not written anywhere.
 - **The pages.** `https://<your domain>/` is the public page: live numbers, how it learns, and the privacy policy (also at `/privacy`, the link for the store's privacy form). `/bye` is the goodbye page the browser opens when someone removes the extension (copies that learn with this server only).
-- **Reading feedback.** What people type into the popup's "Share your suggestions or complaints" box is kept on the server, newest first. Open `https://<your domain>/admin` and paste your `ADMIN_TOKEN`: the inbox shows the messages (with a search box), why people removed it (counts per reason and what they wrote), and the learning log. Or, from a terminal:
+- **Reading feedback.** What people type into the popup's "Send your suggestions or complaints" box is kept on the server, newest first. Open `https://<your domain>/admin` and paste your `ADMIN_TOKEN`: the inbox shows the messages (with a search box), why people removed it (counts per reason and what they wrote), and the learning log. Or, from a terminal:
   ```sh
   curl -H "Authorization: Bearer $ADMIN_TOKEN" "https://<your domain>/v1/admin/feedback?format=text"
   ```

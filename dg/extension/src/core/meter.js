@@ -37,7 +37,7 @@
 
   function newDay(key) { return { key, driftSec: 0, focusSec: 0, breakSec: 0, nudges: 0, stops: 0, rests: 0, sites: {} }; }
   function newMeter() {
-    return { wins: [], meter: 0, lastTs: 0, nudges: [], overrides: [], snoozeUntil: 0, acks: {}, wrongs: {}, quietUntil: {},
+    return { wins: [], meter: 0, lastTs: 0, nudges: [], overrides: [], markedReveals: [], falseShield: [], snoozeUntil: 0, acks: {}, wrongs: {}, quietUntil: {},
       sess: {}, day: newDay(''), sh: {}, watch: {}, rest: {}, breaks: [] };
   }
   function siteHist(S, site) {
@@ -69,6 +69,8 @@
   function prune(S, ts) {
     S.nudges = S.nudges.filter((n) => n.ts > ts - U.HOUR);
     S.overrides = U.pruneTimes(S.overrides, ts - U.HOUR);
+    S.markedReveals = U.pruneTimes(S.markedReveals || [], ts - U.HOUR);
+    S.falseShield = U.pruneTimes(S.falseShield || [], ts - U.HOUR);
     for (const s of Object.keys(S.acks)) { S.acks[s] = U.pruneTimes(S.acks[s], ts - 10 * U.MIN); if (!S.acks[s].length) delete S.acks[s]; }
     for (const s of Object.keys(S.wrongs)) { S.wrongs[s] = U.pruneTimes(S.wrongs[s], ts - U.HOUR); if (!S.wrongs[s].length) delete S.wrongs[s]; }
     for (const s of Object.keys(S.sh || {})) {
@@ -92,15 +94,21 @@
   // rec: one window from content.js. ctx: { settings, score(f, site) -> {p,...}, paused, intent, freeOut, other }
   // ctx.other: today's plain numbers from the other set of windows ({ nudges, high, driftSec, rests }: a private window
   // counts what the normal ones did today, so switching to one is not a fresh start up the ladder or under the budget)
-  function stillPage(S, mine, rec, site, ts, s) {
+  function stillPage(S, mine, rec, site, ts, s, ctx) {
+    if (rec.isPdfPage) return true;
     if (!S.hops) S.hops = {}; if (!S.chain) S.chain = {};
+    const workMode = !!(ctx && ctx.workMode), samePl = !!(ctx && ctx.samePlaylist);
+    const sitePart = workMode ? Math.min(0, s.parts.site) : s.parts.site;
+    const priorPart = workMode ? Math.min(0, s.parts.prior) : s.parts.prior;
+    const lean = s.parts.cat + sitePart + priorPart;
     if ((rec.videoSecs || 0) > 0 && (rec.urlChanges || 0) > 0) {
-      (S.hops[site] || (S.hops[site] = [])).push(ts);
-      if (rec.urlAutoChanges) S.chain[site] = ts;
+      const skipHops = samePl && (lean <= -0.4 || workMode);
+      const skipChain = skipHops || (samePl && lean < LEISURE);
+      if (!skipHops) (S.hops[site] || (S.hops[site] = [])).push(ts);
+      if (rec.urlAutoChanges && !skipChain) S.chain[site] = ts;
     }
     for (const k of Object.keys(S.hops)) { S.hops[k] = S.hops[k].filter((t) => ts - t <= HOP_SECS * 1000); if (!S.hops[k].length) delete S.hops[k]; }
     for (const k of Object.keys(S.chain)) if (ts - S.chain[k] > CHAIN_SECS * 1000) delete S.chain[k];
-    const lean = s.parts.cat + s.parts.site + s.parts.prior;
     if (lean >= LEISURE) return false;
     if (!s.parts.cat && lean <= WORK) return true;
     let items = 0, urls = 0, px = 0;
@@ -142,36 +150,44 @@
 
     // a resting site stays covered (except its messaging pages); nothing else happens on it
     const r = resting(S, site, ts);
-    if (r && !rec.chat) { out.block = { kind: 'rest', site, until: r.until, minutes: r.minutes, why: r.why || '' }; return out; }
+    if (r && !rec.chat) { out.block = { kind: 'rest', site, until: r.until, minutes: r.minutes, why: r.why || '', tuneLimit: r.tuneLimit, backLimit: r.backLimit }; return out; }
 
     // Time counts once: while you scroll a feed in one visible tab, the windows of another visible tab
     // (arriving in between) keep the meter filling instead of draining it. Talking is not drifting (rule-talk).
-    const still = stillPage(S, mine, rec, site, ts, s);
+    const still = stillPage(S, mine, rec, site, ts, s, ctx);
     out.still = still;
     const ownDrift = s.p >= 0.5 && active && !talk && !still;
-    if (ownDrift) S.lastDrift = { ts, host: rec.host, site };
+    if (ownDrift) { S.lastDrift = { ts, host: rec.host, site }; S.lastDriftTs = ts; }
     const other = !ownDrift && !talk && S.lastDrift && S.lastDrift.host !== rec.host && ts - S.lastDrift.ts <= 7000 ? S.lastDrift : null;
     const drifting = ownDrift || !!other;
     out.drifting = drifting; out.ownDrift = ownDrift;
     const h = S.sh[site];
 
     // came back to a site you left on a nudge: the meter restarts at least half full (rule-relapse)
-    if (ownDrift && h && h.left && ts - h.left >= PO.T.returnSec * 1000 && ts - h.left <= PO.T.backMin * U.MIN && !(h.returned >= h.left)) {
+    if (!ctx.paused && !onBreak && ownDrift && h && h.left && ts - h.left >= PO.T.returnSec * 1000 && ts - h.left <= PO.T.backMin * U.MIN && !(h.returned >= h.left)) {
       h.returned = ts; h.backs.push(ts);
       S.meter = Math.max(S.meter, limitSec * 0.5);
       out.ret = true;
     }
-    // a nudge ignored, or dismissed with "Got it" or "That's wrong", followed by more feed scrolling spends a "Keep going" (rule-spend)
+    // a nudge ignored, or dismissed with "Got it" or "That's wrong", followed by more feed scrolling, post-ack video drifting,
+    // or 60 continuous seconds (12 windows) of unanswered unmuted video drifting spends at most one "Keep going" (rule-spend)
     const w = S.watch[site];
-    if (w && ownDrift && (rec.scrollEvents || 0) > 0 && ts - w.at <= PO.T.keepAfterAckSec * 1000) {
-      w.n = (w.n || 0) + 1;
-      if (w.n >= 2) {
+    if (w) {
+      const vidAfterAck = !!(w.acked && PO.mediumOf(mine) === 'video' && (rec.videoSecs || 0) > 0);
+      const keptGoing = (rec.scrollEvents || 0) > 0 || (rec.urlChanges || 0) > 0 || vidAfterAck;
+      const audibleVid = rec.audibleVideo !== undefined ? rec.audibleVideo > 0 : (rec.videoSecs || 0) >= 3;
+      if (!w.acked && ts - w.at <= 95 * 1000) {
+        w.vn = ownDrift && (rec.videoSecs || 0) >= 3 && audibleVid ? (w.vn || 0) + 1 : 0;
+      }
+      const activeTune = ownDrift && keptGoing && ts - w.at <= PO.T.keepAfterAckSec * 1000 && (w.n = (w.n || 0) + 1) >= 2;
+      const passiveVideoTune = !w.acked && (w.vn || 0) >= 12;
+      if (activeTune || passiveVideoTune) {
         delete S.watch[site];
         const hh = siteHist(S, site);
         hh.tuned.push(ts);
         const left = overridesLeft(S, st);
-        if (left > 0) { S.overrides.push(ts); out.spent = { site, left: left - 1, pid: w.pid }; }
-        else out.spent = { site, left: 0, pid: w.pid };
+        if (left > 0) { S.overrides.push(ts); out.spent = { site, left: left - 1, pid: w.pid, unanswered: passiveVideoTune && !activeTune }; }
+        else out.spent = { site, left: 0, pid: w.pid, unanswered: passiveVideoTune && !activeTune };
       }
     }
 
@@ -189,7 +205,8 @@
       se.driftSec += dt; se.last = ts;
       if (!other) se.scrollPx += rec.scrollPx || 0;
     } else if (active) {
-      S.meter = Math.max(0, S.meter - dt * 0.5);
+      const otherWinDrift = !!(S.lastDriftTs && ts - S.lastDriftTs <= 7000 && !(S.lastDrift && S.lastDrift.ts === S.lastDriftTs && S.lastDrift.host === rec.host));
+      if (!otherWinDrift) S.meter = Math.max(0, S.meter - dt * 0.5);
       S.day.focusSec += dt;
       (S.day.sites[site] || (S.day.sites[site] = { d: 0, f: 0 })).f += dt;
     }
@@ -210,10 +227,10 @@
       if (pl.rest) {
         const hr = siteHist(S, site);
         hr.rests.push(ts);
-        S.rest[site] = { until: ts + pl.rest * U.MIN, minutes: pl.rest, since: ts, why: pl.restWhy || '' };
+        S.rest[site] = { until: ts + pl.rest * U.MIN, minutes: pl.rest, since: ts, why: pl.restWhy || '', tuneLimit: pl.tuneLimit, backLimit: pl.backLimit };
         S.day.rests = (S.day.rests || 0) + 1;
         S.meter = 0;
-        out.block = { kind: 'rest', site, until: S.rest[site].until, minutes: pl.rest, why: pl.restWhy || '', fresh: true, ctx: c, rules: pl.rules };
+        out.block = { kind: 'rest', site, until: S.rest[site].until, minutes: pl.rest, why: pl.restWhy || '', tuneLimit: pl.tuneLimit, backLimit: pl.backLimit, fresh: true, ctx: c, rules: pl.rules };
         return out;
       }
       const acks = (S.acks[site] || []).length;
@@ -253,7 +270,7 @@
         (S.acks[site] = S.acks[site] || []).push(ts);
         S.meter = Math.min(S.meter, limitSec * 0.5);
         if (info.latencySec !== undefined && info.latencySec !== null && info.latencySec <= PO.T.reflexSec) h.reflex.push(ts);
-        S.watch[site] = { at: ts, n: 0, pid: info.pid || null };
+        S.watch[site] = { at: ts, n: 0, pid: info.pid || null, acked: true };
         return { ok: true };
       case 'keep': {
         if (S.overrides.length >= st.overridesPerHour) return { ok: false, reason: 'no overrides left this hour' };
@@ -276,7 +293,7 @@
         const quietMin = info.freeOut ? 0 : [10][w.length - 1] || 0;
         if (S.overrides.length >= st.overridesPerHour || !quietMin) {
           S.meter = Math.min(S.meter, limitSec * 0.5);
-          S.watch[site] = { at: ts, n: 0, pid: info.pid || null };
+          S.watch[site] = { at: ts, n: 0, pid: info.pid || null, acked: true };
           return { ok: true, quiet: false, repeated: w.length >= 2, minutes: 0 };
         }
         S.overrides.push(ts);
@@ -307,7 +324,7 @@
   function markLeft(S, site, ts) { const h = siteHist(S, site); h.left = ts; h.tuned = []; delete S.watch[site]; }
   function markShown(S, site, kind, ts) { const h = siteHist(S, site); h.lastKind = kind; h.shownAt = ts || h.shownAt || 0; }
   // A nudge that is ignored while the feed scrolling goes on is a tune-out too, not only one dismissed with "Got it".
-  function watchNudge(S, site, pid, ts) { if (!S.watch) S.watch = {}; S.watch[site] = { at: ts, n: 0, pid: pid || null }; }
+  function watchNudge(S, site, pid, ts) { if (!S.watch) S.watch = {}; S.watch[site] = { at: ts, n: 0, vn: 0, pid: pid || null, acked: false }; }
   function markSoft(S, site, ts) { siteHist(S, site).soft = U.dayKey(ts); }
   // Pushback against 10x Blocker as a whole: pausing or loosening a rule right after a nudge, or "That's wrong". The
   // second one in a day starts easing off until midnight (rule-ease). Returns true when this one started it.

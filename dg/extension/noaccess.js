@@ -31,11 +31,13 @@ $('grant').addEventListener('click', async () => {
   if (!origin) return;
   let ok = false;
   try { ok = await chrome.permissions.request({ origins: [origin + '/*'] }); } catch (e) { ok = false; }
+  const BNAME = /Edg\//.test(navigator.userAgent) ? 'Edge' : 'Chrome';
   if (ok) location.replace(u); // (the background also sends every waiting tab back once access returns)
-  else note('Chrome didn’t give the access back. The extensions page can do it too: set “Site access” to “On all sites”.');
+  else note(BNAME + ' didn’t give the access back. The extensions page can do it too: set “Site access” to “On all sites”.');
 });
 $('extPage').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/?id=' + chrome.runtime.id }));
 const keep = async () => {
+  if ($('keep').disabled) { note($('keep').textContent + '.'); return; }
   if (norm($('typed').value) !== norm(PHRASE)) { note('Type “' + PHRASE + '” first.'); $('typed').focus(); return; }
   const r = await ask({ type: 'noaccess', choice: 'keep', u, reasonLen: $('typed').value.trim().length });
   if (r && r.ok === false) note(r.note || 'Not available right now.');

@@ -66,7 +66,7 @@
   const CATEGORY_PRIOR = {
     'Education': -0.8, 'Science & Technology': -0.6, 'Howto & Style': -0.4, 'Nonprofits & Activism': -0.2,
     'News & Politics': 0, 'Music': 0, 'Autos & Vehicles': 0.1, 'Travel & Events': 0.1,
-    'Film & Animation': 0.4, 'Sports': 0.2, 'Pets & Animals': 0.2, 'People & Blogs': 0.3,
+    'Film & Animation': 0.4, 'Sports': 0.2, 'Pets & Animals': 0.2, 'People & Blogs': 0.1,
     'Entertainment': 0.4, 'Gaming': 0.4, 'Comedy': 0.4
   };
   const CATEGORIES = Object.keys(CATEGORY_PRIOR);

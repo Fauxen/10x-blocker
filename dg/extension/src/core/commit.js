@@ -45,14 +45,19 @@
     // the picture shield (shield.js): blur pictures and videos on adult sites, and posts a site itself marks NSFW
     shieldAdult: { def: true, type: 'bool', laxer: 'off' },
     // sites whose pictures you always want blurred: adding one is instant, removing one waits out the cooling-off
-    blurList: { def: [], type: 'list', max: 50, laxer: 'remove' }
+    blurList: { def: [], type: 'list', max: 50, laxer: 'remove' },
+    // sites you use for real work/study (max 5): adding one waits out the cooling-off, removing one is instant; endless-feed paths stay guarded
+    workSites: { def: [], type: 'list', max: 5, laxer: 'add' },
+    // non-adult sites wrongly blurred by a soft rating tag: adding one waits out the cooling-off, removing one is instant (refused on hard adult sites)
+    shieldAllow: { def: [], type: 'list', max: 50, laxer: 'add' }
   };
   const HOT_MIN = 60;
   const QUICK_PAUSE = { maxMin: 15, perDay: 2 };
+  const WORK_PER_DAY = 3, WORK_TOTAL_PER_DAY = 5;
   // When the day's free time is used up, "Keep going" opens things for only this long (and always takes the typed
   // sentence), breaks are no longer offered, and a pause waits at least HOT_MIN.
   const OUT_KEEP_MIN = 2;
-  const INTENT_MIN = { task: 30, browse: 30, dismiss: 30 };
+  const INTENT_MIN = { task: 30, work: 45, browse: 30, dismiss: 30 };
   const BREAK_CHOICES = [5, 10, 15];
 
   function sanitize(key, v) {
@@ -70,8 +75,8 @@
           let h = String(x || '').trim().toLowerCase();
           if (!h) continue;
           try { if (/^[a-z]+:\/\//.test(h)) h = new URL(h).hostname; } catch (e) { continue; }
-          h = h.replace(/^www\./, '').replace(/\/.*$/, '');
-          if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(h) || out.indexOf(h) >= 0) continue;
+          h = h.replace(/^www\./, '').replace(/\/.*$/, '').replace(/:\d+$/, '').replace(/\.+$/, '');
+          if (!(h === 'localhost' || /^[a-z0-9.-]+\.[a-z]{2,}$/.test(h)) || out.indexOf(h) >= 0) continue;
           out.push(h);
           if (out.length >= s.max) break;
         }
@@ -87,6 +92,14 @@
   function onList(list, host) { const h = bareHost(host); return (list || []).find((b) => h === b || h.endsWith('.' + b)) || ''; }
   function blocked(C, host) { return onList(C.settings.blockList, host); }
   function blurred(C, host) { return onList(C.settings.blurList, host); }
+  function activeAddList(C, key, now) {
+    const base = C.settings[key] || [], pk = C.pending && C.pending[key];
+    if (!now || !pk || !Array.isArray(pk.add)) return base;
+    const by = pk.bySite || {}, due = pk.add.filter((x) => base.indexOf(x) < 0 && (by[x] || pk.applyAt) <= now);
+    return due.length ? base.concat(due).slice(0, SPEC[key].max) : base;
+  }
+  function workSite(C, host, now) { return onList(activeAddList(C, 'workSites', now), host); }
+  function shieldAllowed(C, host, now) { return onList(activeAddList(C, 'shieldAllow', now), host); }
 
   function isLaxer(key, from, to) {
     const s = SPEC[key];
@@ -95,10 +108,11 @@
     if (s.laxer === 'down') return s.values ? s.values.indexOf(to) < s.values.indexOf(from) : to < from;
     if (s.laxer === 'off') return from === true && to === false;
     if (s.laxer === 'remove') return (from || []).some((x) => (to || []).indexOf(x) < 0);
+    if (s.laxer === 'add') return (to || []).some((x) => (from || []).indexOf(x) < 0);
     return false;
   }
 
-  function newCommit() { return { settings: defaults(), pending: {}, pause: { until: 0, day: '', quick: 0, pending: null }, intents: {}, intentSkip: {}, offers: [], free: { day: '', used: 0, log: [] } }; }
+  function newCommit() { return { settings: defaults(), pending: {}, pause: { until: 0, day: '', quick: 0, pending: null }, intents: {}, intentSkip: {}, workDay: { day: '', sites: {} }, workTotal: { day: '', n: 0 }, offers: [], free: { day: '', used: 0, log: [] } }; }
 
   // ------------------------------------------------------------------ the day's free time
   // Every minute handed out outside the rules comes out of ONE daily allowance: your daily feed budget. That covers a
@@ -152,22 +166,77 @@
       if (!SPEC[key]) continue;
       const to = sanitize(key, patch[key]), from = C.settings[key];
       const wait = waitMs(C, opts);
+      if (SPEC[key].type === 'list' && SPEC[key].laxer === 'add') {
+        // removals apply at once (stricter); additions wait out the cooling-off (laxer), capped at SPEC[key].max across active + pending
+        const prevPendObj = C.pending[key];
+        const prevAdd = prevPendObj && Array.isArray(prevPendObj.add) ? prevPendObj.add : [];
+        const prevBySite = (prevPendObj && prevPendObj.bySite) || {};
+        const prevHotBySite = (prevPendObj && prevPendObj.hotBySite) || {};
+        const prevLegacyHot = !!(prevPendObj && prevPendObj.hot);
+        const removedActive = from.filter((x) => to.indexOf(x) < 0);
+        const keptActive = removedActive.length ? from.filter((x) => to.indexOf(x) >= 0) : from.slice();
+        if (removedActive.length) { C.settings[key] = keptActive; out.applied.push(key); }
+        const room = Math.max(0, SPEC[key].max - keptActive.length - prevAdd.length);
+        const newlyAdded = to.filter((x) => keptActive.indexOf(x) < 0 && prevAdd.indexOf(x) < 0).slice(0, room);
+        const reAsked = to.filter((x) => prevAdd.indexOf(x) >= 0);
+        const allAdd = prevAdd.concat(newlyAdded);
+        if (allAdd.length && wait > 0) {
+          const bySite = {}, hotBySite = {};
+          for (const s of allAdd) {
+            if (prevBySite[s] && newlyAdded.indexOf(s) < 0) {
+              const wasHot = s in prevHotBySite ? !!prevHotBySite[s] : prevLegacyHot;
+              const upg = hot && !wasHot && reAsked.indexOf(s) >= 0;
+              bySite[s] = upg ? Math.max(prevBySite[s], now + wait) : prevBySite[s];
+              hotBySite[s] = wasHot || upg;
+            } else {
+              bySite[s] = now + wait;
+              hotBySite[s] = hot;
+            }
+          }
+          let applyAt = Infinity, earliestHot = false;
+          for (const s of allAdd) {
+            if (bySite[s] < applyAt) { applyAt = bySite[s]; earliestHot = !!hotBySite[s]; }
+          }
+          C.pending[key] = { add: allAdd, bySite, hotBySite, value: allAdd.join(', '), applyAt, hot: earliestHot };
+          if (newlyAdded.length) out.delayed.push({ key, value: allAdd, applyAt: bySite[newlyAdded[0]], hot });
+        } else if (newlyAdded.length) {
+          C.settings[key] = keptActive.concat(newlyAdded).slice(0, SPEC[key].max);
+          if (!removedActive.length) out.applied.push(key);
+          delete C.pending[key];
+        } else if (!allAdd.length) {
+          delete C.pending[key];
+        }
+        continue;
+      }
       if (SPEC[key].type === 'list') {
-        // additions apply now; removals wait out the cooling-off
-        const prevPend = C.pending[key] && Array.isArray(C.pending[key].remove) ? C.pending[key].remove : [];
-        const prevBySite = (C.pending[key] && C.pending[key].bySite) || {};
+        // additions apply now; removals wait out the cooling-off (preserving each site's existing timer and hot flag)
+        const prevPendObj = C.pending[key];
+        const prevPend = prevPendObj && Array.isArray(prevPendObj.remove) ? prevPendObj.remove : [];
+        const prevBySite = (prevPendObj && prevPendObj.bySite) || {};
+        const prevHotBySite = (prevPendObj && prevPendObj.hotBySite) || {};
+        const prevLegacyHot = !!(prevPendObj && prevPendObj.hot);
         const added = to.filter((x) => from.indexOf(x) < 0);
         const newlyRemoved = from.filter((x) => to.indexOf(x) < 0 && prevPend.indexOf(x) < 0);
         if (added.length) { C.settings[key] = from.concat(added).slice(0, SPEC[key].max); out.applied.push(key); }
-        const keptPend = prevPend.filter((x) => to.indexOf(x) < 0 || (added.length > 0 && !newlyRemoved.length && added.indexOf(x) < 0));
+        const keptPend = prevPend.slice();
         const allRemoved = keptPend.concat(newlyRemoved);
         if (allRemoved.length && wait > 0) {
-          const bySite = {};
-          for (const s of allRemoved) bySite[s] = prevBySite[s] && newlyRemoved.indexOf(s) < 0 && (!hot || (C.pending[key] && C.pending[key].hot)) ? prevBySite[s] : now + wait;
-          const applyAt = Math.min(...Object.values(bySite));
-          const isHot = hot || !!(C.pending[key] && C.pending[key].hot && keptPend.length);
-          C.pending[key] = { remove: allRemoved, bySite, value: allRemoved.join(', '), applyAt, hot: isHot };
-          if (newlyRemoved.length) out.delayed.push({ key, value: allRemoved, applyAt: bySite[newlyRemoved[0]], hot: isHot });
+          const bySite = {}, hotBySite = {};
+          for (const s of allRemoved) {
+            if (prevBySite[s] && newlyRemoved.indexOf(s) < 0) {
+              bySite[s] = prevBySite[s];
+              hotBySite[s] = s in prevHotBySite ? !!prevHotBySite[s] : prevLegacyHot;
+            } else {
+              bySite[s] = now + wait;
+              hotBySite[s] = hot;
+            }
+          }
+          let applyAt = Infinity, earliestHot = false;
+          for (const s of allRemoved) {
+            if (bySite[s] < applyAt) { applyAt = bySite[s]; earliestHot = !!hotBySite[s]; }
+          }
+          C.pending[key] = { remove: allRemoved, bySite, hotBySite, value: allRemoved.join(', '), applyAt, hot: earliestHot };
+          if (newlyRemoved.length) out.delayed.push({ key, value: allRemoved, applyAt: bySite[newlyRemoved[0]], hot });
         } else if (newlyRemoved.length) {
           C.settings[key] = C.settings[key].filter((x) => newlyRemoved.indexOf(x) < 0);
           if (!added.length) out.applied.push(key);
@@ -180,8 +249,9 @@
       if (to === from) { delete C.pending[key]; continue; }
       if (isLaxer(key, from, to) && wait > 0) {
         const prev = C.pending[key];
-        const applyAt = prev && prev.value === to && (!hot || prev.hot) ? prev.applyAt : now + wait;
-        const isHot = hot || !!(prev && prev.value === to && prev.hot);
+        const keepPrev = !!(prev && prev.value === to && (!hot || prev.hot));
+        const applyAt = keepPrev ? prev.applyAt : prev ? Math.max(prev.applyAt, now + wait) : now + wait;
+        const isHot = hot || !!(prev && prev.hot && (keepPrev || applyAt === prev.applyAt));
         C.pending[key] = { value: to, applyAt, hot: isHot };
         out.delayed.push({ key, value: to, applyAt, hot: isHot });
       } else {
@@ -191,21 +261,50 @@
     }
     return out;
   }
-  function cancel(C, key) { if (key === 'pause') C.pause.pending = null; else delete C.pending[key]; }
+  function cancel(C, key, site) {
+    if (key === 'pause') { C.pause.pending = null; return; }
+    const pk = C.pending[key];
+    const field = pk && (Array.isArray(pk.remove) ? 'remove' : Array.isArray(pk.add) ? 'add' : '');
+    if (site && pk && field) {
+      const left = pk[field].filter((x) => x !== site);
+      if (pk.bySite) delete pk.bySite[site];
+      if (pk.hotBySite) delete pk.hotBySite[site];
+      if (!left.length) { delete C.pending[key]; return; }
+      pk[field] = left; pk.value = left.join(', ');
+      if (pk.bySite) {
+        let minAt = Infinity, minHot = false;
+        for (const x of left) {
+          const at = pk.bySite[x] || pk.applyAt;
+          if (at < minAt) { minAt = at; minHot = !!(pk.hotBySite ? pk.hotBySite[x] : pk.hot); }
+        }
+        pk.applyAt = minAt; pk.hot = minHot;
+      }
+      return;
+    }
+    delete C.pending[key];
+  }
   // Forgetting what 10x Blocker learned about a site where you drift makes it laxer, so it waits out the cooling-off
   // like a setting. Returns the time it will apply (0 = now).
   function proposeForget(C, site, now, opts) {
     const wait = waitMs(C, opts);
     if (wait <= 0) return 0;
-    C.pending['forget:' + site] = { forget: site, value: 'forget ' + site, applyAt: now + wait, hot: !!(opts && opts.hot) };
-    return now + wait;
+    const prev = C.pending['forget:' + site], hNow = !!(opts && opts.hot);
+    const keepPrev = !!(prev && (!hNow || prev.hot));
+    const applyAt = keepPrev ? prev.applyAt : prev ? Math.max(prev.applyAt, now + wait) : now + wait;
+    const hot = hNow || !!(prev && prev.hot && (keepPrev || applyAt === prev.applyAt));
+    C.pending['forget:' + site] = { forget: site, value: 'forget ' + site, applyAt, hot };
+    return applyAt;
   }
   // Resetting everything it learned (every site you drift on, every nudge result) waits the same way.
   function proposeReset(C, now, opts) {
     const wait = waitMs(C, opts);
     if (wait <= 0) return 0;
-    C.pending.reset = { reset: true, value: 'reset what it learned', applyAt: now + wait, hot: !!(opts && opts.hot) };
-    return now + wait;
+    const prev = C.pending.reset, hNow = !!(opts && opts.hot);
+    const keepPrev = !!(prev && (!hNow || prev.hot));
+    const applyAt = keepPrev ? prev.applyAt : prev ? Math.max(prev.applyAt, now + wait) : now + wait;
+    const hot = hNow || !!(prev && prev.hot && (keepPrev || applyAt === prev.applyAt));
+    C.pending.reset = { reset: true, value: 'reset what it learned', applyAt, hot };
+    return applyAt;
   }
 
   function tick(C, now) {
@@ -221,9 +320,27 @@
         C.settings[key] = (C.settings[key] || []).filter((x) => due.indexOf(x) < 0);
         const left = pk.remove.filter((x) => due.indexOf(x) < 0);
         if (left.length) {
-          for (const d of due) delete by[d];
+          for (const d of due) { delete by[d]; if (pk.hotBySite) delete pk.hotBySite[d]; }
           pk.remove = left; pk.value = left.join(', ');
           pk.applyAt = Math.min(...left.map((x) => by[x] || pk.applyAt));
+          if (pk.hotBySite) pk.hot = left.some((x) => (by[x] || pk.applyAt) === pk.applyAt && pk.hotBySite[x]);
+          applied.push(key);
+          continue;
+        }
+      } else if (Array.isArray(C.pending[key].add)) {
+        const pk = C.pending[key], by = pk.bySite || {}, cap = (SPEC[key] && SPEC[key].max) || 50;
+        const minBy = Object.keys(by).length ? Math.min(...Object.values(by)) : pk.applyAt;
+        const due = pk.applyAt < minBy ? pk.add.slice() : pk.add.filter((x) => (by[x] || pk.applyAt) <= now);
+        if (!due.length) continue;
+        const cur = C.settings[key] || [];
+        const addNow = due.filter((x) => cur.indexOf(x) < 0);
+        C.settings[key] = cur.concat(addNow).slice(0, cap);
+        const left = pk.add.filter((x) => due.indexOf(x) < 0);
+        if (left.length) {
+          for (const d of due) { delete by[d]; if (pk.hotBySite) delete pk.hotBySite[d]; }
+          pk.add = left; pk.value = left.join(', ');
+          pk.applyAt = Math.min(...left.map((x) => by[x] || pk.applyAt));
+          if (pk.hotBySite) pk.hot = left.some((x) => (by[x] || pk.applyAt) === pk.applyAt && pk.hotBySite[x]);
           applied.push(key);
           continue;
         }
@@ -237,7 +354,10 @@
     if (pp && pp.applyAt <= now) { C.pause.until = now + pp.minutes * U.MIN; C.pause.pending = null; applied.push('pause'); spendFree(C, pp.minutes, now, 'pause'); }
     for (const site of Object.keys(C.intents)) {
       const skips = (C.intentSkip && C.intentSkip[site]) || 0;
-      if (C.intents[site].until + (skips >= 3 ? U.DAY : U.HOUR) < now) delete C.intents[site];
+      if (C.intents[site].until + (skips >= 3 ? U.DAY : U.HOUR) < now) {
+        delete C.intents[site];
+        if (skips >= 3 && C.intentSkip) delete C.intentSkip[site];
+      }
     }
     C.offers = U.pruneTimes(C.offers, now - U.HOUR);
     return applied;
@@ -259,6 +379,14 @@
     }
     // Out of free time: a pause waits an hour, then two, then four... Asking again every time the last one ended would
     // otherwise still give 15 minutes in every 75, all day.
+    const prev = C.pause.pending;
+    if (prev) {
+      const wait = opts && opts.hot && !prev.hot ? waitMs(C, opts) : 0;
+      const applyAt = wait ? Math.max(prev.applyAt, now + wait) : prev.applyAt;
+      const hot = !!(opts && opts.hot) || !!prev.hot;
+      C.pause.pending = { minutes: prev.minutes, applyAt, hot };
+      return { now: false, applyAt, minutes: prev.minutes, hot, out, alreadyPending: true };
+    }
     let wait = waitMs(C, opts);
     if (out) { const f = freeOf(C, now), k = f.outPauses || 0; f.outPauses = k + 1; wait = Math.max(wait, HOT_MIN * U.MIN * Math.pow(2, k)); }
     if (wait <= 0) { C.pause.until = Math.max(C.pause.until, now + mins * U.MIN); return { now: true, until: C.pause.until, quickLeft: QUICK_PAUSE.perDay - C.pause.quick }; }
@@ -302,7 +430,11 @@
     if (!C.settings.askIntent || !site || !risky) return false;
     const it = C.intents[site];
     const skips = (C.intentSkip && C.intentSkip[site]) || 0;
-    if (it && now < (skips >= 3 ? it.since + U.DAY : it.until + 30 * U.MIN)) return false;
+    if (it) {
+      const waitUntil = skips >= 3 ? it.since + U.DAY : it.until + 30 * U.MIN;
+      if (now < waitUntil) return false;
+      if (skips >= 3) delete C.intentSkip[site];
+    }
     C.offers = U.pruneTimes(C.offers, now - U.HOUR);
     return C.offers.length < 4;
   }
@@ -314,7 +446,28 @@
     sk[site] = next;
   }
 
-  return { PRESETS, SPEC, HOT_MIN, QUICK_PAUSE, OUT_KEEP_MIN, BREAK_CHOICES, sanitize, defaults, clampSettings, blocked, blurred, bareHost, isLaxer, newCommit, applyPreset, propose, proposeForget, proposeReset, cancel, tick,
-    freeLeft, freeAllowance, spendFree, startBreak,
+  function canStartWork(C, site, now) {
+    if (!site) return false;
+    const day = U.dayKey(now);
+    const total = C.workTotal && C.workTotal.day === day ? C.workTotal.n || 0 : 0;
+    const used = C.workDay && C.workDay.day === day ? (C.workDay.sites && C.workDay.sites[site]) || 0 : 0;
+    return total < WORK_TOTAL_PER_DAY && used < WORK_PER_DAY;
+  }
+  function startWork(C, site, now) {
+    if (!site) return { ok: false, reason: 'site' };
+    const day = U.dayKey(now);
+    if (!C.workDay || C.workDay.day !== day) C.workDay = { day, sites: {} };
+    if (!C.workTotal || C.workTotal.day !== day) C.workTotal = { day, n: 0 };
+    const used = C.workDay.sites[site] || 0;
+    if (used >= WORK_PER_DAY) return { ok: false, reason: 'siteCap', left: 0 };
+    if ((C.workTotal.n || 0) >= WORK_TOTAL_PER_DAY) return { ok: false, reason: 'dayCap', left: 0 };
+    C.workDay.sites[site] = used + 1;
+    C.workTotal.n = (C.workTotal.n || 0) + 1;
+    const it = setIntent(C, site, 'work', now);
+    return { ok: true, intent: it, left: Math.min(WORK_PER_DAY - (used + 1), WORK_TOTAL_PER_DAY - C.workTotal.n) };
+  }
+
+  return { PRESETS, SPEC, HOT_MIN, QUICK_PAUSE, WORK_PER_DAY, WORK_TOTAL_PER_DAY, OUT_KEEP_MIN, BREAK_CHOICES, sanitize, defaults, clampSettings, blocked, blurred, workSite, shieldAllowed, bareHost, isLaxer, newCommit, applyPreset, propose, proposeForget, proposeReset, cancel, tick,
+    freeLeft, freeAllowance, spendFree, startBreak, canStartWork, startWork,
     requestPause, resume, isPaused, quickPausesLeft, setIntent, intentOf, breakOver, endBreak, shouldOfferIntent, recordOffer };
 });

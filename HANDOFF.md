@@ -1,6 +1,6 @@
 # 10x Blocker: handoff for any AI
 
-**State as of 11 Nov 2026.** Extension 1.2.0, built and tested, not on any store yet. Learning server 1.2.0, live. Everything below was checked against the code, the live server or a test run on that date unless it says otherwise.
+**State as of 27 Nov 2026.** Extension 1.3.0 is live on the Chrome Web Store; Extension 1.4.0 (`manifest.json` / `package.json` 1.4.0) is packaged locally (`10x-blocker-chrome-v1.4.0.zip`) with all post-13 Nov fixes and ready to upload. Learning server 1.2.0 is live (`driftguard-server.zip` rebuilt locally as 1.4.0 with updated shared core and privacy wording, pending upload if desired). Everything below was checked against the code, the live server or a test run unless it says otherwise.
 
 You are picking up a project that one person has built with an AI over many sessions. This file gets you to where the last session was: what the product is, what the person wants, what is done, what is decided, and how to work here without breaking things.
 
@@ -23,9 +23,9 @@ You are picking up a project that one person has built with an AI over many sess
 - **Who:** an AI student in Lahore, Pakistan, one of the three students behind it. Not a sysadmin. Give exact commands, one step at a time. Windows 11, PowerShell 5.1.
 - **How to talk:** direct and short, no fluff, plain words, no internal names in what you tell them (say "the closed-site screen", not `fx.noAccess`). They write casually; answer plainly.
 - **Verify before claiming.** Their words: "check urself for BS". Say what you ran and what you did not. Never say something works because it should.
-- **Test it yourself.** Don't ask them to do more testing. Use Docker and Playwright, and name what could not be tested.
+- **Use Claude Opus 5.5 (Medium) (`claude-opus-5-5-medium`) proactively, in 1-turn pre-packaged briefs.** It is the stronger model here: use it on your own initiative to judge product/UX decisions, review diffs, and hunt for edge cases without waiting to be told how — **but pre-package the relevant diffs and context in the brief** so Opus answers in 1–2 turns instead of making 20 `read_file` tool calls (which re-bills the growing context on every call).
+- **Don't burn their time on tests.** "STOP RUNNING UNNECESSARY FULL PROJECT CHECKS": run `node --test test/unit/core.test.js` (0.5 s) for logic changes, and at most the single `--only "<section>"` in `audit.js` that a UI change directly touched. Never run `run.js`, `visual.js`, or multi-section/full `audit.js` unless explicitly asked or right before shipping.
 - **Refinement, not rebuilds.** They want a product that ships now and learns by itself, not a research project.
-- **Don't burn their time on tests.** "Do you really have to spend auditing for an hour every single time": run only the audit sections a change touches, and the full audit at the end of a turn that touched shared code, or before shipping.
 
 **Hard rules (never break these):**
 - No credentials in code, docs or chat. Never ask for the server's admin token or SSH passphrase; they type those themselves.
@@ -66,22 +66,21 @@ In their words:
 
 ---
 
-## 4. Where we stand (16 Nov 2026)
+## 4. Where we stand (26 Nov 2026)
 
 | Part | State |
 |---|---|
-| **Extension 1.2.0** | Submitted to the Chrome Web Store on 13 Nov 2026 (pending review). On 16 Nov 2026: redesigned `Rules` around three self-contained presets (`Gentle` / `Standard` / `Strict`) with no raw number inputs, no cooling-off dropdown, and no loose off-switch checkboxes (`#askIntent`, `#askQuestions`, `#youtubeHint`, `#shieldAdult`); removed all "looser" wording from the UI; added live unsaved-change previews, `(waiting)` indicators on presets and site chips, and `from → to` cooling-off diffs; fixed onboarding/options/popup UX friction (bottom Start button & domain validation in setup, Enter-to-add & multi-removal pending list in settings, human-readable week tooltips & disabled non-web buttons in popup); and closed commitment loopholes (`Gentle` rest closures & dimming, `onboarding.html` revisit & `clearAll` state preservation, single-nudge double pushback, same-URL `labelled` preservation, `breakOver` reload/ignore, and site-scoped `talkUntil`). |
-| **Learning server** | Live at `https://fauxen852.duckdns.org` (Oracle Cloud free tier, Docker and Caddy). Image 1.2.0 uploaded on 11 Nov 2026, with the extension's colours and the first model check at 20 updates. Holds 4 reports (all the user's own), 4 rounds, shared model still version 0, nudge catalog version 1 (20 variants). UptimeRobot watches `/health`. |
-| **Payments** | Gumroad product "Support 10x Blocker" is live, at `rizwanster651.gumroad.com/l/support`: pay what you want from $3, with a two-page guide PDF delivered to buyers. Inside the extension: the Support page with "International" (Gumroad) and "From PK" (Raast QR from the user's Meezan account, plus card as a fallback). Nobody has scanned the QR with a real phone yet, and whether Pakistani cards go through on Gumroad is untested. |
-| **Tell a friend** | Built. Hidden until the extension has a store page to link to (or `SHARE_URL` is set). |
-| **Lock it on** | Built (Windows, opt-in). The user ran the trial registry files in both Chrome and Edge on 10 Nov 2026: "worked flawlessly". The full lock needs a store copy, because browsers only force-install extensions from a store. |
+| **Extension 1.3.0 (live) → 1.4.0 (packaged)** | v1.3.0 (`10x-blocker-chrome-v1.3.0.zip`, built 13 Nov 2026) was approved and published on the Chrome Web Store (`dhhccdcaifajnnaicnkcaodndeeliiko`). All post-13 Nov upgrades + full red-team, over-swing & UX fixes are packaged into `10x-blocker-chrome-v1.4.0.zip`: 1-tap centered onboarding + Chrome/Edge private-window steps (`privPending` reload recovery) + Windows Lock card; redesigned 2-page research guide PDF with 6 SVG charts (`brand/gumroad/` + `extension/pay/`, synced to Gumroad); refreshed store screenshots 1 & 2 (`9 minutes of scrolling` + updated Popup with purplish `Lock` & `Settings` header buttons and zero `"looser"` wording); 3 self-contained `Rules` presets (`Gentle` / `Standard` / `Strict`); **unified bottom-right dock, fullscreen/PiP & unanswered-video UX** (Top-Layer `popover="manual"` host + `exitFullscreen`/`exitPictureInPicture` on L2/blocks/adult-shield so fullscreen video never hides nudges or freezes silently; 60s continuous unmuted unanswered L1 video tune-out escalation; arrival bar moved off top search bars into the bottom-right dock with `#211f29` + `3px` violet stripe and hover-paused timers; in-place `wrongnote` for 30s where clicked; `Pictures blurred · Options` pill when shield is tucked; auto-closing stale `breakOver` cards); **YouTube playlist, tutorial & picture-shield false-positive + loophole fixes** (dropped `og:restrictions:age="18+"`, lowered `People & Blogs` prior to `0.1` + passive/SPA `ytCategory` + curated `list=PL...` continuity, host-anchored CAPTCHA + Stripe/PayPal/OAuth iframe blur exemptions, media-only `.nsfw` targeting + 1.5s press-and-hold 3/h reveal, `'r34'`/`'nsfw'` moved to `WEAK_QUERY` with car/ML/bird/cosmetics `EDU_NEG`, cooling-off-protected `shieldAllow`, and 2/h 15s-wait `falseAlarm` escape when `overridesLeft === 0`); **work on dual-use sites without loopholes or rage-bait** (`workSites` max 5, `Work or study` 45m intent 3/site/day & 5/day total + `Schedule as work site` fallback, subdomain & login/checkpoint exemptions in `endlessFeedUrl`); **non-destructive Windows Lock unlock + `1 day` option**; **Popup header purplish Lock (padlock) + Settings (gear) buttons** (`Privacy` removed, feedback box `"Send your suggestions or complaints"`); and clean side-by-side **`♥ Support 10x Blocker`** + **`Tell a friend`** buttons at the bottom of Settings. |
+| **Learning server** | Live at `https://fauxen852.duckdns.org` (Oracle Cloud free tier, Docker and Caddy). Image 1.2.0 uploaded on 11 Nov 2026, with the extension's colours and the first model check at 20 updates. `driftguard-server.zip` was rebuilt on 26 Nov 2026 (`pages.js` adds `'other'` page kind to privacy policy + updated shared core files). UptimeRobot watches `/health`. |
+| **Payments** | Gumroad product "Support 10x Blocker" is live, at `rizwanster651.gumroad.com/l/support`: pay what you want from $3, with a two-page guide PDF delivered to buyers. Inside the extension: the Support page with "International" (Gumroad) and "From PK" (Raast QR from the user's Meezan account, plus card as a fallback, and `"I’ve sent it": get the guide (PDF)`). Nobody has scanned the QR with a real phone yet, and whether Pakistani cards go through on Gumroad is untested. |
+| **Tell a friend** | Built. `SHARE_URL` points to `https://chromewebstore.google.com/detail/dhhccdcaifajnnaicnkcaodndeeliiko` (Edge store installs still share the Edge Add-ons URL via `DG.Share.link`); clean right-hand button at the bottom of Settings and left footer link in the popup. |
+| **Lock it on** | Built (Windows, opt-in: `1 day (try it)`, `1 week`, `1 month`, plus non-destructive `Unlock` that keeps 10x Blocker & data). Quick padlock button in the Popup header (`Lock` / green `Locked`). The user ran the trial registry files in both Chrome and Edge on 10 Nov 2026: "worked flawlessly". Now that the Chrome Web Store listing is live, full lock can be tested on a store copy. |
 | **Code** | Private GitHub repo `Fauxen/10x-blocker`, branch `main`. |
-| **Tests** | All run 16 Nov 2026: core unit 49/49, server unit 10/10, end-to-end (`run.js`) 46/46, full audit (`audit.js --no-web`) 396/396 with 0 failures, visual sweep (`visual.js`) 0 warnings. |
+| **Tests** | Run 27 Nov 2026 on v1.4.0: core unit `56/56` (`0.7 s`), syntax check `16/16`, native Windows Chromium Playwright audit (`audit.js --no-web`) across `onboarding`, `settings`, `popup`, `cards`, `shield`, `safe search`, `thats wrong`, `support ask`, `support link`, `share`, `lock`, `loopholes` (`0` failed), plus unpacked CDP & visual verification of Settings buttons, Popup purplish header icons, CAPTCHA iframe exemption, `.nsfw` text wrapper + 1.5s hold, and `falseAlarm` 15s escape. |
 
 **Next, in order:**
-1. **Upload the rebuilt server zip,** so the live privacy page matches and the server accepts the new report format.
-1. **Shipping, when the user says so** (not before): bump the version (to 1.3.0), zip `dg/extension/` with `manifest.json` at the top level, and submit using the text in `dg/STORE.md`. Add the one line Edge's policy 1.8.1 wants about support payments (Microsoft is not the one collecting). The user does the submitting.
-2. **After a store listing exists:** "Tell a friend" switches on by itself, and the full lock can be tried for real.
+1. **Upload `10x-blocker-chrome-v1.4.0.zip`** to the Chrome Web Store Developer Dashboard (plus updated `screen-1-nudge.png` & `screen-2-popup.png` in `dg/brand/cws/`, clearing the `duckdns` Official URL, and the one-line `Single purpose` update in `dg/STORE.md`). Turn on **Account → Notification preferences** in CWS so review emails arrive.
+2. **Optional server sync:** Upload the rebuilt `driftguard-server.zip` to the Oracle server so `/privacy` lists `'other'` page kinds and the server shares the updated `sites.js`.
 3. **Watch once real people use it:** reports arriving on `/v1/stats`, the per-address rate limit (carrier NAT is common in Pakistan; raise `REPORTS_PER_DAY` if people share an address), and the first Gumroad payout ($100 minimum).
 4. **Later ideas, not started:** proof-of-work stamps on reports (against fake reports), moving the on-page UI into an extension frame (stronger isolation from the page), a Firefox port, and a domain they own instead of DuckDNS (about $10 a year).
 
@@ -117,7 +116,7 @@ One tester, the user, over 11 days (16 to 28 Oct 2026) on the v0.4.3 build. The 
 
 ### Key numbers (read from the code on 11 Nov 2026)
 - **Detector** (`model.js`, `SEED`): features `itemsInView, mediaShare, textShare, itemsSeen`. Mean [2.8646, 0.2972, 0.1903, 0.7159], spread [2.4506, 0.3585, 0.1690, 0.7026], weights [1.4800, 1.8533, −0.2981, 0.6130], intercept 0.9578. A score of 0.5 or more means feed-like. 9 canary pages guard against bad updates.
-- **Sites** (`sites.js`): a public list of 149 sites, day-one leanings for 127, 43 known feeds, plus patterns for course sites, university domains and documentation.
+- **Sites** (`sites.js`): a public list of 149 sites, day-one leanings for 178 (`DAY_ONE`), 43 known feeds (`FEEDY`), plus patterns for course sites, university domains and documentation.
 - **Personal learner caps** (`learner.js`): w 3, b 3, site 2, site after one tap 5, hour 1, video category 1.5.
 - **Nudge chooser** (`bandit.js`): 5 genes (kind, tone, delay, main button, after-effect), 405 combinations. The map's starting belief is worth 4 nudges, the network's is capped at 8, and 15% of picks are random (only those are reported).
 - **Privacy** (`privacy.js`): report schema 4. Model update clipped to length 1 with noise SD 0.5 (ε 24.38 at δ 1e-5), plus plain counts of nudges and false alarms that name no site; the site is randomised (ε ≈ 1.79); each event bit is flipped with probability 0.25 (ε ≈ 1.10). No update is sent below 5 answers. The noise is drawn once per day's report, and retries are byte-identical, so repeating a report doesn't average the noise away.
@@ -232,11 +231,9 @@ docker run --rm --ipc=host -e AUDIT_OUT=/out -v "${PWD}:/app:ro" -v "<out dir>:/
 
 ## 10. Known stale docs (fix when you're next in there)
 
-- `dg/package.json` still says `driftguard` 1.1.1; `manifest.json` is 1.2.0.
 - The README's "What is new in 1.1" section holds several 1.2 features (site access, Lock it on, the "That's wrong" window). They belong under 1.2.
 - The README says `map/10x Blocker map/`, but `tools/map-export.js` still writes `map/DriftGuard map/`.
-- The README's install section names `driftguard-extension-v1.1.1.zip`, and DEPLOY.md names `driftguard-v1.1.1-source.zip`.
-- The README's map table counts predate 1.2. The export gives 106 notes and 257 links.
+- DEPLOY.md names `driftguard-v1.1.1-source.zip`.
 
 ---
 

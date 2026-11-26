@@ -49,6 +49,23 @@
       '"' + n.guest + '"=dword:00000000',
       '"' + n.addProfile + '"=dword:00000000', ''].join('\r\n');
   }
+  // Unlocks without uninstalling: switches installation_mode from force_installed to normal_installed so 10x Blocker
+  // and all saved data stay in place while the on/off switch, private windows, guest mode and profiles return.
+  function unlockReg(o) {
+    const browser = o && o.browser === 'edge' ? 'edge' : o && o.browser === 'chrome' ? 'chrome' : '';
+    if (!browser) throw new Error('browser must be chrome or edge');
+    if (!ID.test(String(o.id || ''))) throw new Error('not an extension id');
+    const n = NAMES[browser], entry = { installation_mode: 'normal_installed', update_url: updateUrl(browser, o.updateUrl) };
+    const settings = JSON.stringify({ [o.id]: entry });
+    return ['Windows Registry Editor Version 5.00', '',
+      '; 10x Blocker: unlock (' + (browser === 'edge' ? 'Microsoft Edge' : 'Google Chrome') + '). Keeps 10x Blocker and your saved data',
+      '; installed, unlocks its on/off switch, and restores private windows, guest windows and adding profiles.', '',
+      '[' + KEY[browser] + ']',
+      '"ExtensionSettings"=' + regString(settings),
+      '"' + n.incognito + '"=-',
+      '"' + n.guest + '"=-',
+      '"' + n.addProfile + '"=-', ''].join('\r\n');
+  }
   function undoReg(o) {
     const browser = o && o.browser === 'edge' ? 'edge' : o && o.browser === 'chrome' ? 'chrome' : '';
     if (!browser) throw new Error('browser must be chrome or edge');
@@ -70,6 +87,6 @@
     return out;
   }
 
-  const PLANS = { week: 7, month: 30 }; // days locked; the undo file waits until then, then the cooling-off
-  return { STORE_URL, KEY, NAMES, PLANS, updateUrl, lockReg, undoReg, encode };
+  const PLANS = { day: 1, week: 7, month: 30 }; // days locked; unlocking waits until then, then the cooling-off
+  return { STORE_URL, KEY, NAMES, PLANS, updateUrl, lockReg, unlockReg, undoReg, encode };
 });

@@ -13,6 +13,6 @@ $('f').addEventListener('submit', async (e) => {
   if (r && r.ok) {
     $('t').value = '';
     $('note').textContent = r.sent ? 'Sent. Thank you!' : 'Saved. It will be sent as soon as the server can be reached.';
-    setTimeout(() => window.close(), 1800);
+    setTimeout(() => window.close(), r.sent ? 1800 : 3500);
   } else $('note').textContent = (r && r.note) || 'Could not send that.';
 });

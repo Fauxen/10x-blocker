@@ -18,13 +18,13 @@
 
   // cfg: DG_CONFIG; self: what chrome.management.getSelf() said (or null)
   function link(cfg, self) {
-    const own = plain(cfg && cfg.SHARE_URL);
-    if (own) return own;
     const s = self || {}, id = String(s.id || '');
-    if (!/^[a-p]{32}$/.test(id) || s.installType === 'development') return '';
-    if (s.updateUrl === STORE.chrome) return PAGE.chrome + id;
-    if (s.updateUrl === STORE.edge) return PAGE.edge + id;
-    return '';
+    const store = (/^[a-p]{32}$/.test(id) && s.installType !== 'development')
+      ? (s.updateUrl === STORE.chrome ? PAGE.chrome + id : s.updateUrl === STORE.edge ? PAGE.edge + id : '')
+      : '';
+    const own = plain(cfg && cfg.SHARE_URL);
+    if (own && !(store && (own.startsWith(PAGE.chrome) || own.startsWith(PAGE.edge)))) return own;
+    return store || own;
   }
   const message = (url) => 'I’ve been using 10x Blocker, a free browser extension that gently nudges you out of endless feeds (never mid-chat). No ads, no account. It might help you too: ' + url;
   const SUBJECT = 'A free extension that gets you out of endless feeds';

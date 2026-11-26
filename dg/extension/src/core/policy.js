@@ -119,15 +119,19 @@
     // a break is offered as a way out only on a fresh site, and only once an hour (rule-break-budget)
     if (ctx.state !== 'fresh' || (base.breaks || 0) >= T.breaksPerHour) { p.excludePrimary.push('break'); p.noBreakChip = true; p.rules.push('rule-break-budget'); }
     if (ctx.state === 'back') p.rules.push('rule-relapse');
+    const lastRest = h && h.rests.length ? h.rests[h.rests.length - 1] : 0;
     const tunesHour = h ? h.tuned.filter((t) => now - t <= U.HOUR).length : 0;
     const restTunes = st && st.strictness === 'strict' ? 2 : st && st.strictness === 'gentle' ? 4 : T.restAfterTunes;
     const restBacks = st && st.strictness === 'gentle' ? 3 : T.restAfterBacks;
-    const cameBack = !!h && ctx.state === 'back' && h.backs.length >= restBacks;
-    if (h && (cameBack || tunesHour >= restTunes)) {
+    const cameBack = !!h && ctx.state === 'back' && h.backs.length >= restBacks && (!lastRest || h.backs.some((t) => t > lastRest));
+    const overTuned = !!h && tunesHour >= restTunes && (!lastRest || h.tuned.some((t) => t > lastRest));
+    if (h && (cameBack || overTuned)) {
       // the length grows with closures today on ANY site, so hopping from one feed to the next does not start each one
       // again at 10 minutes
       p.rest = T.restMin[Math.min(T.restMin.length - 1, Math.max(h.rests.length, base.restsToday || 0))];
       p.restWhy = cameBack ? 'back' : 'tuned'; // the closed screen says which, instead of "one or the other"
+      p.tuneLimit = restTunes;
+      p.backLimit = restBacks;
       p.rules.push('rule-rest');
     }
     if (h && h.soft === day) { p.soften = true; p.rules.push('rule-soften'); }
@@ -246,7 +250,7 @@
   CONTEXTS.forEach((c) => { const b = ctxBody[c.key]; add('context', c.node, b[0], b[1], b[2], b[3], { ctx: c.id, key: c.key }); });
 
   // ---- nudges and blocks
-  add('intervention', 'int-card', 'Check-in card', '"Still with you?" with your minutes on the feed.', 'The plain nudge. Works as a first nudge; wears out fastest when repeated (tester: closes fell to 0-1 a day after two days).', ['ev-wore-out', 'ev-lock', 'ctx-feed-fresh'], { group: 'message', gene: 'kind:card' });
+  add('intervention', 'int-card', 'Check-in card', '"9 minutes of scrolling" with your time on the feed.', 'The plain nudge. Works as a first nudge; wears out fastest when repeated (tester: closes fell to 0-1 a day after two days).', ['ev-wore-out', 'ev-lock', 'ctx-feed-fresh'], { group: 'message', gene: 'kind:card' });
   add('intervention', 'int-mirror', 'Your numbers', '"21 screens in 6 minutes": the scroll made visible.', 'Self-monitoring: the distance you scrolled, in screens and metres. Needs scrolling to say anything, so it starts lower on video.', ['ref-lyngs2019', 'sit-news'], { group: 'message', gene: 'kind:mirror' });
   add('intervention', 'int-intent', 'What did you come for?', 'Three chips: got it, this is a break, nothing really.', 'Turns the nudge into a one-tap question about purpose. "This is a break" starts a 5-minute planned break; the other two end the visit.', ['sit-shopping', 'sit-one-thing', 'ref-gollwitzer', 'ctx-feed-back'], { group: 'message', gene: 'kind:intent' });
   add('intervention', 'int-breath', 'One breath', 'A 5-second breathing circle before the other buttons work.', 'A built-in pause: the delay that made one sec work, without a lecture. Starts with a higher belief where nudges have been tuned out, because it cannot be dismissed in two seconds.', ['ref-onesec', 'ctx-feed-habituated'], { group: 'message', gene: 'kind:breath' });

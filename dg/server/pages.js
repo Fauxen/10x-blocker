@@ -97,7 +97,7 @@ function home(d) {
 <li>5 noised numbers for the shared feed detector;</li>
 <li>randomised answers about 5 randomly picked sites from a fixed public list;</li>
 <li>up to 4 nudge results: which of the fixed nudge types was shown, its level and which of six broad situations it was in, with whether it worked randomised;</li>
-<li>plain counts for the day: how many nudges were shown, left or called wrong, by rough kind of page (cards, video, one big picture, text) and rough kind of site (known feed, known work site, other), and roughly how long 10x Blocker has been installed.</li>
+<li>plain counts for the day: how many nudges were shown, left or called wrong, by rough kind of page (cards, video, one big picture, text, other) and rough kind of site (known feed, known work site, other), and roughly how long 10x Blocker has been installed.</li>
 </ul>
 <p>A report has no account, no device id, no web addresses and no names of sites you visited. You can read every report on the extension’s Privacy page. Your copy also downloads what others taught it, every 6 hours.</p>
 <h3>Suggestions and complaints</h3>

@@ -66,14 +66,14 @@
     'com.sg', 'com.my', 'com.sa', 'com.eg', 'com.ng', 'co.nz', 'com.ar', 'com.co', 'com.vn', 'com.ph', 'com.bd', 'com.hk', 'com.tw']);
   // Domains whose products are different things to the person using them: colab, scholar, mail and news are not
   // "google.com". These keep their subdomain ("colab.research.google.com"); www. still maps to the bare domain.
-  const SPLIT = new Set(['google.com', 'yahoo.com', 'microsoft.com', 'live.com', 'apple.com']);
+  const SPLIT = new Set(['google.com', 'yahoo.com', 'microsoft.com', 'live.com', 'apple.com', 'youtube.com']);
   function siteOf(host) {
     if (!host) return '';
     host = String(host).toLowerCase().replace(/\.$/, '');
     if (/^[\d.]+$/.test(host) || host.indexOf(':') >= 0 || host.indexOf('.') < 0) return host;
     const parts = host.split('.');
     const base = parts.length >= 3 && TWO_PART.has(parts.slice(-2).join('.')) ? parts.slice(-3).join('.') : parts.slice(-2).join('.');
-    if (SPLIT.has(base) && host !== base) { const sub = host.replace(/^www\./, ''); return sub; }
+    if (SPLIT.has(base) && host !== base) { const sub = host.replace(/^(www|m)\./, ''); return sub; }
     return base;
   }
   function hostOf(url) { try { return new URL(url).hostname; } catch (e) { return ''; } }

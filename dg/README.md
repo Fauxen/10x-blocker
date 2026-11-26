@@ -14,7 +14,7 @@ It addresses the three things that make other blockers fail:
 
 - **Name and look.** DriftGuard is now 10x Blocker: a steel gear with “10x” in its hub, followed by BLOCKER (`node tools/logo.js`), and one dark violet theme everywhere, with every text colour at least 4.5:1.
 - **Chats are never nudged** (rule-talk). A message list full of avatars looks like a feed to the page-shape model, so these count as purposeful: the meter does not fill, no nudge or question appears, and a resting site stays open there.
-  - **Messaging pages:** DMs on Instagram, Facebook, X, Reddit, LinkedIn, TikTok, Snapchat and Pinterest; WhatsApp Web, Telegram, Messenger, Discord, Slack, Teams, Gmail, Google Chat, Outlook and Skype.
+  - **Messaging pages:** DMs on Instagram, Facebook, X, Reddit, LinkedIn, TikTok, Snapchat, Pinterest and Bluesky; WhatsApp Web, Telegram, Messenger, Discord, Slack, Teams, Gmail, Google Chat, Outlook and Skype.
   - **Typing into any text box** (6 or more key presses in a 5-second window). A nudge that comes due waits until 20 seconds after the typing stops.
 - **The picture shield.** It blurs pictures and videos while the page stays usable: it is not a block.
   - **What gets blurred:**
@@ -114,7 +114,7 @@ It addresses the three things that make other blockers fail:
   - **Refits did not beat it.** On those same 829 windows, models refitted on every site except the one being tested scored 0.79, and 0.75 with scroll, key, click or video counts added. The shipped detector saw some of these sites in its calibration session, so the comparison flatters it a little, but nothing refitted did better, so it ships as it is.
 
   `tools/check_detector.py` reproduces these numbers.
-- **Day-one site leanings** for 127 sites plus a few local patterns (course sites, university domains, documentation). Feeds lean towards drift; work tools, references, AI assistants, notebooks and PDF editors lean towards “on purpose”. They fade with your own answers, and the network's learned priors replace them. Google's products are told apart, so Colab, Scholar, Mail and News no longer share one verdict.
+- **Day-one site leanings** for 178 sites plus a few local patterns (course sites, university domains, documentation). Feeds lean towards drift; work tools, references, AI assistants, notebooks and PDF editors lean towards “on purpose”. They fade with your own answers, and the network's learned priors replace them. Google's products are told apart, so Colab, Scholar, Mail and News no longer share one verdict.
 - **The response map.** Every nudge falls into one of six contexts: a scroll feed or a video, crossed with three states.
   - **Fresh:** nothing unusual on this site recently.
   - **Habituated:** a nudge here was dismissed or ignored and the scrolling went on.
@@ -157,7 +157,7 @@ It addresses the three things that make other blockers fail:
 
 ## Install the extension (developer mode)
 
-1. Unzip `10x-blocker-chrome-v1.3.0.zip`.
+1. Unzip `10x-blocker-chrome-v1.4.0.zip`.
 2. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
 3. Click **Load unpacked** and pick the unzipped folder (the one with `manifest.json`).
 4. The setup page opens. Press the start button. The rules are folded away and can be changed later.
@@ -215,7 +215,7 @@ A report has:
 It contains only these fields:
 
 ```json
-{"schema":4,"client":"1.2.0","g":[0.41,-0.9,0.33,0.2,-0.6],"s":[[38,1],[4,0],[90,0],[121,2],[7,0]],"sv":2,"e":[[61,1,0,1],[187,2,1,0]],"c":[[0,0,3,2,0],[2,2,1,0,1]],"a":7}
+{"schema":4,"client":"1.4.0","g":[0.41,-0.9,0.33,0.2,-0.6],"s":[[38,1],[4,0],[90,0],[121,2],[7,0]],"sv":2,"e":[[61,1,0,1],[187,2,1,0]],"c":[[0,0,3,2,0],[2,2,1,0,1]],"a":7}
 ```
 
 A report is built once a day, with all its noise drawn once. If sending fails, the same bytes are tried again later, never a newly noised copy, because averaging many copies would wash the noise out. The answers it covers are taken out of the running total when it is built, so no answer is in two reports.
@@ -270,11 +270,11 @@ On the server, browsers may post reports only from an extension's origin, so a w
 
 | What it holds | How many |
 |---|---|
-| Situations 10x Blocker can recognise | 15 |
+| Situations 10x Blocker can recognise | 17 |
 | Contexts it learns in, each with starting beliefs | 6 |
-| Nudges and blocks: messages, after-effects, ways out, friction, blocks, commitments | 27 |
+| Nudges and blocks: messages, after-effects, ways out, friction, blocks, commitments | 28 |
 | Responses, told apart by behaviour | 10 |
-| Rules for what happens next | 15 |
+| Rules for what happens next | 21 |
 | Evidence notes from the tester logs | 12 |
 | Research notes, linked to the papers | 13 |
 
@@ -374,7 +374,7 @@ How to read this:
 ### Tests
 
 The tests run in Node and in real Chromium:
-- **`npm test`:** 59 unit tests. They cover:
+- **`npm test`:** 72 unit tests (54 core, 10 server, 8 robustness). They cover:
   - the core and the server;
   - the response map: consistency, classification, the rules and rest blocks;
   - the bypass paths: ignoring a nudge, “That's wrong” without a “Keep going”, the break budget, the typed sentence, a trailing dot on a blocked host, a hostile catalog;
@@ -389,7 +389,7 @@ The tests run in Node and in real Chromium:
   - one network trying to fill a round;
   - a SIGTERM, and a corrupt state file at start;
   - `kill -9` at random moments under load.
-- **`npm run audit`:** 252 UI checks in real Chromium, plus 11 on each real website.
+- **`npm run audit`:** full UI checks in real Chromium, plus checks on real websites (`--no-web` skips the websites).
   - **The extension's own screens:** every onboarding path, every setting (applied at once or waiting out the cooling-off), every popup button, every nudge kind × big button × level, every button on a nudge and its effect, both blocks, the intent bar, the quick question and the end of a break.
   - **The ways round the rules:** loosening in the heat of the moment, the setup page again, and reset.
   - **Chats and typing:** a messaging page, a resting site's messages, and a nudge held until the typing stops.
@@ -437,12 +437,12 @@ The tests run in Node and in real Chromium:
   - Grey covers the whole page.
 - **Single videos are a judgment call.** Page shape flags a playing video about half the time, whatever it is. The category, your site answers and the time of day decide. Expect a few “That's wrong” on lectures without a category.
 - **One tap is generous on unknown sites.** On a site with no positive leaning, one “That's wrong” moves its score below the line. A new feed nobody listed could be excused that way; “I'm drifting” in the popup moves it back.
-- **Firm by design.** Someone who carries on past every nudge gets a level-2 nudge every few minutes and, eventually, a rest. In the replay that was 17–20 nudges a day for a person who never stops. Gentle mode never dims a page or rests a site; your own block list still applies. Quick pauses (2 a day) and planned breaks are the honest ways out.
+- **Firm by design.** Someone who carries on past every nudge gets a level-2 nudge every few minutes and, eventually, a rest. In the replay that was 17–20 nudges a day for a person who never stops. Gentle mode dims after two corner cards an hour and closes a site after four tune-outs or three returns; your own block list still applies. Quick pauses (2 a day) and planned breaks are the honest ways out.
 - **Friction, not enforcement.** Anyone can remove an extension.
 - **Pages can tell 10x Blocker is there.** A website cannot read 10x Blocker's text or drive its buttons. It can notice 10x Blocker's element on the page, the scroll lock and the timing of nudges.
 - **Not covered:** desktop Chrome and Edge only (tested in Chromium). Phones, native apps and PDFs aren't covered.
 - **Trade-off on known feeds.** Because “That's wrong” on a known feed now counts once a day and only for that site, people who use a known feed for work get false nudges there for longer. In simulation that cost about 0.3 extra false nudges per person-day by day 30. “One specific thing” on arrival is the quicker way out for a legitimate visit.
-- **The network:** in simulation, 5% of reports from careful attackers lowered the shared model by about 6 points before the canaries froze it, and newcomers then start a few points lower. Personal layers are not affected. Against one person posing as many, the only defences are limits per network address (10 reports a day, 2 per round by default) and the trimmed mean; someone with many addresses gets around them. Users who share one address (a university, a mobile carrier's NAT) also share its limit, so raise `REPORTS_PER_DAY` if many of yours do. The privacy budget is meaningful, not tiny: about ε 4.4 + 1.8 + 1.1 per reported nudge per day, and the nudge types, levels and situations in a report are sent as they are.
+- **The network:** in simulation, 5% of reports from careful attackers lowered the shared model by about 6 points before the canaries froze it, and newcomers then start a few points lower. Personal layers are not affected. Against one person posing as many, the only defences are limits per network address (10 reports a day, 2 per round by default) and the trimmed mean; someone with many addresses gets around them. Users who share one address (a university, a mobile carrier's NAT) also share its limit, so raise `REPORTS_PER_DAY` if many of yours do. The privacy budget is meaningful, not tiny: about ε 24.4 + 1.8 + 1.1 per reported nudge per day, and the nudge types, levels and situations in a report are sent as they are.
 
 ## For developers
 

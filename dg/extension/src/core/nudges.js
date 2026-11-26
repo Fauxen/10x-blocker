@@ -1,6 +1,6 @@
 /* 10x Blocker core: the nudge library.
  *
- * A nudge is a combination of four "genes". The server may breed new combinations from the ones that work best
+ * A nudge is a combination of five "genes". The server may breed new combinations from the ones that work best
  * across everyone, but it can only ever pick values from the lists below. All wording lives here, in the
  * extension, so a server can never put its own words (or code) on your screen.
  *
@@ -83,29 +83,29 @@
 
   const COPY = {
     card: {
-      warm: ['Still with you?', 'You have been on the {site} feed for about {mins} min. Want to stop here?'],
+      warm: ['{mins} minutes of scrolling', 'You’ve been on the {site} feed for about {mins} min. Good place to stop?'],
       plain: ['Feed check', 'About {mins} min of feed scrolling on {site}.'],
-      direct: ['That is your {limit} minutes', 'You set {limit} minutes for feeds. This is where you said you would stop.']
+      direct: ['That’s your {limit} minutes', 'You planned {limit} minutes for feeds. This is where you said you’d stop.']
     },
     mirror: {
-      warm: ['Here is where you are', '{screens} screens of {site} in {mins} min. That is about {meters} m of scrolling.'],
+      warm: ['{screens} screens so far', '{screens} screens of {site} in {mins} min. About {meters} m of scrolling.'],
       plain: ['By the numbers', '{screens} screens · {mins} min · {site}'],
-      direct: ['{screens} screens', 'That is {screens} screens of feed in {mins} minutes.']
+      direct: ['{screens} screens', 'That’s {screens} screens of feed in {mins} minutes.']
     },
     intent: {
       warm: ['What did you come here for?', 'If you found it, this is a good moment to go.'],
-      plain: ['What was this visit for?', 'Pick the one that is true.'],
-      direct: ['Did you get what you came for?', 'Then you are done here.']
+      plain: ['What was this visit for?', 'Pick one.'],
+      direct: ['Did you get what you came for?', 'If so, this is a good place to stop.']
     },
     breath: {
       warm: ['One slow breath', 'Breathe in, and out. Then decide.'],
       plain: ['Pause', 'Take one breath before you choose.'],
-      direct: ['Stop for one breath', 'Then pick.']
+      direct: ['One breath first', 'Then choose.']
     },
     future: {
       warm: ['You, an hour from now', 'Glad you kept scrolling, or glad you stopped?'],
       plain: ['In an hour', 'Will this have been worth it?'],
-      direct: ['Worth the next 10 minutes?', 'Is this the best use of them?']
+      direct: ['Worth the next 10 minutes?', 'Or is there something you’d rather do?']
     }
   };
 

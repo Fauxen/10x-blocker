@@ -69,11 +69,16 @@
     // thirty taps in one sitting, and nothing leaks into every other site through the personal weights or the time of
     // day. ("I'm focused" used to have no such limit, so tapping it again and again on a feed taught every site to look
     // less like a feed.)
-    const knownFeed = (ex.prior || 0) > 0, wrongOnFeed = (label === 'wrong' || label === 'focused' || label === 'askYes') && knownFeed;
+    const knownFeed = (ex.prior || 0) > 0 || !!ex.knownFeed, wrongOnFeed = (label === 'wrong' || label === 'focused' || label === 'askYes') && knownFeed;
     const today = U.dayKey(now || 0);
     if (!P.wrongDay) P.wrongDay = {};
     const siteFrozen = wrongOnFeed && P.wrongDay[site] === today;
-    if (wrongOnFeed) P.wrongDay[site] = today;
+    const catKey = ex.cat ? 'cat:' + ex.cat : '';
+    const catFrozen = !!(wrongOnFeed && catKey && P.wrongDay[catKey] === today);
+    if (wrongOnFeed) {
+      P.wrongDay[site] = today;
+      if (catKey) P.wrongDay[catKey] = today;
+    }
     // personal layer: small steps that shrink as evidence accumulates, pulled gently back towards zero
     const lrW = 0.08 / Math.sqrt(1 + P.n / 25);
     if (!wrongOnFeed) {
@@ -84,18 +89,18 @@
     const lo = !knownFeed ? -CAPS.siteOneTap : -CAPS.site;
     if (site && bySite && !siteFrozen) {
       P.site[site] = U.round(U.clamp((P.site[site] || 0) - (0.6 / Math.sqrt(1 + nSite)) * (err + 0.02 * (P.site[site] || 0)), lo, CAPS.site), 4);
-      P.nSite[site] = nSite + 1;
+      if (!((ex.prior || 0) <= -0.75 && y === 0)) P.nSite[site] = nSite + 1;
     }
     if (ex.hb !== undefined && ex.hb !== null && !wrongOnFeed) P.hour[ex.hb] = U.clamp(P.hour[ex.hb] - 0.05 * err, -CAPS.hour, CAPS.hour);
-    // "That's wrong" on a site that is not a known feed (no positive leaning): one tap is enough. The site's offset moves
-    // so that this page now scores 0.3. Known feeds keep the slow path, so the button cannot become a free way out.
+    // "That's wrong" or "I'm focused" on a site that is not a known feed (no positive leaning): one tap is enough. The site's
+    // offset moves so that this page now scores 0.3. Known feeds keep the slow path, so the button cannot become a free way out.
     let oneTap = false;
-    if (label === 'wrong' && site && bySite && (ex.prior || 0) <= 0) {
+    if ((label === 'wrong' || label === 'focused') && site && bySite && !knownFeed && (ex.prior || 0) <= 0) {
       const after = ex.global + P.b + U.dot(P.w, ex.z) + (P.site[site] || 0) + (P.hour[ex.hb] || 0) + (ex.intent || 0) + pr;
       const over = after - U.logit(0.3);
       if (over > 0) { P.site[site] = U.round(U.clamp((P.site[site] || 0) - over, lo, CAPS.site), 4); oneTap = true; }
     }
-    if (ex.cat) {
+    if (ex.cat && !catFrozen) {
       const nc = P.nCat[ex.cat] || 0;
       P.cat[ex.cat] = U.round(U.clamp((P.cat[ex.cat] || 0) - (0.3 / Math.sqrt(1 + nc)) * err, -CAPS.cat, CAPS.cat), 4);
       P.nCat[ex.cat] = nc + 1;

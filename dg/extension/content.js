@@ -30,7 +30,7 @@
     if (dead) return;
     dead = true;
     const shown = !!(blockEl || nudgeEl || shieldEl);
-    try { hideBlock(); hideNudge(); hideBar(); hideAsk(); hideShield(); setAfter('none'); } catch (e) { /* best effort */ }
+    try { hideBlock(); hideNudge(); hideBar(); hideAsk(); hideSupport(); hideWrongOffer(); hideShield(); hideShieldPill(); setAfter('none'); } catch (e) { /* best effort */ }
     try { if (window.__dgShield) window.__dgShield.update({ adult: false, blurList: [], offUntil: 0 }); } catch (e) { /* best effort */ }
     if (shown) toast('10x Blocker is off on this page until you reload it.', 6000); // it asks for something, so it stays a little longer
   }
@@ -40,22 +40,44 @@
     catch (e) { orphaned(); resolve(null); }
   });
 
-  // ---------------------------------------------------------------- UI host (created lazily)
+  // ---------------------------------------------------------------- UI host (created lazily, promoted to top layer so fullscreen video cannot hide nudges)
   let host = null, root = null;
+  function promoteTopLayer(reStack) {
+    if (!host || !host.isConnected || typeof host.showPopover !== 'function') return;
+    if (reStack && !(document.fullscreenElement || document.webkitFullscreenElement)) return;
+    const f = reStack && root ? root.activeElement : null;
+    const sel = f && 'selectionStart' in f ? [f.selectionStart, f.selectionEnd] : null;
+    if (reStack) { try { host.hidePopover(); } catch (e) { /* not open yet */ } }
+    try { host.showPopover(); } catch (e) { /* already open or unsupported */ }
+    if (f && f.isConnected) { try { f.focus({ preventScroll: true }); if (sel && sel[0] !== null) f.setSelectionRange(sel[0], sel[1]); } catch (e) { /* ignore */ } }
+  }
+  function exitMediaModes() {
+    try { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); } catch (e) { /* ignore */ }
+    try { if (document.webkitFullscreenElement && document.webkitExitFullscreen) document.webkitExitFullscreen(); } catch (e) { /* ignore */ }
+    try { if (document.pictureInPictureElement && document.exitPictureInPicture) document.exitPictureInPicture().catch(() => {}); } catch (e) { /* ignore */ }
+  }
   function ui() {
     // a page that rebuilds itself can throw our host element away; put it back rather than draw into nothing
-    if (root) { if (!host.isConnected) (document.documentElement || document.body).appendChild(host); return root; }
+    if (root) {
+      if (!host.isConnected) { (document.documentElement || document.body).appendChild(host); promoteTopLayer(false); }
+      return root;
+    }
     host = document.createElement('driftguard-ui');
     host.setAttribute('data-driftguard', 'ui');
-    host.style.cssText = 'all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none;';
+    try { host.setAttribute('popover', 'manual'); } catch (e) { /* older browser */ }
+    host.style.cssText = 'all: initial; position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; z-index: 2147483647; pointer-events: none; display: block;';
     root = host.attachShadow({ mode: 'closed' });
     const st = document.createElement('style');
     st.textContent = CSS;
     root.appendChild(st);
     (document.documentElement || document.body).appendChild(host);
+    promoteTopLayer(false);
     window.__dgHost = host; // keyguard.js stops key events inside this host before the page can see them
     return root;
   }
+  const onFsChange = () => { if (saved || shieldStops()) exitMediaModes(); else promoteTopLayer(true); };
+  document.addEventListener('fullscreenchange', onFsChange, true);
+  document.addEventListener('webkitfullscreenchange', onFsChange, true);
   // Enter in a typed box presses its button (keyguard.js stops the key before it reaches the box's own listeners)
   const submits = new WeakMap();
   window.__dgKey = (e) => {
@@ -78,7 +100,7 @@
   });
   let acc = fresh();
   let lastGesture = 0, lastClickKey = 0, lastScrollIn = 0, lastDir = 0, secScroll = false, secInput = false;
-  let lastHref = location.href, secsInWindow = 0;
+  let lastHref = location.href, secsInWindow = 0, editTimes = [], talkBurst = false;
   const lastTop = new WeakMap(), lastHeight = new WeakMap();
   const now = () => Date.now();
   const gesture = (e) => { if (inUI(e)) return; lastGesture = now(); lastClickKey = lastGesture; secInput = true; };
@@ -124,7 +146,7 @@
   };
   // a key held down repeats by itself: those repeats are not writing (holding one down in a comment box while
   // scrolling would otherwise make any feed count as a chat)
-  window.addEventListener('keydown', (e) => { if (inUI(e)) return; acc.keys++; if (editable(e) && !e.repeat) { acc.editKeys++; lastEdit = Date.now(); } gesture(e); }, { capture: true, passive: true }); // a count, never the key
+  window.addEventListener('keydown', (e) => { if (inUI(e)) return; acc.keys++; if (editable(e) && !e.repeat) { const t = Date.now(); acc.editKeys++; lastEdit = t; editTimes.push(t); const cut = t - WINDOW_SECS * 1000; while (editTimes.length && editTimes[0] <= cut) editTimes.shift(); if (editTimes.length > 64) editTimes.shift(); if (editTimes.length >= TALK_KEYS) talkBurst = true; } gesture(e); }, { capture: true, passive: true }); // a count, never the key
   window.addEventListener('pointerdown', gesture, { capture: true, passive: true });
   window.addEventListener('touchstart', gesture, { capture: true, passive: true });
   window.addEventListener('touchmove', scrollInput, { capture: true, passive: true });
@@ -156,6 +178,19 @@
     }
     return false;
   }
+  function audibleVideoPlaying() {
+    const vids = document.getElementsByTagName('video');
+    for (let i = 0; i < vids.length; i++) {
+      const v = vids[i];
+      if (v.paused || v.ended || v.readyState < 3 || v.muted || v.volume <= 0.01) continue;
+      const r = v.getBoundingClientRect();
+      if (r.width < 100 || r.height < 60) continue;
+      if (r.bottom < 0 || r.top > window.innerHeight) continue;
+      return true;
+    }
+    return false;
+  }
+  let audibleSecs = 0;
 
   // Page shape (structure only, no text is read).
   const MEDIA_SEL = 'img,video,canvas,picture,svg';
@@ -229,13 +264,21 @@
   // video in the address bar (YouTube changes videos without reloading) and only one of YouTube's fixed names.
   const YT_CATS = ['Film & Animation', 'Autos & Vehicles', 'Music', 'Pets & Animals', 'Sports', 'Travel & Events', 'Gaming', 'People & Blogs',
     'Comedy', 'Entertainment', 'News & Politics', 'Howto & Style', 'Education', 'Science & Technology', 'Nonprofits & Activism'];
-  let catCache = { vid: null, cat: null, tries: 0 };
-  function ytCategory() {
-    if (!/(^|\.)youtube\.com$/i.test(location.hostname) || location.pathname !== '/watch') return null;
-    const vid = new URLSearchParams(location.search).get('v');
+  let catCache = { vid: null, cat: null, tries: 0, asked: false };
+  function currentYtVid() {
+    if (!/(^|\.)youtube\.com$/i.test(location.hostname)) return '';
+    if (location.pathname === '/watch') return new URLSearchParams(location.search).get('v') || '';
+    const lm = location.pathname.match(/^\/live\/([a-zA-Z0-9_-]{6,})/);
+    return lm ? lm[1] : '';
+  }
+  function ytCategory(passive) {
+    const vid = currentYtVid();
     if (!vid) return null;
-    if (catCache.vid !== vid) catCache = { vid, cat: null, tries: 0 };
-    if (catCache.cat || catCache.tries >= 12) return catCache.cat; // retry for about a minute per video, then stop looking
+    if (catCache.vid !== vid) {
+      if (passive) return null;
+      catCache = { vid, cat: null, tries: 0, asked: false };
+    }
+    if (passive || catCache.cat || catCache.tries >= 12) return catCache.cat;
     catCache.tries++;
     let found = null;
     try {
@@ -252,7 +295,7 @@
       }
     } catch (e) { /* page structure can be odd; no category then */ }
     if (typeof found === 'string' && YT_CATS.indexOf(found) >= 0) catCache.cat = found;
-    else if (catCache.tries >= 2 && !catCache.asked && document.visibilityState === 'visible') askYouTubeCat(vid);
+    else if (!catCache.asked && document.visibilityState === 'visible') askYouTubeCat(vid);
     return catCache.cat;
   }
   // A video reached by clicking around YouTube has no category tags on the page: they are only there on a full load. So
@@ -260,6 +303,12 @@
   function askYouTubeCat(vid) {
     catCache.asked = true;
     fetch('/watch?v=' + encodeURIComponent(vid), { credentials: 'same-origin' }).then((r) => r.text()).then((html) => {
+      if (currentYtVid() !== vid) return;
+      const pm = html.match(/"playerMicroformatRenderer":\{[^{}]*"category":"([^"]+)"/);
+      if (pm) {
+        const pc = pm[1].replace(/\\u0026/g, '&');
+        if (YT_CATS.indexOf(pc) >= 0) { if (catCache.vid === vid) catCache.cat = pc; return; }
+      }
       for (const m of html.matchAll(/"category":"([^"]+)"/g)) {
         const c = m[1].replace(/\\u0026/g, '&');
         if (YT_CATS.indexOf(c) >= 0) { if (catCache.vid === vid) catCache.cat = c; return; }
@@ -275,7 +324,8 @@
     [/(^|\.)linkedin\.com$/, /^\/messaging(\/|$)/], [/(^|\.)tiktok\.com$/, /^\/messages(\/|$)/], [/(^|\.)snapchat\.com$/, /^\/web(\/|$)/],
     [/^web\.snapchat\.com$/, null], [/^web\.whatsapp\.com$/, null], [/^web\.telegram\.org$/, null], [/(^|\.)discord\.com$/, /^\/channels(\/|$)/],
     [/^app\.slack\.com$/, null], [/^teams\.(microsoft|live)\.com$/, null], [/^(mail|chat)\.google\.com$/, null],
-    [/^outlook\.(live|office|office365)\.com$/, null], [/^web\.skype\.com$/, null], [/(^|\.)pinterest\.[a-z.]+$/, /^\/messages(\/|$)/]
+    [/^outlook\.(live|office|office365)\.com$/, null], [/^web\.skype\.com$/, null], [/(^|\.)pinterest\.[a-z.]+$/, /^\/messages(\/|$)/],
+    [/(^|\.)bsky\.app$/, /^\/messages(\/|$)/]
   ];
   const chatPage = () => { const hn = location.hostname.toLowerCase(), p = location.pathname; return CHAT.some(([hr, pr]) => hr.test(hn) && (!pr || pr.test(p))); };
   const TALK_KEYS = 6; // key presses in text boxes within one 5-second window that count as writing something
@@ -284,9 +334,11 @@
     const doc = document.scrollingElement || document.documentElement;
     const n = acc.shapeSamples;
     const chat = chatPage();
+    const burst = talkBurst;
+    talkBurst = false;
     const rec = Object.assign({}, acc, {
       // writing means typing while the page stays put: typing a few keys while scrolling a feed is still scrolling
-      chat: chat ? 1 : 0, talk: chat || (acc.editKeys >= TALK_KEYS && acc.scrollPx < window.innerHeight) ? 1 : 0,
+      chat: chat ? 1 : 0, talk: chat || ((acc.editKeys >= TALK_KEYS || burst) && acc.scrollPx < window.innerHeight) ? 1 : 0,
       ver: VER, t: now(), dur: WINDOW_SECS, host: location.hostname, ref: refCategory(),
       isPdfPage: document.contentType === 'application/pdf' ? 1 : 0,
       pageScreens: Math.round((doc.scrollHeight / Math.max(1, window.innerHeight)) * 10) / 10,
@@ -298,8 +350,14 @@
       vh: window.innerHeight,
       overlay: !!(nudgeEl && nudgeLevel >= 2), blocked: !!blockEl, after: afterMode
     });
-    try { const cat = ytCategory(); if (cat) rec.cat = cat; } catch (e) { /* ignore */ }
+    try {
+      const cat = ytCategory(false);
+      if (cat) rec.cat = cat;
+      else if (currentYtVid() && catCache.tries <= 2) rec.catPending = 1;
+    } catch (e) { /* ignore */ }
     delete rec.itemsInViewSum; delete rec.mediaSum; delete rec.textSum; delete rec.shapeMsSum;
+    rec.audibleVideo = audibleSecs >= 3 ? 1 : 0;
+    audibleSecs = 0;
     acc = fresh();
     if (document.visibilityState !== 'visible') return;
     send({ type: 'win', rec });
@@ -307,17 +365,21 @@
 
   const tickId = setInterval(() => {
     if (dead || !alive()) { orphaned(); clearInterval(tickId); return; }
-    if (host && !host.isConnected && (blockEl || nudgeEl || shieldEl || barEl || askEl || supEl)) (document.documentElement || document.body).appendChild(host);
+    if (host && !host.isConnected && (blockEl || nudgeEl || shieldEl || shieldPillEl || barEl || askEl || supEl || wrongEl)) {
+      (document.documentElement || document.body).appendChild(host);
+      promoteTopLayer();
+    }
     if (document.visibilityState === 'visible') {
       if (secScroll) acc.scrollSecs++;
       if (secInput) acc.activeSecs++;
       if (document.hasFocus()) acc.focusSecs++;
       if (visibleVideoPlaying()) acc.videoSecs++;
+      if (audibleVideoPlaying()) audibleSecs++;
       shapeTick++;
       if (shapeTick % shapeEvery === 0) { try { sampleShape(); } catch (e) { /* page structure can be odd; skip */ } }
     }
     secScroll = false; secInput = false;
-    if (saved || shieldStops()) pauseVideos(); // autoplay, looping shorts or a site's own play key must not run on behind a dimmed nudge, a block or the adult shield
+    if (saved || shieldStops()) { exitMediaModes(); pauseVideos(); } // autoplay, looping shorts, fullscreen or PiP must not run on behind a dimmed nudge, a block or the adult shield
     if (location.href !== lastHref) {
       lastHref = location.href;
       acc.urlChanges++;
@@ -352,9 +414,10 @@
   // a site that starts its videos again the moment they are paused (Instagram does) gets them paused again at once
   document.addEventListener('play', (e) => { if ((saved || shieldStops()) && e.target instanceof HTMLMediaElement) { try { e.target.pause(); } catch (err) { /* ignore */ } } }, true);
   // the shield (shield.js) on an adult site also stops its videos: a blurred video would still play its sound
-  const shieldStops = () => !!(window.__dgShield && window.__dgShield.mode === 'all' && window.__dgShield.reason === 'adult');
+  const shieldStops = () => !!(window.__dgShield && window.__dgShield.mode === 'all' && (window.__dgShield.reason === 'adult' || window.__dgShield.reason === 'search'));
   function pauseVideos() { const vids = document.getElementsByTagName('video'); for (let i = 0; i < vids.length; i++) if (!vids[i].paused) { try { vids[i].pause(); } catch (e) { /* ignore */ } } }
   function lock() {
+    exitMediaModes();
     if (saved) return;
     const hEl = document.documentElement, b = document.body;
     saved = { h: hEl.style.getPropertyValue('overflow'), hp: hEl.style.getPropertyPriority('overflow'), b: b ? b.style.getPropertyValue('overflow') : '', bp: b ? b.style.getPropertyPriority('overflow') : '' };
@@ -432,7 +495,7 @@
 
   function showNudge(m) {
     if (nudgeEl && m.id && nudgeId === m.id) return; // the same nudge again: keep what was typed and the countdown
-    hideNudge();
+    hideNudge(); hideBar(); hideAsk(); hideWrongOffer();
     nudgeId = m.id || null;
     const r = ui(), s = m.spec;
     nudgeLevel = m.level;
@@ -447,8 +510,9 @@
         if (res.gone) { backGone = true; toClose(primary); }
         return false;
       }
+      const fromCenter = m.level >= 2;
       hideNudge();
-      if (res && res.toast && res.offer) showWrongOffer(res.toast);
+      if (res && res.toast && res.offer) showWrongOffer(res.toast, !!res.canWorkSite, fromCenter);
       else if (res && res.toast) toast(res.toast);
       return true;
     };
@@ -511,8 +575,13 @@
       }, 1000);
     }
     // never the work tab's title here: this note is page text the website can read
-    if (bAck && m.ackCountdown) note.textContent = 'It waits a few seconds this time.';
-    if (m.level >= 2) setTimeout(() => primary.focus(), 50);
+    if (bAck && m.ackCountdown) note.textContent = 'It waits ' + m.ackCountdown + ' seconds this time.';
+    if (m.level >= 2) setTimeout(() => {
+      const ae = document.activeElement;
+      const inInput = !!ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.tagName === 'IFRAME' || ae.isContentEditable);
+      if (inInput) { card.tabIndex = -1; card.focus(); }
+      else primary.focus();
+    }, 50);
   }
 
   // ---------------------------------------------------------------- blocks: a resting site, or one on your block list
@@ -554,7 +623,13 @@
     // A site closed for a while (a "rest") says which rule closed it, and how long is left. When the time is up it does
     // not reappear by itself in front of someone who sat waiting for it: the screen asks, with the way out still first.
     const rest = b.kind === 'rest';
-    const WHY = { back: 'You came back to it twice this hour after leaving it.', tuned: 'You kept scrolling past three of its nudges this hour.' };
+    const TIMES = { 1: 'once', 2: 'twice', 3: 'three times', 4: 'four times' };
+    const CARDINAL = { 1: 'one', 2: 'two', 3: 'three', 4: 'four' };
+    const tl = b.tuneLimit || 3, bl = b.backLimit || 2;
+    const WHY = {
+      back: 'You came back to it ' + (TIMES[bl] || bl + ' times') + ' this hour after leaving it.',
+      tuned: 'You kept scrolling past ' + (CARDINAL[tl] || tl) + ' of its nudges this hour.'
+    };
     // One-tap setup leaves the plan empty, and leaving a feed with nothing to do next is when people go straight back.
     // So a closed site with no plan offers something small, as a question. A message works: messaging pages stay open.
     const IDEA = 'A glass of water, a short walk, or a message to someone?';
@@ -584,7 +659,7 @@
         bOpen.hidden = false;
       };
       const tick = () => {
-        const left = Math.max(0, Math.round((b.until - now()) / 1000));
+        const left = Math.max(0, Math.ceil((b.until - now()) / 1000));
         clock.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
         if (left <= 0) ended();
       };
@@ -597,12 +672,31 @@
   // ---------------------------------------------------------------- the picture shield's card (shield.js does the blurring)
   // Not a block: the page stays usable, only its pictures and videos are blurred. The card says why, offers the way out
   // first, and "Show them" costs what "Keep going" costs everywhere else: the typed sentence and one "Keep going".
-  let shieldEl = null, shieldTucked = false, shieldInfo = { backTitle: '', snoozeMin: 5, overridesLeft: 1 };
-  function hideShield() { if (shieldEl) { shieldEl.remove(); shieldEl = null; } }
+  let shieldEl = null, shieldPillEl = null, shieldTucked = false, shieldUrl = '', falseTimer = null;
+  let shieldInfo = { backTitle: '', snoozeMin: 5, overridesLeft: 1, allowPendingAt: 0, falseAlarmLeft: 0 };
+  function hideShield() {
+    if (falseTimer) { clearInterval(falseTimer); falseTimer = null; }
+    if (shieldEl) { shieldEl.remove(); shieldEl = null; }
+  }
+  function hideShieldPill() {
+    if (shieldPillEl) { shieldPillEl.remove(); shieldPillEl = null; }
+  }
+  function showShieldPill() {
+    if (shieldPillEl || blockEl) return;
+    shieldPillEl = h('button', { class: 'shield-pill', 'data-shield': 'untuck', type: 'button',
+      'aria-label': 'Show blurred pictures options', on: { click: () => { shieldTucked = false; hideShieldPill(); paintShield(); } } },
+      'Pictures blurred · Options');
+    ui().appendChild(shieldPillEl);
+  }
   function paintShield() {
     const sh = window.__dgShield;
-    if (!sh || sh.mode !== 'all') { hideShield(); shieldTucked = false; return; }
-    if (shieldEl || shieldTucked || blockEl) return;
+    if (location.href !== shieldUrl) { shieldUrl = location.href; shieldTucked = false; hideShieldPill(); }
+    if (!sh || sh.mode !== 'all') { hideShield(); hideShieldPill(); shieldTucked = false; return; }
+    if (blockEl) { hideShield(); hideShieldPill(); return; }
+    if (shieldStops()) { exitMediaModes(); pauseVideos(); }
+    if (shieldTucked) { showShieldPill(); return; }
+    if (shieldEl) return;
+    hideShieldPill();
     const r = ui(), site = sh.key();
     const note = h('p', { class: 'note', 'aria-live': 'polite' });
     const typed = typedBox('', SEE_PHRASE);
@@ -615,7 +709,12 @@
         if (res.gone && choice === 'back') { backGone = true; toClose(primary, closeRow); }
         return;
       }
-      if (choice === 'show') { hideShield(); if (res && res.cfg) sh.update(res.cfg); if (res && res.toast) toast(res.toast); }
+      if (choice === 'show' || choice === 'falseAlarm') {
+        if (res && res.info) shieldInfo = res.info;
+        hideShield();
+        if (res && res.cfg) sh.update(res.cfg);
+        if (res && res.toast) toast(res.toast);
+      }
     };
     const primary = h('button', { class: 'primary', 'data-shield': shieldInfo.backTitle ? 'back' : 'close', on: { click: () => go(backGone ? 'close' : 'back') } },
       shieldInfo.backTitle ? backTo(shieldInfo.backTitle) : 'Close this tab');
@@ -626,54 +725,177 @@
     if (!shieldInfo.overridesLeft) { bShow.disabled = true; bShow.textContent = 'No “Keep going” left this hour'; }
     submits.set(typed.input, () => { if (bShow.disabled) note.textContent = bShow.textContent + '.'; else bShow.click(); });
     const adult = sh.reason === 'adult', search = sh.reason === 'search';
+    const isHard = !!(sh.hardAdult && sh.hardAdult());
+    const canAllowSite = adult && !isHard;
+    const pendAt = shieldInfo.allowPendingAt || 0;
+    const fmtClockLocal = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const bAllow = canAllowSite ? h('button', { class: 'link', 'data-shield': 'allowSite', disabled: pendAt > Date.now(), on: { click: async () => {
+      const res = await send({ type: 'shieldAction', choice: 'allowSite' });
+      if (res && res.ok) {
+        bAllow.disabled = true;
+        bAllow.textContent = res.delayed ? 'Scheduled for ' + fmtClockLocal(res.delayed) : 'Added to Settings';
+        note.textContent = res.note || 'Scheduled to unblur.';
+      } else note.textContent = (res && res.note) || 'Not available for this site.';
+    } } }, pendAt > Date.now() ? 'Scheduled to unblur at ' + fmtClockLocal(pendAt) : 'Wrongly blurred? Don’t blur this site') : null;
+    // Safety valve ONLY when overridesLeft === 0 on soft rating tags or weak/refused searches (never on hard adult or listed sites)
+    const canFalseEscape = !shieldInfo.overridesLeft && (shieldInfo.falseAlarmLeft || 0) > 0 && !isHard && sh.reason !== 'listed' && sh.searchKind !== 'strong';
+    let falseWait = 0;
+    const bFalse = canFalseEscape ? h('button', { class: 'link', 'data-shield': 'falseAlarm', on: { click: () => {
+      if (!phraseOk(typed.input.value, SEE_PHRASE)) { note.textContent = 'Type “' + SEE_PHRASE + '” first.'; typed.input.focus(); return; }
+      if (falseWait > 0) return;
+      if (!bFalse.dataset.ready) {
+        falseWait = 15; bFalse.disabled = true; bFalse.textContent = 'Wait ' + falseWait + 's…';
+        falseTimer = setInterval(() => {
+          falseWait--;
+          if (falseWait > 0) { bFalse.textContent = 'Wait ' + falseWait + 's…'; return; }
+          clearInterval(falseTimer); falseTimer = null;
+          bFalse.disabled = false; bFalse.dataset.ready = '1'; bFalse.textContent = 'Show for 5 min now';
+        }, 1000);
+        return;
+      }
+      go('falseAlarm', { reasonLen: typed.input.value.trim().length });
+    } } }, 'Wrongly flagged? Wait 15s to show') : null;
     const card = h('div', { class: 'card', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'dgs' },
-      h('button', { class: 'x corner', 'data-shield': 'tuck', 'aria-label': 'Hide this card (the pictures stay blurred)', on: { click: () => { shieldTucked = true; hideShield(); } } }, '×'),
+      h('button', { class: 'x corner', 'data-shield': 'tuck', 'aria-label': 'Hide this card (the pictures stay blurred)', on: { click: () => { shieldTucked = true; hideShield(); showShieldPill(); } } }, '×'),
       h('div', { class: 'brand' }, '10x Blocker'),
       h('h2', { id: 'dgs' }, adult || search ? 'Pictures are blurred here' : 'Pictures on ' + site + ' are blurred'),
       h('p', { class: 'body' }, adult ? 'This site looks like adult content.'
+        : sh.safeRefused ? 'SafeSearch could not be confirmed for this search.'
         : search ? 'This search looks like it is for adult content.'
         : 'You asked 10x Blocker to blur the pictures on this site.'),
       primary,
       (closeRow = shieldInfo.backTitle ? h('div', { class: 'row' }, h('button', { class: 'ghost', 'data-shield': 'close', on: { click: () => go('close') } }, 'Close this tab')) : null),
-      typed.el, h('div', { class: 'row' }, bShow), note);
+      typed.el, h('div', { class: 'row' }, bShow), bAllow, bFalse, note);
     shieldEl = h('div', { class: 'wrap shield', 'data-reason': sh.reason }, card);
     r.appendChild(shieldEl);
     hideAsk();
   }
-  if (window.__dgShield) window.__dgShield.onChange = paintShield;
+  // NSFW-marked posts on ordinary sites: keep text wrappers readable & press-and-hold 1.5s to reveal false-positive items (3/hour)
+  const MEDIA_LEAF = 'img,video,picture,canvas,iframe,embed,object,image,[style*="background-image" i],[style*="background:" i][style*="url(" i]';
+  function tagMarkedWrappers() {
+    const sh = window.__dgShield;
+    if (!sh || sh.mode !== 'marked' || !sh.markedSel) return;
+    try {
+      const nodes = document.querySelectorAll(sh.markedSel);
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i];
+        if (n.hasAttribute('data-dg-wrap') || n.matches(MEDIA_LEAF)) continue;
+        const mc = n.querySelectorAll('img,video,picture,canvas,iframe').length;
+        if (mc > 1 || (mc >= 1 && (n.textContent || '').trim().length > 240)) n.setAttribute('data-dg-wrap', '1');
+      }
+    } catch (e) { /* ignore */ }
+  }
+  if (window.__dgShield) window.__dgShield.onChange = () => { tagMarkedWrappers(); paintShield(); };
+  tagMarkedWrappers();
+  setInterval(tagMarkedWrappers, 2500);
+
+  let holdTimer = null, holdTarget = null, holdStart = 0, holdXY = null, hintedMarked = false, suppressClickUntil = 0;
+  function findMarkedBlurred(el) {
+    const sh = window.__dgShield;
+    if (!sh || sh.mode !== 'marked' || !sh.markedSel || !(el instanceof Element) || isOurs(el)) return null;
+    const m = el.closest(sh.markedSel);
+    if (!m || m.getAttribute('data-dg-revealed') === '1') return null;
+    if (m.hasAttribute('data-dg-wrap') || m.matches('html,body,main,[role="main"]')) {
+      const leaf = el.closest(MEDIA_LEAF);
+      if (!leaf || leaf.getAttribute('data-dg-revealed') === '1') return null;
+      try { if (!/blur/.test(getComputedStyle(leaf).filter)) return null; } catch (e) { return null; }
+      return leaf;
+    }
+    try { if (!/blur/.test(getComputedStyle(m).filter)) return null; } catch (e) { return null; }
+    return m;
+  }
+  function clearHold(early, evTarget) {
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    if (early && holdTarget && !hintedMarked && Date.now() - holdStart < 600) {
+      const onLinkText = evTarget instanceof Element && evTarget.closest('a,button') && !evTarget.closest(MEDIA_LEAF) && !holdTarget.matches(MEDIA_LEAF);
+      if (!onLinkText) {
+        hintedMarked = true;
+        toast('Marked NSFW by the site — press and hold 1.5s to unblur.');
+      }
+    }
+    holdTarget = null; holdXY = null;
+  }
+  function startHold(m, x, y) {
+    clearHold(false);
+    holdTarget = m; holdStart = Date.now();
+    holdXY = typeof x === 'number' ? [x, y] : null;
+    holdTimer = setTimeout(async () => {
+      const target = holdTarget; holdTarget = null; holdTimer = null; holdXY = null;
+      if (!target) return;
+      suppressClickUntil = Date.now() + 1400;
+      const res = await send({ type: 'revealMarked' });
+      if (res && res.ok) {
+        target.setAttribute('data-dg-revealed', '1');
+        toast('Unblurred (' + res.left + ' left this hour).');
+      } else toast((res && res.note) || 'No NSFW reveals left this hour.');
+    }, 1500);
+  }
+  document.addEventListener('pointerdown', (e) => { if (e.button === 0) { const m = findMarkedBlurred(e.target); if (m) startHold(m, e.clientX, e.clientY); } }, true);
+  document.addEventListener('pointermove', (e) => { if (holdTimer && holdXY && Math.hypot(e.clientX - holdXY[0], e.clientY - holdXY[1]) > 12) clearHold(false); }, true);
+  document.addEventListener('pointerup', (e) => { clearHold(true, e.target); if (suppressClickUntil) setTimeout(() => { suppressClickUntil = 0; }, 80); }, true);
+  document.addEventListener('pointercancel', () => clearHold(false), true);
+  window.addEventListener('scroll', () => { if (holdTimer) clearHold(false); }, { capture: true, passive: true });
+  document.addEventListener('contextmenu', (e) => { if (holdTimer && holdTarget) e.preventDefault(); }, true);
+  document.addEventListener('click', (e) => { if (suppressClickUntil && Date.now() < suppressClickUntil) { e.preventDefault(); e.stopImmediatePropagation(); suppressClickUntil = 0; } }, true);
+  document.addEventListener('keydown', (e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) { const m = findMarkedBlurred(e.target); if (m) startHold(m); } }, true);
+  document.addEventListener('keyup', (e) => { if (e.key === 'Enter' || e.key === ' ') clearHold(false); }, true);
+
+  // Auto-dismiss timer for non-modal dock prompts: pauses while hovered, focused, or while the tab is in the background
+  function autoDismiss(el, ms, fn) {
+    let left = ms, last = now();
+    const id = setInterval(() => {
+      const t = now(), dt = Math.min(1000, Math.max(0, t - last));
+      last = t;
+      if (!el || !el.isConnected) { clearInterval(id); return; }
+      let busy = document.visibilityState !== 'visible';
+      if (!busy) { try { busy = el.matches(':hover') || !!(root && root.activeElement && el.contains(root.activeElement)); } catch (e) { /* ignore */ } }
+      if (busy) return;
+      left -= dt;
+      if (left <= 0) { clearInterval(id); fn(); }
+    }, 250);
+    return () => clearInterval(id);
+  }
 
   // ---------------------------------------------------------------- one-tap intent question when arriving
-  let barEl = null, barTimer = null;
-  function hideBar() { if (barTimer) clearTimeout(barTimer); barTimer = null; if (barEl) barEl.remove(); barEl = null; }
+  let barEl = null, barStop = null;
+  function hideBar() { if (barStop) { barStop(); barStop = null; } if (barEl) { barEl.remove(); barEl = null; } }
   function showIntentBar(m) {
-    if (nudgeEl || barEl || blockEl) return;
+    if (nudgeEl || barEl || blockEl || wrongEl) return;
+    hideAsk();
     const r = ui();
     const pick = async (choice, minutes) => {
       hideBar();
       const r = await send({ type: 'intent', choice, minutes });
       if (choice === 'dismiss' || !r) return;
       if (r.ok === false) { if (r.note) toast(r.note); return; }
-      toast(choice === 'break' ? minutes + '-minute break.' + (r.line || '') : 'Got it.');
+      toast(choice === 'break' ? minutes + '-minute break.' + (r.line || '') : choice === 'work' ? (r.onFeed ? 'Working here for 45 min — open your page or playlist (home feeds & Shorts still count).' : 'Working here for 45 min (Shorts, Reels & home feeds still count).') : 'Got it.');
+    };
+    const scheduleWorkSite = async () => {
+      hideBar();
+      const r = await send({ type: 'workSiteAdd' });
+      if (r && r.note) toast(r.note);
     };
     // only the break lengths that fit in today's free time are offered (none once it is used up)
     const breaks = Array.isArray(m.breaks) ? m.breaks : [5, 10, 15];
     barEl = h('div', { class: 'bar', role: 'region', 'aria-label': '10x Blocker' },
       h('span', { class: 'tag' }, '10x Blocker'),
       h('span', { class: 'q' }, 'What’s this visit for?'),
-      h('button', { class: 'chip', 'data-intent': 'task', on: { click: () => pick('task') } }, 'One specific thing'),
+      h('button', { class: 'chip', 'data-intent': 'task', on: { click: () => pick('task') } }, 'Quick lookup'),
+      m.canWork !== false ? h('button', { class: 'chip', 'data-intent': 'work', on: { click: () => pick('work') } }, 'Work or study')
+        : m.workUsedUp ? h('button', { class: 'chip', 'data-intent': 'workAdd', on: { click: scheduleWorkSite } }, 'Schedule as work site') : null,
       breaks.length ? h('span', { class: 'sep' }, 'A break:') : null,
       breaks.map((n) => h('button', { class: 'chip', 'data-intent': 'break' + n, on: { click: () => pick('break', n) } }, n + ' min')),
       h('button', { class: 'chip', 'data-intent': 'browse', on: { click: () => pick('browse') } }, 'Just browsing'),
       h('button', { class: 'x', 'aria-label': 'Dismiss', on: { click: () => pick('dismiss') } }, '×'));
     r.appendChild(barEl);
-    barTimer = setTimeout(() => { if (barEl) pick('dismiss'); }, 25000);
+    barStop = autoDismiss(barEl, 25000, () => { if (barEl) pick('dismiss'); });
   }
 
   // ---------------------------------------------------------------- occasional learning question
-  let askEl = null, askTimer = null;
-  function hideAsk() { if (askTimer) clearTimeout(askTimer); askTimer = null; if (askEl) askEl.remove(); askEl = null; }
+  let askEl = null, askStop = null;
+  function hideAsk() { if (askStop) { askStop(); askStop = null; } if (askEl) { askEl.remove(); askEl = null; } }
   function showAsk() {
-    if (nudgeEl || askEl || barEl || blockEl || shieldEl || supEl) return;
+    if (nudgeEl || askEl || barEl || blockEl || shieldEl || supEl || wrongEl) return;
     const r = ui();
     // "Thanks, it learns from that" only when it did: an answer can come too late (the moment it asked about is gone)
     const answer = async (a) => {
@@ -688,20 +910,20 @@
       h('button', { class: 'chip', 'data-ask': 'no', on: { click: () => answer('no') } }, 'Not really'),
       h('button', { class: 'x', 'aria-label': 'Dismiss', on: { click: () => answer('dismiss') } }, '×'));
     r.appendChild(askEl);
-    askTimer = setTimeout(() => { if (askEl) answer('dismiss'); }, 20000);
+    askStop = autoDismiss(askEl, 20000, () => { if (askEl) answer('dismiss'); });
   }
 
   // ---------------------------------------------------------------- now and then, on the tab you went back to: is it helping?
   // The background decides when (rarely, on good days only); this page can still say no: on a chat, while typing in the
   // last 20 seconds, in the background, or with anything else of 10x Blocker's up. "Not really" gets thanks, no ask.
-  let supEl = null, supTimer = null, lastEdit = 0;
-  function hideSupport() { if (supTimer) clearTimeout(supTimer); supTimer = null; if (supEl) supEl.remove(); supEl = null; }
+  let supEl = null, supStop = null, lastEdit = 0;
+  function hideSupport() { if (supStop) { supStop(); supStop = null; } if (supEl) { supEl.remove(); supEl = null; } }
   function showSupportAsk(m) {
-    if (nudgeEl || askEl || barEl || blockEl || shieldEl || supEl || chatPage() || Date.now() - lastEdit < 20000 || document.visibilityState !== 'visible') return false;
+    if (nudgeEl || askEl || barEl || blockEl || shieldEl || supEl || wrongEl || chatPage() || Date.now() - lastEdit < 20000 || document.visibilityState !== 'visible') return false;
     const wins = Math.floor(Number(m.wins) || 0);
     if (wins < 10) return false;
     const say = (a) => send({ type: 'supportAsk', answer: a });
-    const later = (ms) => { if (supTimer) clearTimeout(supTimer); supTimer = setTimeout(hideSupport, ms); };
+    const later = (ms) => { if (supStop) supStop(); supStop = autoDismiss(supEl, ms, hideSupport); };
     const fill = (...kids) => { supEl.textContent = ''; for (const k of kids) if (k) supEl.appendChild(k); };
     const x = () => h('button', { class: 'x', 'aria-label': 'Dismiss', on: { click: hideSupport } }, '×');
     const tag = () => h('span', { class: 'tag' }, '10x Blocker');
@@ -729,24 +951,25 @@
   }
 
   // ---------------------------------------------------------------- after "That's wrong": what it did, and a way to say why
-  // The writing happens in 10x Blocker's own small window, never in a box on this page, because the page can watch keys.
-  let wrongEl = null, wrongTimer = null;
-  function hideWrongOffer() { if (wrongTimer) clearTimeout(wrongTimer); wrongTimer = null; if (wrongEl) wrongEl.remove(); wrongEl = null; }
-  function showWrongOffer(text) {
-    hideWrongOffer(); hideAsk(); hideSupport();
-    wrongEl = h('div', { class: 'ask wrongnote', role: 'status' },
+  // Appears in the exact spot you clicked (bottom-right after L1, centered after L2/L3) so your eye never jumps corners.
+  let wrongEl = null, wrongStop = null;
+  function hideWrongOffer() { if (wrongStop) { wrongStop(); wrongStop = null; } if (wrongEl) { wrongEl.remove(); wrongEl = null; } }
+  function showWrongOffer(text, canWorkSite, centered) {
+    hideWrongOffer(); hideBar(); hideAsk(); hideSupport();
+    wrongEl = h('div', { class: 'ask wrongnote' + (centered ? ' centered' : ''), role: 'status' },
       h('span', { class: 'tag' }, '10x Blocker'),
       h('span', { class: 'q' }, text),
+      canWorkSite ? h('button', { class: 'chip', 'data-wrong': 'work', on: { click: async () => { hideWrongOffer(); const r = await send({ type: 'workSiteAdd' }); toast((r && r.note) || 'Scheduled in Settings.'); } } }, 'I use this site for work') : null,
       h('button', { class: 'chip', 'data-wrong': 'site', on: { click: async () => { hideWrongOffer(); const r = await send({ type: 'wrongSite' }); toast(r && r.ok ? 'Sent. Thank you!' : 'Not sent.'); } } }, 'Send this site’s name'),
       h('button', { class: 'chip', 'data-wrong': 'tell', on: { click: () => { send({ type: 'wrongNote' }); hideWrongOffer(); } } }, 'Tell us what it got wrong'),
       h('button', { class: 'x', 'aria-label': 'Dismiss', on: { click: hideWrongOffer } }, '×'));
     ui().appendChild(wrongEl);
-    wrongTimer = setTimeout(hideWrongOffer, 15000);
+    wrongStop = autoDismiss(wrongEl, 30000, hideWrongOffer);
   }
 
   // ---------------------------------------------------------------- planned break is over
   function showBreakOver(m) {
-    hideNudge();
+    hideNudge(); hideBar(); hideAsk(); hideWrongOffer();
     const r = ui();
     const note = h('p', { class: 'note', 'aria-live': 'polite' });
     const done = async (choice) => {
@@ -756,9 +979,9 @@
       if (r && r.toast) toast(r.toast);
     };
     let extendBtn = null;
-    const card = h('div', { class: 'card' },
+    const card = h('div', { class: 'card', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'dgbo' },
       h('div', { class: 'brand' }, '10x Blocker'),
-      h('h2', {}, 'Your ' + m.mins + '-minute break is over'),
+      h('h2', { id: 'dgbo' }, 'Your ' + m.mins + '-minute break is over'),
       h('p', { class: 'body' }, 'Nice one for planning it. Ready to get back?'),
       m.planText ? planLine(m.planText) : null,
       h('button', { class: 'primary', 'data-break': 'close', on: { click: () => done('close') } }, 'Close this tab'),
@@ -774,7 +997,8 @@
   // ---------------------------------------------------------------- toast
   function toast(text, ms) {
     const r = ui();
-    const t = h('div', { class: 'toast', role: 'status' }, text);
+    const dockBusy = !!(nudgeEl && nudgeLevel === 1) || !!barEl || !!askEl || !!supEl || !!(wrongEl && !wrongEl.classList.contains('centered'));
+    const t = h('div', { class: 'toast' + (dockBusy ? ' above-dock' : ''), role: 'status' }, text);
     r.appendChild(t);
     // a quick acknowledgement: gone in 2.5 seconds, a little longer only if there is more to read
     setTimeout(() => t.remove(), ms || Math.min(6000, Math.max(2500, String(text).length * 50)));
@@ -785,22 +1009,32 @@
     if (m.type === 'supportAsk') { let shown = false; try { shown = showSupportAsk(m); } catch (e) { /* never break the page */ } reply({ ok: true, shown }); return; }
     if (m.type === 'ping') {
       const sh = window.__dgShield;
-      reply({ ok: true, ver: VER, host: location.hostname, cat: ytCategory(), watch: location.pathname === '/watch', chat: chatPage(),
+      reply({ ok: true, ver: VER, host: location.hostname, cat: ytCategory(true), watch: location.pathname === '/watch', chat: chatPage(),
         shield: sh ? { mode: sh.mode, reason: sh.reason } : null });
       return;
     }
     try {
       if (m.type === 'nudge') { if (!blockEl) { hideSupport(); showNudge(m); } }
-      else if (m.type === 'shield') { if (m.info) shieldInfo = m.info; if (window.__dgShield && m.cfg) window.__dgShield.update(m.cfg); if (shieldEl) { hideShield(); paintShield(); } }
-      else if (m.type === 'block') { hideShield(); hideSupport(); showBlock(m); }
+      else if (m.type === 'shield') {
+        if (m.nav && m.nav !== shieldUrl) { shieldUrl = m.nav; shieldTucked = false; }
+        if (m.info) shieldInfo = m.info;
+        if (window.__dgShield && m.cfg) window.__dgShield.update(m.cfg);
+        if (shieldEl) {
+          const inp = shieldEl.querySelector && shieldEl.querySelector('input.reason');
+          if (!inp || !inp.value) { hideShield(); paintShield(); }
+        } else paintShield();
+      }
+      else if (m.type === 'block') { hideShield(); hideShieldPill(); hideSupport(); showBlock(m); }
       else if (m.type === 'unblock') { if (!(blockEl && blockEl.hasAttribute('data-ended'))) { hideBlock(); paintShield(); } } // a finished closed site waits for your choice
       else if (m.type === 'after') setAfter(m.mode, m.until);
-      else if (m.type === 'intentAsk') showIntentBar(m);
+      else if (m.type === 'intentAsk') { hideSupport(); showIntentBar(m); }
       else if (m.type === 'ask') showAsk();
-      else if (m.type === 'breakOver') showBreakOver(m);
+      else if (m.type === 'breakOver') { hideSupport(); showBreakOver(m); }
       else if (m.type === 'toast') toast(m.text);
-      else if (m.type === 'hide') { hideNudge(); hideBar(); hideAsk(); hideSupport(); }
-      else if (m.type === 'clear') { hideBlock(); hideNudge(); hideBar(); hideAsk(); hideSupport(); setAfter('none'); } // 10x Blocker was paused
+      else if (m.type === 'hideNudge') { if (!m.id || m.id === nudgeId) hideNudge(); }
+      else if (m.type === 'hideBreakOver') { if (nudgeEl && nudgeEl.classList.contains('k-break')) hideNudge(); }
+      else if (m.type === 'hide') { hideNudge(); hideBar(); hideAsk(); hideSupport(); hideWrongOffer(); }
+      else if (m.type === 'clear') { hideBlock(); hideNudge(); hideBar(); hideAsk(); hideSupport(); hideWrongOffer(); setAfter('none'); } // 10x Blocker was paused
     } catch (e) { /* never let 10x Blocker break the page */ }
     reply({ ok: true });
   });
@@ -808,7 +1042,7 @@
   // the shield gets the settings from the background too (shield.js read them from storage already) and its card
   send({ type: 'hello', chat: chatPage() }).then((r) => {
     if (r && r.after) setAfter(r.after.mode, r.after.until);
-    if (r && r.shield) { shieldInfo = r.shield.info || shieldInfo; if (window.__dgShield) window.__dgShield.update(r.shield.cfg); }
+    if (r && r.shield) { shieldInfo = r.shield.info || shieldInfo; if (window.__dgShield) window.__dgShield.update(r.shield.cfg); if (shieldEl) hideShield(); }
     paintShield();
   });
 
@@ -827,12 +1061,16 @@
   .dim { position: absolute; inset: 0; background: rgba(8, 8, 12, .66); backdrop-filter: blur(3px); pointer-events: auto; animation: fade .25s ease-out; }
   .wall { position: absolute; inset: 0; background: radial-gradient(900px 420px at 50% 30%, #24164c 0%, rgba(36, 22, 76, 0) 70%) no-repeat, #0d0c12; pointer-events: auto; animation: fade .2s ease-out; }
   .grey { position: fixed; inset: 0; pointer-events: none; backdrop-filter: grayscale(1); -webkit-backdrop-filter: grayscale(1); }
-  .card { pointer-events: auto; position: absolute; width: min(380px, calc(100vw - 32px)); background: #16151b; color: #eeecf3;
-    border-radius: 16px; padding: 18px 18px 14px; box-shadow: 0 18px 50px rgba(0,0,0,.55), 0 0 0 1px rgba(177,151,252,.16); animation: rise .3s ease-out;
+  .card { pointer-events: auto; position: absolute; width: min(380px, calc(100vw - 32px)); background: #211f29; color: #eeecf3;
+    border-radius: 16px; padding: 18px 18px 14px; box-shadow: 0 18px 50px rgba(0,0,0,.68), 0 0 0 1px rgba(177,151,252,.28); animation: rise .18s ease-out;
     /* a small window or 200% zoom: the card scrolls inside itself (the page behind it is locked), so no button is ever out of reach */
     max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #36343f transparent; overflow-wrap: anywhere; }
-  .L1 .card { right: 16px; bottom: 16px; }
-  .shield .card { left: 16px; bottom: 16px; }
+  .card:focus { outline: none; }
+  .L1 .card { right: 16px; bottom: 16px; border-left: 3px solid #b197fc; }
+  .shield .card { left: 16px; bottom: 16px; border-left: 3px solid #b197fc; }
+  .shield-pill { pointer-events: auto; position: fixed; left: 16px; bottom: 16px; padding: 8px 13px; border-radius: 999px; background: #211f29; color: #eeecf3;
+    border-left: 3px solid #b197fc; box-shadow: 0 12px 30px rgba(0,0,0,.62), 0 0 0 1px rgba(177,151,252,.28); font-size: 12.5px; font-weight: 600; animation: rise .18s ease-out; }
+  .shield-pill:hover { background: #2a2835; }
   .card .x.corner { position: absolute; top: 8px; right: 8px; }
   .tag { font-size: 11px; font-weight: 800; letter-spacing: .03em; color: #b197fc; margin-right: 2px; white-space: nowrap; }
   .L2 .card, .L3 .card { left: 50%; top: 50%; transform: translate(-50%, -50%); animation: pop .3s ease-out; }
@@ -867,15 +1105,17 @@
   .breath span { position: absolute; font-size: 12px; color: #f4f0ff; opacity: 0; }
   .breath span:first-child { animation: word var(--dur) ease-in-out 1; }
   .breath span:last-child { animation: word var(--dur) ease-in-out 1; animation-delay: calc(var(--dur) / 2); }
-  .bar, .ask { pointer-events: auto; position: fixed; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100vw - 32px);
-    background: #16151b; color: #eeecf3; padding: 8px 10px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.5), 0 0 0 1px rgba(177,151,252,.16); animation: rise .25s ease-out; font-size: 13px; }
-  .bar { top: 12px; left: 50%; transform: translateX(-50%); width: max-content; }
-  .ask { left: 16px; bottom: 16px; }
-  .ask.wrongnote .q { font-weight: 500; max-width: 520px; }
+  .bar, .ask { pointer-events: auto; position: fixed; right: 16px; bottom: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    max-width: min(460px, calc(100vw - 32px)); background: #211f29; color: #eeecf3; padding: 10px 12px 10px 13px; border-left: 3px solid #b197fc;
+    border-radius: 14px; box-shadow: 0 16px 42px rgba(0,0,0,.66), 0 0 0 1px rgba(177,151,252,.28); animation: rise .18s ease-out; font-size: 13px; }
+  .ask.sup { max-width: min(560px, calc(100vw - 32px)); }
+  .ask.wrongnote .q { font-weight: 500; max-width: 420px; }
+  .ask.wrongnote.centered { right: auto; bottom: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: min(440px, calc(100vw - 32px)); animation: pop .18s ease-out; }
   .q { font-weight: 600; margin-right: 4px; }
   .sep { color: #b8b3c6; margin-left: 4px; }
-  .x { background: none; color: #b8b3c6; font-size: 18px; padding: 0 4px; line-height: 1; }
-  .toast { pointer-events: none; position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #26242d; color: #fff; padding: 9px 14px; border-radius: 10px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.45), 0 0 0 1px rgba(177,151,252,.25); animation: rise .2s ease-out; max-width: calc(100vw - 32px); }
+  .x { background: none; color: #b8b3c6; font-size: 18px; padding: 0 4px; line-height: 1; margin-left: auto; }
+  .toast { pointer-events: none; position: fixed; right: 16px; bottom: 20px; background: #26242d; color: #fff; padding: 9px 14px; border-left: 3px solid #b197fc; border-radius: 10px; font-size: 13px; box-shadow: 0 10px 28px rgba(0,0,0,.6), 0 0 0 1px rgba(177,151,252,.28); animation: rise .18s ease-out; max-width: min(420px, calc(100vw - 32px)); }
+  .toast.above-dock { bottom: 108px; }
   @keyframes fade { from { opacity: 0; } }
   @keyframes rise { from { opacity: 0; translate: 0 10px; } }
   @keyframes pop { from { opacity: 0; scale: .96; } }

@@ -9,6 +9,17 @@
 <body class="popup">
   <header>
     <h1><img class="logo" src="icons/logo.svg" alt="10x Blocker"></h1>
+    <div class="hdr-actions">
+      <a id="lockLink" class="hdr-btn" href="#" hidden title="Lock 10x Blocker on (Windows)">
+        <svg class="ic-open" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>
+        <svg class="ic-shut" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span id="lockLabel">Lock</span>
+      </a>
+      <a id="settings" class="hdr-btn" href="#" title="Settings">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Settings</span>
+      </a>
+    </div>
   </header>
   <div id="tabline" class="status">Checking this tab…</div>
 
@@ -38,15 +49,13 @@
   </section>
 
   <form id="fb" class="fb" autocomplete="off">
-    <input id="fbText" type="text" maxlength="1000" placeholder="Share your suggestions or complaints" aria-label="Share your suggestions or complaints">
+    <input id="fbText" type="text" maxlength="1000" placeholder="Send your suggestions or complaints" aria-label="Send your suggestions or complaints">
     <button id="fbSend" type="submit" aria-label="Send" title="Send"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 20.5 21 12 3 3.5l.01 6.6L15 12 3.01 13.9z" fill="currentColor"/></svg></button>
   </form>
   <div id="fbNote" class="small muted fb-note"></div>
-  <div id="privWarn" class="status warn" hidden>Private windows aren’t covered yet. <a id="privFix">Cover them</a></div>
+  <div id="privWarn" class="status warn" hidden>Private windows aren’t covered yet. <a id="privFix" href="#">Show me how</a></div>
 
   <footer>
-    <a id="settings">Settings</a>
-    <a id="transp">Privacy</a>
     <a id="share" hidden title="Tell a friend about 10x Blocker">Share</a>
     <a id="tip" hidden title="Support 10x Blocker">Support ♥</a>
   </footer>
