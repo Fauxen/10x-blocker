@@ -100,11 +100,23 @@
   });
   let acc = fresh();
   let lastGesture = 0, lastClickKey = 0, lastScrollIn = 0, lastDir = 0, secScroll = false, secInput = false;
-  let lastHref = location.href, secsInWindow = 0, editTimes = [], talkBurst = false;
+  let lastHref = location.href, secsInWindow = 0, editTimes = [], talkBurst = false, drawerChatUntil = 0;
   const lastTop = new WeakMap(), lastHeight = new WeakMap();
   const now = () => Date.now();
-  const gesture = (e) => { if (inUI(e)) return; lastGesture = now(); lastClickKey = lastGesture; secInput = true; };
-  const scrollInput = (e) => { if (inUI(e)) return; lastScrollIn = now(); secInput = true; };
+  const evTarget = (e) => (e && e.composedPath && e.composedPath()[0]) || (e && e.target) || null;
+  const gesture = (e) => {
+    if (inUI(e)) return;
+    const t = now();
+    lastGesture = t; lastClickKey = t; secInput = true;
+    if (inChatDrawer(evTarget(e))) drawerChatUntil = t + 30000;
+    else setTimeout(tagChatDrawers, 140);
+  };
+  const scrollInput = (e) => {
+    if (inUI(e)) return;
+    const t = now();
+    lastScrollIn = t; secInput = true;
+    if (e && inChatDrawer(evTarget(e))) drawerChatUntil = t + 30000;
+  };
   const inputKind = (ms) => { const t = now(); if (t - lastClickKey <= ms) return 'Click'; if (t - lastScrollIn <= ms) return 'Scroll'; return 'None'; };
 
   function refCategory() {
@@ -119,12 +131,18 @@
     const isDoc = t === document || t === document.documentElement || t === document.body || t === window;
     const el = isDoc ? (document.scrollingElement || document.documentElement) : t;
     if (!el || isOurs(el)) return;
+    if (!isDoc && inChatDrawer(el)) {
+      drawerChatUntil = now() + 30000;
+      secInput = true;
+      return;
+    }
     const top = isDoc ? window.scrollY : el.scrollTop;
     const prevTop = lastTop.has(el) ? lastTop.get(el) : top;
     const delta = top - prevTop;
     lastTop.set(el, top);
     if (delta === 0) return;
     acc.scrollPx += Math.abs(delta);
+    if (acc.scrollPx >= 160) drawerChatUntil = 0;
     acc.scrollEvents++;
     secScroll = true;
     scrollInput();
@@ -244,7 +262,7 @@
     for (const fx of [0.13, 0.31, 0.5, 0.69, 0.87]) {
       for (let k = 0; k < 6; k++) {
         const el = document.elementFromPoint(vw * fx, vh * (0.1 + 0.16 * k));
-        if (!el || isOurs(el)) continue;
+        if (!el || isOurs(el) || inChatDrawer(el)) continue;
         const it = findItem(el);
         if (it) items.add(it);
       }
@@ -316,24 +334,88 @@
     }).catch(() => { /* no category then */ });
   }
 
-  // Messaging pages: talking is not drifting, and a resting site stays open on these (rule-talk). Each entry is a site
-  // and, for feed sites, the path its messages live under. Only the yes/no answer leaves this script.
+  // Messaging pages & in-page chat drawers: talking/reading a chat is not drifting, a resting site stays open on these,
+  // and messages are never blurred (rule-talk). Only the yes/no answer leaves this script.
   const CHAT = [
-    [/(^|\.)instagram\.com$/, /^\/direct(\/|$)/], [/(^|\.)facebook\.com$/, /^\/messages(\/|$)/], [/(^|\.)messenger\.com$/, null],
-    [/(^|\.)(x|twitter)\.com$/, /^\/(messages|i\/chat)(\/|$)/], [/(^|\.)reddit\.com$/, /^\/(chat|message)(\/|$)/], [/^chat\.reddit\.com$/, null],
+    [/(^|\.)instagram\.com$/, /^\/direct(\/|$)/], [/(^|\.)facebook\.com$/, /^\/(messages|e2ee)(\/|$)/], [/(^|\.)messenger\.com$/, null],
+    [/(^|\.)(x|twitter)\.com$/, /^\/(messages|i\/chat)(\/|$)/], [/^chat\.(x|twitter)\.com$/, null],
+    [/(^|\.)reddit\.com$/, /^\/(chat|message)(\/|$)/], [/^chat\.reddit\.com$/, null],
     [/(^|\.)linkedin\.com$/, /^\/messaging(\/|$)/], [/(^|\.)tiktok\.com$/, /^\/messages(\/|$)/], [/(^|\.)snapchat\.com$/, /^\/web(\/|$)/],
-    [/^web\.snapchat\.com$/, null], [/^web\.whatsapp\.com$/, null], [/^web\.telegram\.org$/, null], [/(^|\.)discord\.com$/, /^\/channels(\/|$)/],
-    [/^app\.slack\.com$/, null], [/^teams\.(microsoft|live)\.com$/, null], [/^(mail|chat)\.google\.com$/, null],
-    [/^outlook\.(live|office|office365)\.com$/, null], [/^web\.skype\.com$/, null], [/(^|\.)pinterest\.[a-z.]+$/, /^\/messages(\/|$)/],
+    [/^web\.snapchat\.com$/, null], [/^web\.whatsapp\.com$/, null], [/^web[a-z]*\.telegram\.org$/, null], [/(^|\.)discord\.com$/, /^\/channels(\/|$)/],
+    [/^app\.slack\.com$/, null], [/(^|\.)slack\.com$/, /^\/(client|messages|archives)(\/|$)/],
+    [/^teams\.(microsoft|live)\.com$/, null], [/^(mail|chat)\.google\.com$/, null],
+    [/^outlook\.(live|office|office365)\.com$/, null], [/^web\.skype\.com$/, null], [/(^|\.)pinterest\.[a-z.]+$/, /^\/(messages|inbox)(\/|$)/],
     [/(^|\.)bsky\.app$/, /^\/messages(\/|$)/]
   ];
   const chatPage = () => { const hn = location.hostname.toLowerCase(), p = location.pathname; return CHAT.some(([hr, pr]) => hr.test(hn) && (!pr || pr.test(p))); };
+  const CHAT_ATTR_RE = /\b(messages?|inbox|direct[-_\s]?messages?|messenger|dm[-_]?drawer|chat[-_]?drawer|chat[-_]?window|conversation[-_]?list|conversations?)\b/i;
+  const NOT_CHAT_RE = /\b(comments?|replies|live[-_\s]?chat|search|notifications?|share|create|upload|post|pin[-_\s]?builder)\b/i;
+  const MSG_INPUT_SEL = 'textarea, input[type="text"], input:not([type]), [contenteditable="true"], [role="textbox"]';
+  const MSG_HINT_RE = /\b(send a message|write a message|add a message|type a message|start a new message)\b|^message(\.{0,3}|\s+\S.*)?$|^aa$/i;
+  function isChatPanel(box) {
+    if (!box || box.nodeType !== 1 || box === document.body || box === document.documentElement || isOurs(box)) return false;
+    const tag = box.tagName;
+    if (tag === 'MAIN' || box.getAttribute('role') === 'main') return false;
+    const r = box.getBoundingClientRect();
+    if (r.width < 200 || r.height < 180) return false;
+    if (box.hasAttribute('data-dg-chat')) return true;
+    const cls = typeof box.className === 'string' ? box.className : '';
+    const dt = (box.getAttribute('data-testid') || '') + ' ' + (box.getAttribute('data-test-id') || '') + ' ' + (box.id || '');
+    if (/msg-overlay-(list|conversation)-bubble|\bDMDrawer\b/i.test(cls + ' ' + dt)) {
+      box.setAttribute('data-dg-chat', '1');
+      return true;
+    }
+    const role = box.getAttribute('role') || '';
+    let pos = '';
+    try { pos = getComputedStyle(box).position; } catch (e) { return false; }
+    if (pos !== 'fixed' && tag !== 'ASIDE' && role !== 'dialog' && role !== 'complementary') return false;
+    if (r.width > Math.max(580, window.innerWidth * 0.68)) return false;
+    const label = ((box.getAttribute('aria-label') || '') + ' ' + dt + ' ' + cls).trim();
+    if (NOT_CHAT_RE.test(label)) return false;
+    if (CHAT_ATTR_RE.test(label)) {
+      box.setAttribute('data-dg-chat', '1');
+      return true;
+    }
+    const inputs = box.querySelectorAll(MSG_INPUT_SEL);
+    for (let i = 0; i < Math.min(inputs.length, 6); i++) {
+      const inp = inputs[i];
+      const hint = ((inp.getAttribute('placeholder') || '') + ' ' + (inp.getAttribute('aria-label') || '')).trim();
+      if (hint && MSG_HINT_RE.test(hint) && !NOT_CHAT_RE.test(hint)) {
+        box.setAttribute('data-dg-chat', '1');
+        return true;
+      }
+    }
+    return false;
+  }
+  function inChatDrawer(el) {
+    let cur = el && el.nodeType === 1 ? el : el && el.parentElement;
+    for (let d = 0; cur && cur !== document.body && cur !== document.documentElement && d < 16; d++, cur = cur.parentElement) {
+      if (cur.hasAttribute('data-dg-chat') || isChatPanel(cur)) { unblurInChat(cur); return true; }
+    }
+    return false;
+  }
+  function unblurInChat(rootEl) {
+    if (!blurred.size || !rootEl) return;
+    blurred.forEach((v, el) => {
+      if (rootEl.contains(el)) {
+        try { if (v[0]) el.style.setProperty('filter', v[0], v[1]); else el.style.removeProperty('filter'); } catch (e) { /* gone */ }
+        blurred.delete(el);
+      }
+    });
+  }
+  function tagChatDrawers() {
+    try {
+      const cand = document.querySelectorAll('aside,[role="dialog"],[role="complementary"],[data-testid="DMDrawer"],[data-test-id*="inbox" i],[data-test-id*="message" i],[data-test-id*="conversation" i],[aria-label*="message" i],[aria-label*="inbox" i],[aria-label*="chat" i],textarea[placeholder*="message" i],input[placeholder*="message" i],[contenteditable="true"][aria-label*="message" i],[role="textbox"][aria-label*="message" i]');
+      for (let i = 0; i < Math.min(cand.length, 28); i++) inChatDrawer(cand[i]);
+    } catch (e) { /* ignore */ }
+  }
   const TALK_KEYS = 6; // key presses in text boxes within one 5-second window that count as writing something
 
   function flush() {
     const doc = document.scrollingElement || document.documentElement;
     const n = acc.shapeSamples;
-    const chat = chatPage();
+    const inDrawer = now() < drawerChatUntil && acc.scrollPx < 160;
+    const chat = chatPage() || inDrawer;
     const burst = talkBurst;
     talkBurst = false;
     const rec = Object.assign({}, acc, {
@@ -376,12 +458,14 @@
       if (visibleVideoPlaying()) acc.videoSecs++;
       if (audibleVideoPlaying()) audibleSecs++;
       shapeTick++;
+      if (shapeTick % 2 === 0) tagChatDrawers();
       if (shapeTick % shapeEvery === 0) { try { sampleShape(); } catch (e) { /* page structure can be odd; skip */ } }
     }
     secScroll = false; secInput = false;
     if (saved || shieldStops()) { exitMediaModes(); pauseVideos(); } // autoplay, looping shorts, fullscreen or PiP must not run on behind a dimmed nudge, a block or the adult shield
     if (location.href !== lastHref) {
       lastHref = location.href;
+      if (chatPage()) setAfter('none');
       acc.urlChanges++;
       if (now() - lastGesture > 3000) acc.urlAutoChanges++;
       acc['nav' + inputKind(3000)]++;
@@ -393,11 +477,12 @@
   let afterMode = 'none', afterTimer = null, greyEl = null;
   const blurred = new Map(); // element -> its own inline filter before 10x Blocker touched it
   function blurItem(el) {
-    if (blurred.has(el) || isOurs(el)) return;
+    if (blurred.has(el) || isOurs(el) || chatPage() || inChatDrawer(el)) return;
     blurred.set(el, [el.style.getPropertyValue('filter'), el.style.getPropertyPriority('filter')]);
     el.style.setProperty('filter', 'blur(9px) grayscale(1)', 'important');
   }
   function setAfter(mode, until) {
+    if (chatPage()) mode = 'none';
     if (afterTimer) { clearTimeout(afterTimer); afterTimer = null; }
     if (mode !== 'grey' && greyEl) { greyEl.remove(); greyEl = null; }
     if (mode !== 'blur') { blurred.forEach((v, el) => { try { if (v[0]) el.style.setProperty('filter', v[0], v[1]); else el.style.removeProperty('filter'); } catch (e) { /* gone */ } }); blurred.clear(); }

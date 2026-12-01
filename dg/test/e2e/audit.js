@@ -72,7 +72,7 @@ async function section(name, fn) {
     channel: 'chromium', headless: true, ignoreHTTPSErrors: true, viewport: { width: 1200, height: 800 }, acceptDownloads: true,
     args: ['--disable-extensions-except=' + EXT, '--load-extension=' + EXT, '--host-resolver-rules=MAP www.blocked-audit.com 127.0.0.1, MAP www.work-audit.com 127.0.0.1, ' +
       'MAP www.linkedin.com 127.0.0.1, MAP www.shield-audit.com 127.0.0.1, MAP porn.audit-shield.com 127.0.0.1, MAP www.pics-audit.com 127.0.0.1, MAP www.tumblr.com 127.0.0.1, ' +
-      'MAP www.google.com 127.0.0.1, MAP www.bing.com 127.0.0.1, MAP duckduckgo.com 127.0.0.1, MAP www.instagram.com 127.0.0.1'] // (served locally: never the real sites)
+      'MAP www.google.com 127.0.0.1, MAP www.bing.com 127.0.0.1, MAP duckduckgo.com 127.0.0.1, MAP www.instagram.com 127.0.0.1, MAP www.pinterest.com 127.0.0.1'] // (served locally: never the real sites)
   });
   const hookDialogs = (p) => p.on('dialog', (d) => d.accept().catch(() => {}));
   ctx.pages().forEach(hookDialogs); ctx.on('page', hookDialogs);
@@ -811,6 +811,42 @@ async function section(name, fn) {
     check(A, '...and is covered on its feed', await hasUI(f2.p, '.block') === 1);
     await S(() => run((s) => { s.meter.rest = {}; touch('meter'); }));
     await c.p.close(); await f2.p.close();
+    // Pinterest chat blur & in-page slide-over Messages drawer: never blurs messages (from after-effects or blurList),
+    // reading/scrolling a chat drawer without typing never fills the meter, and scrolling the feed behind it still counts
+    await S(() => run((s) => {
+      s.fx.after['pinterest.com'] = { mode: 'blur', until: Date.now() + 20 * 60000, since: Date.now() };
+      s.commit.settings.blurList = ['pinterest.com'];
+      s.meter.meter = 0; s.meter.day.driftSec = 0; s.meter.lastDrift = null; s.meter.talkUntil = 0; s.meter.talkSites = {};
+      touch('fx', 'commit', 'meter');
+    }));
+    const pm = await openPage('https://www.pinterest.com:' + WEB + '/messages/feed.html');
+    for (let i = 0; i < 4; i++) { await pm.p.mouse.wheel(0, 400); await sleep(600); }
+    const pmBlurred = await pm.p.evaluate(() => [...document.images].some((im) => /blur/.test(getComputedStyle(im).filter)));
+    check(A, 'dedicated /messages page is never blurred by post-nudge blur or blurList', !pmBlurred && await hasUI(pm.p, '.grey') === 0);
+    await pm.p.close();
+
+    const pd = await openPage('https://www.pinterest.com:' + WEB + '/pinterest-drawer.html');
+    await sleep(900);
+    // Scroll inside the slide-over chat drawer (reading an existing conversation without typing any keys)
+    await pd.p.mouse.move(1050, 350);
+    for (let i = 0; i < 10; i++) { await pd.p.mouse.wheel(0, 260); await sleep(700); }
+    const drawerState = await pd.p.evaluate(() => ({
+      chatBlurred: [...document.querySelectorAll('.chat-img,.msg')].some((e) => /blur/.test(getComputedStyle(e).filter)),
+      feedBlurred: [...document.querySelectorAll('.feed-img')].every((e) => /blur/.test(getComputedStyle(e).filter))
+    }));
+    if (OUT) await pd.p.screenshot({ path: path.join(OUT, 'pinterest-drawer.png') });
+    const pdChatSnap = await S((i) => ({ snap: snaps.get(i), meter: ST.meter.meter, drift: ST.meter.day.driftSec }), pd.id);
+    check(A, 'Pinterest in-page chat drawer stays completely unblurred while feed pins behind it stay blurred',
+      !drawerState.chatBlurred && drawerState.feedBlurred, drawerState);
+    check(A, 'silently reading/scrolling inside an in-page chat drawer counts as chatting: meter stays 0',
+      pdChatSnap.snap && pdChatSnap.snap.talk === true && pdChatSnap.meter === 0 && pdChatSnap.drift === 0, pdChatSnap);
+    // Now scroll the main Pinterest feed column on the left while the drawer stays open: not a loophole!
+    await S(() => run((s) => { s.commit.settings.blurList = []; s.fx.after = {}; s.meter.talkUntil = 0; s.meter.talkSites = {}; touch('commit', 'fx', 'meter'); return broadcastShield(s); }));
+    await pd.p.mouse.move(250, 350);
+    for (let i = 0; i < 10; i++) { await pd.p.mouse.wheel(0, 450); await sleep(900); }
+    const pdFeedDrift = await S(() => ST.meter.day.driftSec);
+    check(A, 'leaving a chat drawer open while scrolling the main feed behind it still counts as feed scrolling', pdFeedDrift > 0, pdFeedDrift);
+    await pd.p.close();
     // typing a comment on a feed: no nudge while typing, even past the limit; it comes once the typing stops. (Served
     // locally under a known feed's name: 127.0.0.1 was taught "not a feed" by the "That's wrong" checks above, and a
     // made-up name has no feed leaning, so it would never be nudged at all and the check would mean nothing.)

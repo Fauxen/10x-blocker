@@ -1,2 +1,3 @@
-# build outputs that are made again from the source (dg/.gitignore covers the rest)
+# build outputs and local marketing workspace/renders (dg/.gitignore covers the rest)
 *.zip
+marketing/

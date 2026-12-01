@@ -1001,10 +1001,20 @@ test('"Lock it on": the lock file sets exactly the browser\'s documented policie
   assert.deepEqual([ue.values.InPrivateModeAvailability, ue.values.BrowserGuestModeEnabled, ue.values.BrowserAddProfileEnabled], ['-', '-', '-']);
 });
 
-test('site access taken away: the background knows the same messaging pages as the page script, so chats are never closed', () => {
+test('site access & shield: background, content, and shield know the exact same messaging pages, and chats skip listed/marked blur while keeping adult protection', () => {
   const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..', '..');
   const list = (f) => { const src = fs.readFileSync(path.join(root, 'extension', f), 'utf8'), m = src.match(/const CHAT = \[([\s\S]*?)\n\s*\];/); assert.ok(m, f + ' has a CHAT list'); return m[1].replace(/\s+/g, ' ').trim(); };
   assert.equal(list('background.js'), list('content.js'));
+  assert.equal(list('background.js'), list('shield.js'));
+  const SHD = require('../../extension/shield.js');
+  for (const [h, p] of [['www.pinterest.com', '/messages/123'], ['www.instagram.com', '/direct/t/1'], ['www.facebook.com', '/e2ee/t/9'], ['chat.x.com', '/'], ['webk.telegram.org', '/'], ['studygroup.slack.com', '/client/T1/C1']]) {
+    assert.equal(SHD.isChatUrl(h, p), true, h + p + ' recognised as chat');
+    assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: ['pinterest.com', 'instagram.com'] }, hostname: h, pathname: p, now: 1e12 }).mode, '', 'chat skips blurList and marked blur');
+  }
+  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [] }, hostname: 'pornhub.com', pathname: '/messages', now: 1e12, hardAdult: true }).mode, 'all', 'hard adult still blurs');
+  for (const studyHost of ['aistudio.google.com', 'grok.com', 'poe.com', 'chat.mistral.ai', 'chat.qwen.ai', 'kimi.com', 'phind.com', 'studytogether.com']) {
+    assert.ok(S.dayOne(studyHost, U.siteOf(studyHost)) <= -1.5, studyHost + ' is a trusted study/work tool');
+  }
 });
 
 test('the Raast QR: only a picture inside the extension, so the support page still loads nothing from the network', () => {

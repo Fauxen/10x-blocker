@@ -574,10 +574,12 @@ function onWindow(rec, tab) {
       if (p) { p.spent = true; p.keptScrolling = true; touch('pend'); sendTab(tab.id, { type: 'hideNudge', id: p.id }); }
       sendTab(tab.id, { type: 'toast', text: res.spent.unanswered ? 'No answer, so that counted as a “Keep going”.' : 'That used a “Keep going”.' });
     }
-    // the after-effect of a nudge you stayed through (colour off, or new posts blurred)
-    const fx = s.fx.after[rec.site];
-    if (fx) fx.seen = now; // the after-effect ends once you have been away from the site for 5 minutes
-    if (fx) {
+    // the after-effect of a nudge you stayed through (colour off, or new posts blurred) — never on dedicated chat pages
+    const fx = s.fx.after[rec.site], onChatUrl = chatUrl(tab.url || '');
+    if (fx && !onChatUrl) fx.seen = now; // the after-effect ends once you have been away from the site for 5 minutes
+    if (onChatUrl) {
+      if (rec.after && rec.after !== 'none') sendTab(tab.id, { type: 'after', mode: 'none' });
+    } else if (fx) {
       if (fx.until <= now) { delete s.fx.after[rec.site]; touch('fx'); if (rec.after) sendTab(tab.id, { type: 'after', mode: 'none' }); }
       else if (rec.after !== fx.mode) sendTab(tab.id, { type: 'after', mode: fx.mode, until: fx.until, site: rec.site });
     } else if (rec.after && rec.after !== 'none') sendTab(tab.id, { type: 'after', mode: 'none' });
@@ -878,12 +880,14 @@ function onBlockAction(msg, tab) {
 const NOACCESS = chrome.runtime.getURL('noaccess.html');
 // the same messaging pages as content.js's CHAT list (a unit test keeps them equal): talking is never closed
 const CHAT = [
-    [/(^|\.)instagram\.com$/, /^\/direct(\/|$)/], [/(^|\.)facebook\.com$/, /^\/messages(\/|$)/], [/(^|\.)messenger\.com$/, null],
-    [/(^|\.)(x|twitter)\.com$/, /^\/(messages|i\/chat)(\/|$)/], [/(^|\.)reddit\.com$/, /^\/(chat|message)(\/|$)/], [/^chat\.reddit\.com$/, null],
+    [/(^|\.)instagram\.com$/, /^\/direct(\/|$)/], [/(^|\.)facebook\.com$/, /^\/(messages|e2ee)(\/|$)/], [/(^|\.)messenger\.com$/, null],
+    [/(^|\.)(x|twitter)\.com$/, /^\/(messages|i\/chat)(\/|$)/], [/^chat\.(x|twitter)\.com$/, null],
+    [/(^|\.)reddit\.com$/, /^\/(chat|message)(\/|$)/], [/^chat\.reddit\.com$/, null],
     [/(^|\.)linkedin\.com$/, /^\/messaging(\/|$)/], [/(^|\.)tiktok\.com$/, /^\/messages(\/|$)/], [/(^|\.)snapchat\.com$/, /^\/web(\/|$)/],
-    [/^web\.snapchat\.com$/, null], [/^web\.whatsapp\.com$/, null], [/^web\.telegram\.org$/, null], [/(^|\.)discord\.com$/, /^\/channels(\/|$)/],
-    [/^app\.slack\.com$/, null], [/^teams\.(microsoft|live)\.com$/, null], [/^(mail|chat)\.google\.com$/, null],
-    [/^outlook\.(live|office|office365)\.com$/, null], [/^web\.skype\.com$/, null], [/(^|\.)pinterest\.[a-z.]+$/, /^\/messages(\/|$)/],
+    [/^web\.snapchat\.com$/, null], [/^web\.whatsapp\.com$/, null], [/^web[a-z]*\.telegram\.org$/, null], [/(^|\.)discord\.com$/, /^\/channels(\/|$)/],
+    [/^app\.slack\.com$/, null], [/(^|\.)slack\.com$/, /^\/(client|messages|archives)(\/|$)/],
+    [/^teams\.(microsoft|live)\.com$/, null], [/^(mail|chat)\.google\.com$/, null],
+    [/^outlook\.(live|office|office365)\.com$/, null], [/^web\.skype\.com$/, null], [/(^|\.)pinterest\.[a-z.]+$/, /^\/(messages|inbox)(\/|$)/],
     [/(^|\.)bsky\.app$/, /^\/messages(\/|$)/]
   ];
 function chatUrl(url) { try { const u = new URL(url), hn = u.hostname.toLowerCase(); return CHAT.some(([hr, pr]) => hr.test(hn) && (!pr || pr.test(u.pathname))); } catch (e) { return false; } }
@@ -1066,7 +1070,7 @@ function onHello(msg, tab) {
       setTimeout(() => sendTab(tab.id, { type: 'breakOver', mins: it.mins, canExtend: !it.extended && K.freeLeft(s.commit, now) > 0, planText: String(st.plan || '').slice(0, 140) }), 300);
     }
     const fx = s.fx.after[site];
-    return { ok: true, after: fx && fx.until > now ? { mode: fx.mode, until: fx.until, site } : null, shield };
+    return { ok: true, after: !msg.chat && fx && fx.until > now ? { mode: fx.mode, until: fx.until, site } : null, shield };
   });
 }
 

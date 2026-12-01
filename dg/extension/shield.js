@@ -22,10 +22,28 @@
   const SOFT_RATING_RE = /^\s*(adult|xxx|mature\s+adult)\s*$/i;
   const CAPTCHA_EX = ':not([src^="https://www.google.com/recaptcha/"]):not([src^="https://www.recaptcha.net/recaptcha/"]):not([src^="https://challenges.cloudflare.com/"]):not([src^="https://hcaptcha.com/"]):not([src^="https://newassets.hcaptcha.com/"]):not([src^="https://iframe.arkoselabs.com/"]):not([src^="https://js.stripe.com/"]):not([src^="https://hooks.stripe.com/"]):not([src^="https://www.paypal.com/"]):not([src^="https://checkout.paypal.com/"]):not([src^="https://accounts.google.com/"]):not([src^="https://appleid.apple.com/"]):not([src^="https://login.microsoftonline.com/"])';
   const MEDIA_SEL = 'img,video,picture,canvas,iframe' + CAPTCHA_EX + ',embed,object,image,[style*="background-image" i],[style*="background:" i][style*="url(" i]';
+  const NO_CHAT = ':not([data-dg-chat="1"]):not([data-dg-chat="1"] *)';
   const MARKED_SEL = '.over18,.nsfw,[nsfw]:not([nsfw="false"]):not([nsfw="0"]):not([nsfw="no"]):not([nsfw="off"]),[data-nsfw="true"],[data-is-nsfw="true"],[data-over18="true"]';
   const ALL = MEDIA_SEL + ',:root :is(' + MEDIA_SEL + '):not(#_dg1):not(#_dg2){filter:blur(28px) grayscale(1) !important}';
-  const MARKED = ':is(' + MARKED_SEL + '):not(html):not(body):not(main):not([role="main"]):not([data-dg-wrap="1"]):not([data-dg-revealed="1"]){filter:blur(18px) grayscale(1) !important}' +
-    ':is(html,body,main,[role="main"],[data-dg-wrap="1"]):is(' + MARKED_SEL + ') :is(' + MEDIA_SEL + '):not([data-dg-revealed="1"]):not([data-dg-revealed="1"] *){filter:blur(18px) grayscale(1) !important}';
+  const ALL_LISTED = ':is(' + MEDIA_SEL + ')' + NO_CHAT + ',:root :is(' + MEDIA_SEL + ')' + NO_CHAT + ':not(#_dg1):not(#_dg2){filter:blur(28px) grayscale(1) !important}';
+  const MARKED = ':is(' + MARKED_SEL + '):not(html):not(body):not(main):not([role="main"]):not([data-dg-wrap="1"]):not([data-dg-revealed="1"])' + NO_CHAT + '{filter:blur(18px) grayscale(1) !important}' +
+    ':is(html,body,main,[role="main"],[data-dg-wrap="1"]):is(' + MARKED_SEL + ') :is(' + MEDIA_SEL + '):not([data-dg-revealed="1"]):not([data-dg-revealed="1"] *)' + NO_CHAT + '{filter:blur(18px) grayscale(1) !important}';
+
+  const CHAT = [
+    [/(^|\.)instagram\.com$/, /^\/direct(\/|$)/], [/(^|\.)facebook\.com$/, /^\/(messages|e2ee)(\/|$)/], [/(^|\.)messenger\.com$/, null],
+    [/(^|\.)(x|twitter)\.com$/, /^\/(messages|i\/chat)(\/|$)/], [/^chat\.(x|twitter)\.com$/, null],
+    [/(^|\.)reddit\.com$/, /^\/(chat|message)(\/|$)/], [/^chat\.reddit\.com$/, null],
+    [/(^|\.)linkedin\.com$/, /^\/messaging(\/|$)/], [/(^|\.)tiktok\.com$/, /^\/messages(\/|$)/], [/(^|\.)snapchat\.com$/, /^\/web(\/|$)/],
+    [/^web\.snapchat\.com$/, null], [/^web\.whatsapp\.com$/, null], [/^web[a-z]*\.telegram\.org$/, null], [/(^|\.)discord\.com$/, /^\/channels(\/|$)/],
+    [/^app\.slack\.com$/, null], [/(^|\.)slack\.com$/, /^\/(client|messages|archives)(\/|$)/],
+    [/^teams\.(microsoft|live)\.com$/, null], [/^(mail|chat)\.google\.com$/, null],
+    [/^outlook\.(live|office|office365)\.com$/, null], [/^web\.skype\.com$/, null], [/(^|\.)pinterest\.[a-z.]+$/, /^\/(messages|inbox)(\/|$)/],
+    [/(^|\.)bsky\.app$/, /^\/messages(\/|$)/]
+  ];
+  function isChatUrl(hostname, pathname) {
+    const hn = String(hostname || '').toLowerCase(), p = String(pathname || '/');
+    return CHAT.some(([hr, pr]) => hr.test(hn) && (!pr || pr.test(p)));
+  }
 
   const STRONG_QUERY = new Set([...TOKENS].filter((t) => t !== 'nsfw').concat(['nudes', 'boobs', 'titties', 'milf', 'blowjob', 'handjob',
     'cumshot', 'creampie', 'gangbang', 'bdsm', 'camgirl', 'camgirls', 'pornstar', 'pornstars']));
@@ -92,14 +110,15 @@
     return (list || []).some((b) => { const bc = canonHost(String(b || '')); return h === b || h.endsWith('.' + b) || hc === bc || hc.endsWith('.' + bc); });
   }
   function decideShield(opts) {
-    const c = opts.cfg || {};
+    const c = opts.cfg || {}, chat = !!opts.chat || isChatUrl(opts.hostname, opts.pathname);
     if ((c.offUntil || 0) > opts.now) return { mode: '', reason: '' };
-    if (matchHostList(c.blurList, opts.hostname)) return { mode: 'all', reason: 'listed' };
+    if (!chat && matchHostList(c.blurList, opts.hostname)) return { mode: 'all', reason: 'listed' };
     if (c.adult) {
       if (opts.hardAdult) return { mode: 'all', reason: 'adult' };
       if (opts.searchKind === 'strong') return { mode: 'all', reason: 'search' };
       if (opts.softAdult && !matchHostList(c.shieldLearned, opts.hostname)) return { mode: 'all', reason: 'adult' };
       if (opts.adultSearch || opts.unsafeSearch) return { mode: 'all', reason: 'search' };
+      if (chat) return { mode: '', reason: '' };
       return { mode: 'marked', reason: '' };
     }
     return { mode: '', reason: '' };
@@ -107,7 +126,7 @@
 
   // Export pure classifiers for fast Node unit testing without touching browser globals
   if (typeof module === 'object' && module.exports) {
-    module.exports = { TOKENS, ADULT_SUBSTR, RTA_RE, SOFT_RATING_RE, MARKED_SEL, MEDIA_SEL, hostHasAdultToken, classifyQueryUrl, isAdultQueryUrl, classifyMetaTags, decideShield };
+    module.exports = { TOKENS, ADULT_SUBSTR, RTA_RE, SOFT_RATING_RE, MARKED_SEL, MEDIA_SEL, hostHasAdultToken, classifyQueryUrl, isAdultQueryUrl, isChatUrl, classifyMetaTags, decideShield };
     return;
   }
 
@@ -188,7 +207,7 @@
   }
   function paint() {
     if (sh.mode === 'marked') tagMarked();
-    const css = sh.mode === 'all' ? ALL + MARKED : sh.mode === 'marked' ? MARKED : '';
+    const css = sh.mode === 'all' ? (sh.reason === 'listed' ? ALL_LISTED : ALL) + MARKED : sh.mode === 'marked' ? MARKED : '';
     if (!css) { if (style) { style.remove(); style = null; } return; }
     if (!style) { style = document.createElement('style'); style.setAttribute('data-dg', 'shield'); }
     if (style.textContent !== css) style.textContent = css;
@@ -210,6 +229,7 @@
     const dec = decideShield({
       cfg: c,
       hostname: location.hostname,
+      pathname: location.pathname,
       now: Date.now(),
       hardAdult: adultHost() || mf.rta,
       softAdult: mf.soft,
