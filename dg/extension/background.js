@@ -545,7 +545,7 @@ function onWindow(rec, tab) {
     const learnSite = imgFeed ? 'img:' + rec.site : rec.site;
     const ctx = { site: learnSite, hb: U.hourBucket(now), cat: st.youtubeHint ? rec.cat || '' : '', prior: effPrior, intent: onWorkSite ? 0 : intentLogit(it) };
     const m = currentModel(s), per = s.learner.personal;
-    const res = MT.push(s.meter, rec, { settings: st, paused: false, intent: it, workMode: onWorkMode || onWorkSite, samePlaylist,
+    const res = MT.push(s.meter, rec, { settings: st, paused: false, intent: it, workMode: onWorkMode, skipTaskMult: onWorkSite, samePlaylist,
       freeOut: K.freeLeft(s.commit, now) <= 0, other: s.priv ? otherSide(now) : null,
       score: (f, site) => M.score(f, Object.assign({}, ctx, { site: imgFeed ? learnSite : site }), m, per) });
     touch('meter');
@@ -886,9 +886,10 @@ const CHAT = [
     [/(^|\.)linkedin\.com$/, /^\/messaging(\/|$)/], [/(^|\.)tiktok\.com$/, /^\/messages(\/|$)/], [/(^|\.)snapchat\.com$/, /^\/web(\/|$)/],
     [/^web\.snapchat\.com$/, null], [/^web\.whatsapp\.com$/, null], [/^web[a-z]*\.telegram\.org$/, null], [/(^|\.)discord\.com$/, /^\/channels(\/|$)/],
     [/^app\.slack\.com$/, null], [/(^|\.)slack\.com$/, /^\/(client|messages|archives)(\/|$)/],
-    [/^teams\.(microsoft|live)\.com$/, null], [/^(mail|chat)\.google\.com$/, null],
-    [/^outlook\.(live|office|office365)\.com$/, null], [/^web\.skype\.com$/, null], [/(^|\.)pinterest\.[a-z.]+$/, /^\/(messages|inbox)(\/|$)/],
-    [/(^|\.)bsky\.app$/, /^\/messages(\/|$)/]
+    [/^teams\.(microsoft|live)\.com$/, null], [/^teams\.cloud\.microsoft$/, null], [/^(mail|chat)\.google\.com$/, null],
+    [/^outlook\.(live|office|office365)\.com$/, null], [/^outlook\.cloud\.microsoft$/, null], [/^web\.skype\.com$/, null],
+    [/(^|\.)pinterest\.[a-z.]+$/, /^\/(messages|inbox)(\/|$)/], [/(^|\.)tumblr\.com$/, /^\/(messages|inbox)(\/|$)/],
+    [/(^|\.)threads\.(net|com)$/, /^\/messages(\/|$)/], [/(^|\.)bsky\.app$/, /^\/messages(\/|$)/]
   ];
 function chatUrl(url) { try { const u = new URL(url), hn = u.hostname.toLowerCase(); return CHAT.some(([hr, pr]) => hr.test(hn) && (!pr || pr.test(u.pathname))); } catch (e) { return false; } }
 // "tends to become a feed", the narrow way: listed feeds, a network or personal leaning, image search, or actively

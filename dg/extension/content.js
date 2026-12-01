@@ -100,22 +100,22 @@
   });
   let acc = fresh();
   let lastGesture = 0, lastClickKey = 0, lastScrollIn = 0, lastDir = 0, secScroll = false, secInput = false;
-  let lastHref = location.href, secsInWindow = 0, editTimes = [], talkBurst = false, drawerChatUntil = 0;
+  let lastHref = location.href, secsInWindow = 0, editTimes = [], talkBurst = false, drawerChatUntil = 0, lastDrawerScroll = 0, lastHoverCheck = 0;
   const lastTop = new WeakMap(), lastHeight = new WeakMap();
   const now = () => Date.now();
   const evTarget = (e) => (e && e.composedPath && e.composedPath()[0]) || (e && e.target) || null;
   const gesture = (e) => {
     if (inUI(e)) return;
-    const t = now();
+    const t = now(), trg = evTarget(e);
     lastGesture = t; lastClickKey = t; secInput = true;
-    if (inChatDrawer(evTarget(e))) drawerChatUntil = t + 30000;
-    else setTimeout(tagChatDrawers, 140);
+    if (inChatDrawer(trg)) drawerChatUntil = t + 45000;
+    else { if (e && e.type !== 'keydown') drawerChatUntil = 0; setTimeout(tagChatDrawers, 140); }
   };
   const scrollInput = (e) => {
     if (inUI(e)) return;
     const t = now();
     lastScrollIn = t; secInput = true;
-    if (e && inChatDrawer(evTarget(e))) drawerChatUntil = t + 30000;
+    if (e && inChatDrawer(evTarget(e))) drawerChatUntil = t + 45000;
   };
   const inputKind = (ms) => { const t = now(); if (t - lastClickKey <= ms) return 'Click'; if (t - lastScrollIn <= ms) return 'Scroll'; return 'None'; };
 
@@ -132,7 +132,8 @@
     const el = isDoc ? (document.scrollingElement || document.documentElement) : t;
     if (!el || isOurs(el)) return;
     if (!isDoc && inChatDrawer(el)) {
-      drawerChatUntil = now() + 30000;
+      lastDrawerScroll = now();
+      drawerChatUntil = lastDrawerScroll + 45000;
       secInput = true;
       return;
     }
@@ -140,9 +141,9 @@
     const prevTop = lastTop.has(el) ? lastTop.get(el) : top;
     const delta = top - prevTop;
     lastTop.set(el, top);
-    if (delta === 0) return;
+    if (delta === 0 || (isDoc && now() - lastDrawerScroll < 450)) return;
     acc.scrollPx += Math.abs(delta);
-    if (acc.scrollPx >= 160) drawerChatUntil = 0;
+    if (acc.scrollPx >= 240) drawerChatUntil = 0;
     acc.scrollEvents++;
     secScroll = true;
     scrollInput();
@@ -174,7 +175,10 @@
   window.addEventListener('mousemove', (e) => {
     if (inUI(e)) return;
     const t = now();
-    if (t - lastMove > 150) { lastMove = t; acc.moves++; secInput = true; }
+    if (t - lastMove > 150) {
+      lastMove = t; acc.moves++; secInput = true;
+      if (t - lastHoverCheck > 800) { lastHoverCheck = t; if (inChatDrawer(evTarget(e))) drawerChatUntil = t + 45000; }
+    }
   }, { capture: true, passive: true });
   document.addEventListener('play', (e) => {
     if (!(e.target instanceof HTMLVideoElement)) return;
@@ -343,61 +347,95 @@
     [/(^|\.)linkedin\.com$/, /^\/messaging(\/|$)/], [/(^|\.)tiktok\.com$/, /^\/messages(\/|$)/], [/(^|\.)snapchat\.com$/, /^\/web(\/|$)/],
     [/^web\.snapchat\.com$/, null], [/^web\.whatsapp\.com$/, null], [/^web[a-z]*\.telegram\.org$/, null], [/(^|\.)discord\.com$/, /^\/channels(\/|$)/],
     [/^app\.slack\.com$/, null], [/(^|\.)slack\.com$/, /^\/(client|messages|archives)(\/|$)/],
-    [/^teams\.(microsoft|live)\.com$/, null], [/^(mail|chat)\.google\.com$/, null],
-    [/^outlook\.(live|office|office365)\.com$/, null], [/^web\.skype\.com$/, null], [/(^|\.)pinterest\.[a-z.]+$/, /^\/(messages|inbox)(\/|$)/],
-    [/(^|\.)bsky\.app$/, /^\/messages(\/|$)/]
+    [/^teams\.(microsoft|live)\.com$/, null], [/^teams\.cloud\.microsoft$/, null], [/^(mail|chat)\.google\.com$/, null],
+    [/^outlook\.(live|office|office365)\.com$/, null], [/^outlook\.cloud\.microsoft$/, null], [/^web\.skype\.com$/, null],
+    [/(^|\.)pinterest\.[a-z.]+$/, /^\/(messages|inbox)(\/|$)/], [/(^|\.)tumblr\.com$/, /^\/(messages|inbox)(\/|$)/],
+    [/(^|\.)threads\.(net|com)$/, /^\/messages(\/|$)/], [/(^|\.)bsky\.app$/, /^\/messages(\/|$)/]
   ];
+  const chatUrlStr = (raw) => { try { const u = new URL(raw, location.href), hn = u.hostname.toLowerCase(); return CHAT.some(([hr, pr]) => hr.test(hn) && (!pr || pr.test(u.pathname))); } catch (e) { return false; } };
   const chatPage = () => { const hn = location.hostname.toLowerCase(), p = location.pathname; return CHAT.some(([hr, pr]) => hr.test(hn) && (!pr || pr.test(p))); };
-  const CHAT_ATTR_RE = /\b(messages?|inbox|direct[-_\s]?messages?|messenger|dm[-_]?drawer|chat[-_]?drawer|chat[-_]?window|conversation[-_]?list|conversations?)\b/i;
-  const NOT_CHAT_RE = /\b(comments?|replies|live[-_\s]?chat|search|notifications?|share|create|upload|post|pin[-_\s]?builder)\b/i;
+  const trackedChats = new Set();
+  const CHAT_ATTR_RE = /\b(messages|inbox|direct[-_\s]?messages?|messenger|dm[-_]?drawer|chat[-_]?drawer|chat[-_]?window|conversation[-_\s]?with|conversation[-_]?list|conversations)\b/i;
+  const CHAT_CLS_RE = /\b(dm[-_]?drawer|chat[-_]?drawer|chat[-_]?window|msg[-_]?overlay|messenger)\b/i;
+  const NOT_CHAT_BOX_RE = /\b(comments?|replies|(?:live|stream)[-_\s]?chat|pin[-_\s]?builder)\b/i;
+  const NOT_CHAT_INPUT_RE = /\b(comments?|replies|(?:live|stream)[-_\s]?chat|search|filter|find)\b/i;
   const MSG_INPUT_SEL = 'textarea, input[type="text"], input:not([type]), [contenteditable="true"], [role="textbox"]';
-  const MSG_HINT_RE = /\b(send a message|write a message|add a message|type a message|start a new message)\b|^message(\.{0,3}|\s+\S.*)?$|^aa$/i;
-  function isChatPanel(box) {
-    if (!box || box.nodeType !== 1 || box === document.body || box === document.documentElement || isOurs(box)) return false;
-    const tag = box.tagName;
-    if (tag === 'MAIN' || box.getAttribute('role') === 'main') return false;
-    const r = box.getBoundingClientRect();
-    if (r.width < 200 || r.height < 180) return false;
-    if (box.hasAttribute('data-dg-chat')) return true;
-    const cls = typeof box.className === 'string' ? box.className : '';
-    const dt = (box.getAttribute('data-testid') || '') + ' ' + (box.getAttribute('data-test-id') || '') + ' ' + (box.id || '');
-    if (/msg-overlay-(list|conversation)-bubble|\bDMDrawer\b/i.test(cls + ' ' + dt)) {
-      box.setAttribute('data-dg-chat', '1');
-      return true;
-    }
-    const role = box.getAttribute('role') || '';
-    let pos = '';
-    try { pos = getComputedStyle(box).position; } catch (e) { return false; }
-    if (pos !== 'fixed' && tag !== 'ASIDE' && role !== 'dialog' && role !== 'complementary') return false;
-    if (r.width > Math.max(580, window.innerWidth * 0.68)) return false;
-    const label = ((box.getAttribute('aria-label') || '') + ' ' + dt + ' ' + cls).trim();
-    if (NOT_CHAT_RE.test(label)) return false;
-    if (CHAT_ATTR_RE.test(label)) {
-      box.setAttribute('data-dg-chat', '1');
-      return true;
-    }
-    const inputs = box.querySelectorAll(MSG_INPUT_SEL);
-    for (let i = 0; i < Math.min(inputs.length, 6); i++) {
-      const inp = inputs[i];
-      const hint = ((inp.getAttribute('placeholder') || '') + ' ' + (inp.getAttribute('aria-label') || '')).trim();
-      if (hint && MSG_HINT_RE.test(hint) && !NOT_CHAT_RE.test(hint)) {
-        box.setAttribute('data-dg-chat', '1');
-        return true;
-      }
+  const MSG_HINT_RE = /\b((?:send|write|add|type|start(?:\s+a)?(?:\s+new)?)\s+(?:a\s+)?message|reply\s+to\s+message)\b|^message([.…]{0,3}|\s+@?\S.*)?$|^aa[.…]{0,3}$/i;
+  const CHAT_HEADING_RE = /^(messages|inbox|chats|direct messages|conversations)$/i;
+  function isChatIframe(el) {
+    if (!el || el.nodeType !== 1 || el.tagName !== 'IFRAME') return false;
+    const src = el.getAttribute('src') || el.src || '';
+    if (!src || !chatUrlStr(src)) return false;
+    const r = el.getBoundingClientRect();
+    return r.width >= 180 && r.height >= 160;
+  }
+  function hasFixedAncestor(el) {
+    let p = el && el.parentElement;
+    for (let i = 0; p && p !== document.body && p !== document.documentElement && i < 5; i++, p = p.parentElement) {
+      try { if (getComputedStyle(p).position === 'fixed') return true; } catch (e) { /* ignore */ }
     }
     return false;
+  }
+  function markChatEl(el) {
+    trackedChats.add(el);
+    if (el.getAttribute('data-dg-chat') !== '1') el.setAttribute('data-dg-chat', '1');
+    return true;
+  }
+  function unmarkChatEl(el) {
+    trackedChats.delete(el);
+    if (el && el.nodeType === 1 && el.hasAttribute('data-dg-chat')) el.removeAttribute('data-dg-chat');
+    return false;
+  }
+  function isChatPanel(box) {
+    if (!box || box.nodeType !== 1 || box === document.body || box === document.documentElement || isOurs(box)) return false;
+    if (isChatIframe(box)) return markChatEl(box);
+    const tag = box.tagName;
+    if (tag === 'MAIN' || box.getAttribute('role') === 'main' || box.querySelector('main, [role="main"]')) return unmarkChatEl(box);
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const r = box.getBoundingClientRect();
+    if (r.width < 200 || r.height < 180) return unmarkChatEl(box);
+    const maxW = vw <= 820 ? vw : Math.max(580, vw * 0.68);
+    if (r.width > maxW) return unmarkChatEl(box);
+    const cls = typeof box.className === 'string' ? box.className : '';
+    const dt = (box.getAttribute('data-testid') || '') + ' ' + (box.getAttribute('data-test-id') || '') + ' ' + (box.id || '');
+    if (/msg-overlay-(list|conversation)-bubble|\bDMDrawer\b/i.test(cls + ' ' + dt)) return markChatEl(box);
+    const role = box.getAttribute('role') || '';
+    let pos = '';
+    try { pos = getComputedStyle(box).position; } catch (e) { return unmarkChatEl(box); }
+    const edgeDocked = r.right >= vw - 40 || r.left <= 96 || r.bottom >= vh - 40;
+    const shell = pos === 'fixed' || tag === 'ASIDE' || role === 'dialog' || role === 'complementary' || role === 'region' || (edgeDocked && hasFixedAncestor(box));
+    if (!shell) return unmarkChatEl(box);
+    const attrLabel = ((box.getAttribute('aria-label') || '') + ' ' + dt).trim();
+    if (NOT_CHAT_BOX_RE.test(attrLabel)) return unmarkChatEl(box);
+    if (CHAT_ATTR_RE.test(attrLabel) || CHAT_CLS_RE.test(cls)) return markChatEl(box);
+    const inputs = box.querySelectorAll(MSG_INPUT_SEL);
+    for (let i = 0; i < Math.min(inputs.length, 8); i++) {
+      const inp = inputs[i];
+      const hints = [inp.getAttribute('placeholder'), inp.getAttribute('aria-placeholder'), inp.getAttribute('data-placeholder'), inp.getAttribute('aria-label')];
+      for (let j = 0; j < hints.length; j++) {
+        const s = (hints[j] || '').trim();
+        if (s && !NOT_CHAT_INPUT_RE.test(s) && MSG_HINT_RE.test(s)) return markChatEl(box);
+      }
+    }
+    const heads = box.querySelectorAll('h1, h2, h3, [role="heading"]');
+    for (let i = 0; i < Math.min(heads.length, 6); i++) {
+      const ht = (heads[i].textContent || '').trim();
+      if (ht && ht.length <= 24 && CHAT_HEADING_RE.test(ht)) return markChatEl(box);
+    }
+    if (box.querySelector('[data-test-id*="inbox" i], [data-test-id*="conversation" i], [data-testid*="conversation" i], [data-testid="DMDrawer"]')) return markChatEl(box);
+    return unmarkChatEl(box);
   }
   function inChatDrawer(el) {
     let cur = el && el.nodeType === 1 ? el : el && el.parentElement;
     for (let d = 0; cur && cur !== document.body && cur !== document.documentElement && d < 16; d++, cur = cur.parentElement) {
-      if (cur.hasAttribute('data-dg-chat') || isChatPanel(cur)) { unblurInChat(cur); return true; }
+      if (isChatPanel(cur)) { unblurInChat(cur); return true; }
     }
     return false;
   }
   function unblurInChat(rootEl) {
     if (!blurred.size || !rootEl) return;
     blurred.forEach((v, el) => {
-      if (rootEl.contains(el)) {
+      if (rootEl === el || rootEl.contains(el)) {
         try { if (v[0]) el.style.setProperty('filter', v[0], v[1]); else el.style.removeProperty('filter'); } catch (e) { /* gone */ }
         blurred.delete(el);
       }
@@ -405,16 +443,33 @@
   }
   function tagChatDrawers() {
     try {
-      const cand = document.querySelectorAll('aside,[role="dialog"],[role="complementary"],[data-testid="DMDrawer"],[data-test-id*="inbox" i],[data-test-id*="message" i],[data-test-id*="conversation" i],[aria-label*="message" i],[aria-label*="inbox" i],[aria-label*="chat" i],textarea[placeholder*="message" i],input[placeholder*="message" i],[contenteditable="true"][aria-label*="message" i],[role="textbox"][aria-label*="message" i]');
-      for (let i = 0; i < Math.min(cand.length, 28); i++) inChatDrawer(cand[i]);
+      const spoofed = document.querySelectorAll('[data-dg-chat]');
+      for (let i = 0; i < spoofed.length; i++) if (!trackedChats.has(spoofed[i])) spoofed[i].removeAttribute('data-dg-chat');
+      trackedChats.forEach((el) => { if (!el.isConnected || !isChatPanel(el)) unmarkChatEl(el); });
+      const cand = document.querySelectorAll('aside,[role="dialog"],[role="complementary"],[role="region"][aria-label*="conversation" i],[role="region"][aria-label*="chat" i],[role="region"][aria-label*="message" i],[data-testid="DMDrawer"],[data-test-id*="inbox" i],[data-test-id*="conversation" i],[aria-label*="messages" i],[aria-label*="inbox" i],[aria-label*="conversation" i],textarea[placeholder*="message" i],input[placeholder*="message" i],[contenteditable="true"][aria-label*="message" i],[contenteditable="true"][aria-placeholder*="message" i],[contenteditable="true"][data-placeholder*="message" i],[role="textbox"][aria-label*="message" i],[role="textbox"][aria-placeholder*="message" i],iframe[src*="chat."],iframe[src*="messenger.com"],iframe[src*="teams."]');
+      for (let i = cand.length - 1, seen = 0; i >= 0 && seen < 60; i--, seen++) inChatDrawer(cand[i]);
     } catch (e) { /* ignore */ }
   }
+  function activeChatOpen() {
+    if (acc.scrollPx >= 240) return false;
+    if (now() < drawerChatUntil) return true;
+    const ae = document.activeElement;
+    if (ae && ae !== document.body && ae !== document.documentElement && inChatDrawer(ae)) return true;
+    let hovered = false;
+    trackedChats.forEach((el) => {
+      if (hovered) return;
+      if (!el.isConnected) { unmarkChatEl(el); return; }
+      try { if (el.matches(':hover') && isChatPanel(el)) hovered = true; } catch (e) { /* ignore */ }
+    });
+    return hovered;
+  }
+  tagChatDrawers();
   const TALK_KEYS = 6; // key presses in text boxes within one 5-second window that count as writing something
 
   function flush() {
     const doc = document.scrollingElement || document.documentElement;
     const n = acc.shapeSamples;
-    const inDrawer = now() < drawerChatUntil && acc.scrollPx < 160;
+    const inDrawer = activeChatOpen();
     const chat = chatPage() || inDrawer;
     const burst = talkBurst;
     talkBurst = false;
@@ -465,7 +520,7 @@
     if (saved || shieldStops()) { exitMediaModes(); pauseVideos(); } // autoplay, looping shorts, fullscreen or PiP must not run on behind a dimmed nudge, a block or the adult shield
     if (location.href !== lastHref) {
       lastHref = location.href;
-      if (chatPage()) setAfter('none');
+      if (chatPage()) { setAfter('none'); hideBar(); hideAsk(); if (nudgeEl && nudgeLevel === 1) hideNudge(); }
       acc.urlChanges++;
       if (now() - lastGesture > 3000) acc.urlAutoChanges++;
       acc['nav' + inputKind(3000)]++;
@@ -845,7 +900,7 @@
     r.appendChild(shieldEl);
     hideAsk();
   }
-  // NSFW-marked posts on ordinary sites: keep text wrappers readable & press-and-hold 1.5s to reveal false-positive items (3/hour)
+  // NSFW-marked posts on ordinary sites: keep text wrappers readable & press-and-hold 1.5s to reveal false-positive items (uses a "Keep going")
   const MEDIA_LEAF = 'img,video,picture,canvas,iframe,embed,object,image,[style*="background-image" i],[style*="background:" i][style*="url(" i]';
   function tagMarkedWrappers() {
     const sh = window.__dgShield;
@@ -987,7 +1042,7 @@
   let supEl = null, supStop = null, lastEdit = 0;
   function hideSupport() { if (supStop) { supStop(); supStop = null; } if (supEl) { supEl.remove(); supEl = null; } }
   function showSupportAsk(m) {
-    if (nudgeEl || askEl || barEl || blockEl || shieldEl || supEl || wrongEl || chatPage() || Date.now() - lastEdit < 20000 || document.visibilityState !== 'visible') return false;
+    if (nudgeEl || askEl || barEl || blockEl || shieldEl || supEl || wrongEl || chatPage() || activeChatOpen() || Date.now() - lastEdit < 20000 || document.visibilityState !== 'visible') return false;
     const wins = Math.floor(Number(m.wins) || 0);
     if (wins < 10) return false;
     const say = (a) => send({ type: 'supportAsk', answer: a });

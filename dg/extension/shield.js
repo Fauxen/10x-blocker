@@ -4,10 +4,10 @@
 //    generic og:restrictions:age="18+" used on YouTube playlists or Steam games) and from explicit adult domain tokens.
 //    Nothing about it is sent anywhere, and adult sites are not on the public site list, so they never reach saved history.
 //  - On every other site, posts the site itself marks NSFW (old Reddit's over18, nsfw attributes and classes) are
-//    blurred while the setting is on (with press-and-hold in content.js for false-positive spoiler/medical tags, and
+//    blurred while the setting is on (with 1.5s press-and-hold in content.js spending a "Keep going", and
 //    media-only targeting when a page puts .nsfw on a large text post or body wrapper).
-//  - Sites on your "always blur" list have all their pictures and videos blurred; sites on your cooling-off-protected
-//    "never blur wrongly flagged sites" list skip soft rating-tag false positives (never overriding hard adult hosts or RTA).
+//  - Sites on your "always blur" list have all their pictures and videos blurred; soft rating-tag false alarms learn
+//    locally after "That's wrong" on 2 separate days (never overriding hard adult hosts, RTA-5042, blurList, or searches).
 //  - Search engines (Google, Bing, DuckDuckGo): their own SafeSearch is switched on in the address before the results
 //    load, and unambiguously adult search queries have their results' pictures blurred too, on any site.
 (() => {
@@ -20,7 +20,7 @@
   const ADULT_SUBSTR = /porn|hentai|xvideos|xhamster|xnxx|onlyfans|chaturbate|stripchat|spankbang/;
   const RTA_RE = /RTA-5042-1996-1400-1577-RTA/i;
   const SOFT_RATING_RE = /^\s*(adult|xxx|mature\s+adult)\s*$/i;
-  const CAPTCHA_EX = ':not([src^="https://www.google.com/recaptcha/"]):not([src^="https://www.recaptcha.net/recaptcha/"]):not([src^="https://challenges.cloudflare.com/"]):not([src^="https://hcaptcha.com/"]):not([src^="https://newassets.hcaptcha.com/"]):not([src^="https://iframe.arkoselabs.com/"]):not([src^="https://js.stripe.com/"]):not([src^="https://hooks.stripe.com/"]):not([src^="https://www.paypal.com/"]):not([src^="https://checkout.paypal.com/"]):not([src^="https://accounts.google.com/"]):not([src^="https://appleid.apple.com/"]):not([src^="https://login.microsoftonline.com/"])';
+  const CAPTCHA_EX = ':not([src^="https://www.google.com/recaptcha/"]):not([src^="https://www.recaptcha.net/recaptcha/"]):not([src^="https://challenges.cloudflare.com/"]):not([src^="https://hcaptcha.com/"]):not([src^="https://newassets.hcaptcha.com/"]):not([src^="https://iframe.arkoselabs.com/"]):not([src^="https://js.stripe.com/"]):not([src^="https://hooks.stripe.com/"]):not([src^="https://www.paypal.com/"]):not([src^="https://checkout.paypal.com/"]):not([src^="https://accounts.google.com/"]):not([src^="https://appleid.apple.com/"]):not([src^="https://login.microsoftonline.com/"]):not([src^="https://chat.reddit.com/"]):not([src^="https://chat.google.com/"]):not([src^="https://mail.google.com/"]):not([src^="https://www.messenger.com/"]):not([src^="https://messenger.com/"]):not([src^="https://teams.cloud.microsoft/"]):not([src^="https://teams.microsoft.com/"])';
   const MEDIA_SEL = 'img,video,picture,canvas,iframe' + CAPTCHA_EX + ',embed,object,image,[style*="background-image" i],[style*="background:" i][style*="url(" i]';
   const NO_CHAT = ':not([data-dg-chat="1"]):not([data-dg-chat="1"] *)';
   const MARKED_SEL = '.over18,.nsfw,[nsfw]:not([nsfw="false"]):not([nsfw="0"]):not([nsfw="no"]):not([nsfw="off"]),[data-nsfw="true"],[data-is-nsfw="true"],[data-over18="true"]';
@@ -36,9 +36,10 @@
     [/(^|\.)linkedin\.com$/, /^\/messaging(\/|$)/], [/(^|\.)tiktok\.com$/, /^\/messages(\/|$)/], [/(^|\.)snapchat\.com$/, /^\/web(\/|$)/],
     [/^web\.snapchat\.com$/, null], [/^web\.whatsapp\.com$/, null], [/^web[a-z]*\.telegram\.org$/, null], [/(^|\.)discord\.com$/, /^\/channels(\/|$)/],
     [/^app\.slack\.com$/, null], [/(^|\.)slack\.com$/, /^\/(client|messages|archives)(\/|$)/],
-    [/^teams\.(microsoft|live)\.com$/, null], [/^(mail|chat)\.google\.com$/, null],
-    [/^outlook\.(live|office|office365)\.com$/, null], [/^web\.skype\.com$/, null], [/(^|\.)pinterest\.[a-z.]+$/, /^\/(messages|inbox)(\/|$)/],
-    [/(^|\.)bsky\.app$/, /^\/messages(\/|$)/]
+    [/^teams\.(microsoft|live)\.com$/, null], [/^teams\.cloud\.microsoft$/, null], [/^(mail|chat)\.google\.com$/, null],
+    [/^outlook\.(live|office|office365)\.com$/, null], [/^outlook\.cloud\.microsoft$/, null], [/^web\.skype\.com$/, null],
+    [/(^|\.)pinterest\.[a-z.]+$/, /^\/(messages|inbox)(\/|$)/], [/(^|\.)tumblr\.com$/, /^\/(messages|inbox)(\/|$)/],
+    [/(^|\.)threads\.(net|com)$/, /^\/messages(\/|$)/], [/(^|\.)bsky\.app$/, /^\/messages(\/|$)/]
   ];
   function isChatUrl(hostname, pathname) {
     const hn = String(hostname || '').toLowerCase(), p = String(pathname || '/');

@@ -832,12 +832,13 @@ async function section(name, fn) {
     for (let i = 0; i < 10; i++) { await pd.p.mouse.wheel(0, 260); await sleep(700); }
     const drawerState = await pd.p.evaluate(() => ({
       chatBlurred: [...document.querySelectorAll('.chat-img,.msg')].some((e) => /blur/.test(getComputedStyle(e).filter)),
-      feedBlurred: [...document.querySelectorAll('.feed-img')].every((e) => /blur/.test(getComputedStyle(e).filter))
+      feedBlurred: [...document.querySelectorAll('.feed-img')].every((e) => /blur/.test(getComputedStyle(e).filter)),
+      spoofStripped: !document.querySelector('.pin[data-dg-chat]')
     }));
     if (OUT) await pd.p.screenshot({ path: path.join(OUT, 'pinterest-drawer.png') });
     const pdChatSnap = await S((i) => ({ snap: snaps.get(i), meter: ST.meter.meter, drift: ST.meter.day.driftSec }), pd.id);
-    check(A, 'Pinterest in-page chat drawer stays completely unblurred while feed pins behind it stay blurred',
-      !drawerState.chatBlurred && drawerState.feedBlurred, drawerState);
+    check(A, 'Pinterest Gestalt portal chat drawer stays unblurred while all feed pins (including spoofed data-dg-chat) stay blurred',
+      !drawerState.chatBlurred && drawerState.feedBlurred && drawerState.spoofStripped, drawerState);
     check(A, 'silently reading/scrolling inside an in-page chat drawer counts as chatting: meter stays 0',
       pdChatSnap.snap && pdChatSnap.snap.talk === true && pdChatSnap.meter === 0 && pdChatSnap.drift === 0, pdChatSnap);
     // Now scroll the main Pinterest feed column on the left while the drawer stays open: not a loophole!

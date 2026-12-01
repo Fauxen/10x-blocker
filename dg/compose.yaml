@@ -4,7 +4,7 @@
 services:
   driftguard:
     build: .
-    image: driftguard-server:1.4.0
+    image: driftguard-server:1.5.0
     restart: unless-stopped          # comes back after a crash and after the machine reboots
     init: true                       # a proper init process forwards docker stop's SIGTERM
     read_only: true                  # nothing but the data volume is writable

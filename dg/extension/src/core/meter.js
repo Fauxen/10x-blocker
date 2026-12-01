@@ -201,7 +201,7 @@
       if (onBreak && active) S.day.breakSec += dt;
     } else if (drifting) {
       const overBudget = (S.day.driftSec + (oth.driftSec || 0)) / 60 >= st.budgetMin;
-      const mult = (ctx.intent && ctx.intent.kind === 'task' && !ctx.workMode ? 2 : 1) * (overBudget ? 1.5 : 1);
+      const mult = (ctx.intent && ctx.intent.kind === 'task' && !(ctx.workMode || ctx.skipTaskMult) ? 2 : 1) * (overBudget ? 1.5 : 1);
       S.meter = Math.min(S.meter + dt * mult, limitSec * 1.5);
       S.day.driftSec += dt;
       const ds = other ? other.site : site;

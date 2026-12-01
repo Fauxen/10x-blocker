@@ -1012,8 +1012,11 @@ test('site access & shield: background, content, and shield know the exact same 
     assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: ['pinterest.com', 'instagram.com'] }, hostname: h, pathname: p, now: 1e12 }).mode, '', 'chat skips blurList and marked blur');
   }
   assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [] }, hostname: 'pornhub.com', pathname: '/messages', now: 1e12, hardAdult: true }).mode, 'all', 'hard adult still blurs');
-  for (const studyHost of ['aistudio.google.com', 'grok.com', 'poe.com', 'chat.mistral.ai', 'chat.qwen.ai', 'kimi.com', 'phind.com', 'studytogether.com']) {
+  for (const studyHost of ['aistudio.google.com', 'chat.mistral.ai', 'chat.qwen.ai', 'kimi.com', 'phind.com', 'studytogether.com', 'focusmate.com', 'teams.cloud.microsoft']) {
     assert.ok(S.dayOne(studyHost, U.siteOf(studyHost)) <= -1.5, studyHost + ' is a trusted study/work tool');
+  }
+  for (const dualHost of ['grok.com', 'poe.com', 'you.com']) {
+    assert.equal(S.dayOne(dualHost, U.siteOf(dualHost)), -0.5, dualHost + ' leans study (-0.5) while staying above -0.75 work immunity floor');
   }
 });
 
@@ -1399,4 +1402,25 @@ test('04:00 day boundary, DST-safe shiftKey, forward-only upgrade/clock guards, 
   So.overrides = [t330 + 5 * U.MIN, t330 + 20 * U.MIN, t330 + 35 * U.MIN];
   assert.equal(MT.nextOverrideAt(So, K.PRESETS.standard, t330 + 40 * U.MIN), t330 + 20 * U.MIN + U.HOUR, 'standard (2/h) frees up when 2nd-newest drops below 2');
   assert.equal(MT.nextOverrideAt(So, K.PRESETS.strict, t330 + 40 * U.MIN), t330 + 35 * U.MIN + U.HOUR, 'strict (1/h) frees up when all 3 expire');
+
+  // 6. workMode vs skipTaskMult: feed roots on a workSite still trigger stillPage=false, while skipping task 2x multiplier
+  const Sw = MT.newMeter();
+  const rw = MT.push(Sw, { ts: t330, dur: 5, host: 'www.youtube.com', site: 'youtube.com', itemsInView: 4, mediaShare: 0.9, textShare: 0.05, itemsSeen: 2, shapeSamples: 5, activeSecs: 5, videoSecs: 5, scrollPx: 100 },
+    { settings: K.PRESETS.standard, intent: { kind: 'task' }, workMode: false, skipTaskMult: true, score: (ff) => M.score(ff, { site: 'youtube.com', prior: 0.8 }, M.SEED) });
+  assert.equal(rw.still, false, 'feedRootUrl on a work site keeps workMode=false so stillPage does not excuse Shorts/home');
+  assert.equal(rw.ownDrift, true);
+  assert.equal(Sw.meter, 5, 'skipTaskMult=true skips the 2x task multiplier on a work site (adds 5s, not 10s)');
+
+  // 7. Expanded CHAT URLs (teams.cloud.microsoft, outlook.cloud.microsoft, tumblr/threads messages) & subdomain shieldWrong clear
+  const SH = require('../../extension/shield.js');
+  assert.equal(SH.isChatUrl('teams.cloud.microsoft', '/v2/'), true);
+  assert.equal(SH.isChatUrl('outlook.cloud.microsoft', '/mail/0/'), true);
+  assert.equal(SH.isChatUrl('www.tumblr.com', '/messages'), true);
+  assert.equal(SH.isChatUrl('www.threads.net', '/messages'), true);
+  const Lw = L.newLearner();
+  L.learnShieldWrong(Lw, 'alice.tumblr.com', t330);
+  L.learnShieldWrong(Lw, 'alice.tumblr.com', t330 + 2 * U.DAY);
+  assert.deepEqual(L.shieldLearned(Lw), ['alice.tumblr.com']);
+  L.clearShieldWrong(Lw, 'tumblr.com');
+  assert.deepEqual(L.shieldLearned(Lw), [], 'clearing tumblr.com also clears subdomain shieldWrong entries');
 });

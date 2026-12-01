@@ -165,7 +165,9 @@
     return Object.keys(sw).filter((k) => Array.isArray(sw[k]) && sw[k].length >= 2);
   }
   function clearShieldWrong(L, site) {
-    if (L && L.personal && L.personal.shieldWrong && site) delete L.personal.shieldWrong[site];
+    const sw = L && L.personal && L.personal.shieldWrong;
+    if (!sw || !site) return;
+    for (const k of Object.keys(sw)) if (k === site || k.endsWith('.' + site)) delete sw[k];
   }
 
   function forgetSite(L, site) {
