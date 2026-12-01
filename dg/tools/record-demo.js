@@ -35,7 +35,19 @@ function findFfmpeg() {
   throw new Error('ffmpeg.exe not found');
 }
 
+function findOpenssl() {
+  try {
+    const w = execFileSync('where.exe', ['openssl'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().split(/\r?\n/)[0];
+    if (w && fs.existsSync(w)) return w;
+  } catch (e) { /* check Git usr/bin */ }
+  for (const p of ['C:\\Program Files\\Git\\usr\\bin\\openssl.exe', 'C:\\Program Files\\Git\\mingw64\\bin\\openssl.exe']) {
+    if (fs.existsSync(p)) return p;
+  }
+  return 'openssl';
+}
+
 const FFMPEG = findFfmpeg();
+const OPENSSL = findOpenssl();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const PAGES = {
@@ -44,18 +56,19 @@ const PAGES = {
   *{box-sizing:border-box} body{margin:0;background:#0f1117;color:#e6e8ef;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
   .bar{display:flex;align-items:center;gap:12px;padding:12px 20px;background:#161922;border-bottom:1px solid #262a36;font-size:13px;color:#9aa1b2}
   .dot{width:10px;height:10px;border-radius:50%;background:#6ee7a0}
-  .doc{max-width:740px;margin:28px auto;padding:34px 40px;background:#171a24;border:1px solid #282d3c;border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.4)}
+  .doc{max-width:740px;margin:62px auto 28px;padding:34px 40px;background:#171a24;border:1px solid #282d3c;border-radius:14px;box-shadow:0 18px 40px rgba(0,0,0,.4)}
   h1{margin:0 0 8px;font-size:24px;color:#fff}
   .meta{color:#9aa1b2;font-size:13px;margin-bottom:20px}
   p{line-height:1.6;color:#cfd4e2;font-size:15px}
   pre{background:#0d0f16;border:1px solid #2a2f40;border-left:3px solid #b197fc;padding:14px 16px;border-radius:8px;color:#e4dcff;font-size:13.5px;overflow:hidden}
   .hl{background:rgba(124,58,237,.22);color:#e9ddff;padding:2px 6px;border-radius:4px}
-  .cap{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:rgba(13,12,18,.92);color:#fff;border:1px solid rgba(177,151,252,.5);border-left:4px solid #b197fc;padding:9px 16px;border-radius:999px;font-size:14px;font-weight:600;box-shadow:0 12px 32px rgba(0,0,0,.6);z-index:9999;white-space:nowrap}
+  .cap{position:fixed;top:58px;left:50%;transform:translateX(-50%);background:rgba(13,12,18,.94);color:#fff;border:1px solid rgba(177,151,252,.55);border-left:4px solid #b197fc;padding:9px 16px;border-radius:999px;font-size:14px;font-weight:600;box-shadow:0 12px 32px rgba(0,0,0,.65);z-index:2147483647;white-space:nowrap;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+  @media (max-width: 800px) { .cap{top:88px;font-size:13px;padding:8px 14px} .doc{margin:92px 16px 28px;padding:26px 24px} }
 </style></head><body>
   <div class="cap" id="cap">Studying CS-402 notes... then opening YouTube for "one quick tutorial"</div>
   <div class="bar"><span class="dot"></span> <b>CS-402 · Algorithms &amp; Complexity</b> <span>· Saved to Drive</span></div>
   <div class="doc">
-    <h1>Lecture 6 — Weighted Interval Scheduling &amp; Memoization</h1>
+    <h1>Lecture 6: Weighted Interval Scheduling &amp; Memoization</h1>
     <div class="meta">Problem Set 3 · Due tomorrow 9:00 AM</div>
     <p>Key idea: sort intervals by finish time <code>f_1 &le; f_2 &le; ... &le; f_n</code>, and let <code>p(j)</code> be the largest index <code>i &lt; j</code> compatible with job <code>j</code>.</p>
     <pre>OPT(j) = max( v_j + OPT(p(j)),  OPT(j - 1) )
@@ -69,7 +82,8 @@ const PAGES = {
   *{box-sizing:border-box} body{margin:0;background:#0b0b0f;color:#f1f1f1;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
   .top{position:fixed;top:0;left:0;right:0;height:54px;background:rgba(11,11,15,.92);border-bottom:1px solid #222;display:flex;align-items:center;padding:0 20px;gap:12px;z-index:5}
   .pill-logo{background:#dc2626;color:#fff;font-weight:800;padding:3px 9px;border-radius:6px;font-size:12px;letter-spacing:.03em}
-  .cap{position:fixed;top:66px;left:50%;transform:translateX(-50%);background:rgba(13,12,18,.94);color:#fff;border:1px solid rgba(177,151,252,.55);border-left:4px solid #b197fc;padding:9px 16px;border-radius:999px;font-size:14px;font-weight:600;box-shadow:0 12px 32px rgba(0,0,0,.65);z-index:20;white-space:nowrap}
+  .cap{position:fixed;top:66px;left:50%;transform:translateX(-50%);background:rgba(13,12,18,.95);color:#fff;border:1px solid rgba(177,151,252,.6);border-left:4px solid #b197fc;padding:9px 16px;border-radius:999px;font-size:14px;font-weight:600;box-shadow:0 12px 32px rgba(0,0,0,.72);z-index:2147483647;white-space:nowrap;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+  @media (max-width: 800px) { .cap{top:88px;font-size:13px;padding:8px 14px} .feed{margin-top:138px} }
   .feed{max-width:420px;margin:70px auto 40px;display:flex;flex-direction:column;gap:22px;padding:0 14px}
   .short{height:520px;border-radius:18px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:20px;box-shadow:0 14px 34px rgba(0,0,0,.5);border:1px solid #262630}
   .short img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}
@@ -106,12 +120,17 @@ const PAGES = {
   '/chat-demo.html': `<!doctype html><html><head><meta charset="utf-8"><title>Pinterest</title>
 <style>
   *{box-sizing:border-box} body{margin:0;background:#0e0d13;color:#eeecf3;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
-  .cap{position:fixed;top:16px;left:20px;background:rgba(13,12,18,.95);color:#fff;border:1px solid rgba(110,231,160,.55);border-left:4px solid #6ee7a0;padding:9px 15px;border-radius:999px;font-size:13.5px;font-weight:600;box-shadow:0 12px 32px rgba(0,0,0,.68);z-index:80}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;padding:64px 390px 24px 20px}
+  .cap{position:fixed;top:16px;left:20px;background:rgba(13,12,18,.95);color:#fff;border:1px solid rgba(110,231,160,.55);border-left:4px solid #6ee7a0;padding:9px 15px;border-radius:999px;font-size:13.5px;font-weight:600;box-shadow:0 12px 32px rgba(0,0,0,.68);z-index:2147483647;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;padding:64px 390px 24px 20px}
   .pin{background:#1b1a22;border-radius:14px;overflow:hidden;height:220px}
   .pin img{width:100%;height:185px;object-fit:cover;display:block}
   .pin span{display:block;padding:6px 10px;font-size:12px;color:#999}
   .drawer{position:fixed;right:0;top:0;bottom:0;width:370px;background:#181720;border-left:2px solid #7c3aed;display:flex;flex-direction:column;z-index:60;box-shadow:-16px 0 40px rgba(0,0,0,.65)}
+  @media (max-width: 800px) {
+    .cap{top:88px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12.5px;padding:8px 13px}
+    .grid{grid-template-columns:repeat(2,1fr);padding:138px 368px 24px 14px;gap:10px}
+    .drawer{width:354px;top:132px;border-top:2px solid #7c3aed;border-top-left-radius:14px}
+  }
   .dhdr{padding:14px 16px;background:#211f2b;border-bottom:1px solid #2f2c3d;display:flex;justify-content:space-between;align-items:center}
   .dhdr b{font-size:15px}
   .badge{font-size:11.5px;background:#15301f;color:#6ee7a0;border:1px solid rgba(110,231,160,.4);padding:3px 9px;border-radius:999px;font-weight:600}
@@ -122,7 +141,7 @@ const PAGES = {
   .dfoot{padding:10px 12px;border-top:1px solid #2f2c3d}
   .dfoot textarea{width:100%;height:38px;border-radius:999px;background:#0d0c12;color:#fff;border:1px solid #3b3750;padding:9px 14px;font:inherit;font-size:13px;resize:none}
 </style></head><body>
-  <div class="cap">Feed stays blurred · Group-project chat stays sharp &amp; unblocked</div>
+  <div class="cap" id="cap">Feed stays blurred · Group-project chat stays sharp &amp; unblocked</div>
   <div class="grid" id="g"></div>
   <aside class="drawer" aria-label="Messages">
     <div class="dhdr"><b>CS-402 Study Group</b><span class="badge">Chatting · 0 min drift</span></div>
@@ -139,7 +158,7 @@ const PAGES = {
     g.appendChild(d);
   }
   const chatItems=[
-    ['Bilal','Here is the recurrence diagram from Lecture 6 👇','#3b5bdb','DP Table — Base Cases & Transitions'],
+    ['Bilal','Here is the recurrence diagram from Lecture 6 👇','#3b5bdb','DP Table: Base Cases &amp; Transitions'],
     ['Ayesha','Wait so p(j) is found with binary search right?','#0ca678','O(n log n) Pre-step Proof'],
     ['You','Yep! Sort by finish time first, then memoize OPT(j).','#7048e8','Sample Trace (n = 6)'],
     ['Bilal','Lifesaver. Sending question 4 notes next:','#d9480f','Bellman-Ford Negative Cycle Check'],
@@ -168,7 +187,7 @@ const PAGES = {
   <div class="box">
     <div class="badge">⚙️ 10x BLOCKER</div>
     <h1>Stops endless feeds.<br>Leaves lectures &amp; chats alone.</h1>
-    <p>Judges page shape &amp; scroll rhythm locally in your browser — never a dumb site blacklist.</p>
+    <p>Judges page shape &amp; scroll rhythm locally in your browser. Not a static site blacklist.</p>
     <div class="cta">Search “10x Blocker” on Chrome Web Store</div>
     <div class="sub">100% Free · No ads · No account · Built by 3 CS students</div>
   </div>
@@ -177,7 +196,7 @@ const PAGES = {
 
 async function recordVariant(name, width, height, outMp4) {
   const tls = fs.mkdtempSync(path.join(os.tmpdir(), 'dg-vid-tls-'));
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost',
+  execFileSync(OPENSSL, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost',
     '-keyout', path.join(tls, 'k.pem'), '-out', path.join(tls, 'c.pem')], { stdio: 'ignore' });
   const port = name === '16x9' ? 8778 : 8779;
   const web = https.createServer({ key: fs.readFileSync(path.join(tls, 'k.pem')), cert: fs.readFileSync(path.join(tls, 'c.pem')) }, (q, s) => {
@@ -276,15 +295,21 @@ async function recordVariant(name, width, height, outMp4) {
         await sleep(550);
       }
       // Level 1 corner nudge slides in
-      await p.evaluate(() => { document.getElementById('cap').textContent = '10x Blocker spots the feed — starts with a gentle corner nudge'; });
+      await p.evaluate(() => { document.getElementById('cap').textContent = '10x Blocker spots the feed · starts with a gentle corner nudge'; });
       await sw.evaluate((id) => self.__deliverDemo(id, 1, 'none'), tabId);
+      await p.evaluate(() => { const c = document.getElementById('cap'); document.documentElement.appendChild(c); });
       await sleep(2100);
       await p.screenshot({ path: path.join(OUT, 'preview-' + name + '-2-l1.png') });
       // User keeps scrolling -> escalates to Level 2 dimmed nudge!
-      await p.evaluate(() => { document.getElementById('cap').textContent = 'Keep scrolling? Screen dims & pauses — 1 click back to your notes'; });
+      await p.evaluate(() => { document.getElementById('cap').textContent = 'Keep scrolling? Screen dims · 1 click back to your notes'; });
       await p.evaluate(() => window.scrollBy({ top: 360, behavior: 'smooth' }));
       await sleep(500);
       await sw.evaluate((id) => self.__deliverDemo(id, 2, 'blur'), tabId);
+      await p.evaluate(() => {
+        const c = document.getElementById('cap'), cur = document.getElementById('cur');
+        document.documentElement.appendChild(c);
+        document.documentElement.appendChild(cur);
+      });
       await sleep(1600);
       await p.screenshot({ path: path.join(OUT, 'preview-' + name + '-3-l2.png') });
       // Glide visible cursor onto the primary "Back to ..." button and pulse click
@@ -316,7 +341,7 @@ async function recordVariant(name, width, height, outMp4) {
       await p.goto('https://docs.google.com:' + port + '/doc.html', { waitUntil: 'load' });
       await p.evaluate(() => {
         const c = document.getElementById('cap');
-        c.textContent = '✓ Back in CS-402 Lecture Notes — momentum saved';
+        c.textContent = '✓ Back in CS-402 Lecture Notes · momentum saved';
         c.style.borderLeftColor = '#6ee7a0';
       });
       await sleep(2100);
@@ -324,13 +349,14 @@ async function recordVariant(name, width, height, outMp4) {
       clips.push({ file: await v.path(), trimStart: 0.35, dur: 1.8 });
     }
 
-    // --- SCENE 4: Group-project chat drawer stays sharp while feed behind it is blurred (4.4s) ---
-    if (width >= height) {
+    // --- SCENE 4: Group-project chat drawer stays sharp while feed behind it is blurred (3.8s) ---
+    {
       await sw.evaluate(() => run((s) => { s.commit.settings.blurList = ['pinterest.com']; touch('commit'); }));
       const p = await ctx.newPage();
       const v = p.video();
       await p.goto('https://www.pinterest.com:' + port + '/chat-demo.html', { waitUntil: 'load' });
       await sleep(900);
+      await p.evaluate(() => { const c = document.getElementById('cap'); document.documentElement.appendChild(c); });
       // Tuck the bottom-left shield card into the compact "Pictures blurred" pill so the whole split view shines
       await p.locator('driftguard-ui [data-shield=tuck]').click().catch(() => {});
       for (let i = 0; i < 4; i++) {
