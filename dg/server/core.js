@@ -21,7 +21,7 @@ const U = core('util.js'), M = core('model.js'), P = core('privacy.js'), N = cor
 
 const DEFAULTS = {
   minReports: 10,      // a round closes once this many reports arrived...
-  maxRoundHours: 24,   // ...or after this long, if at least one report arrived
+  maxRoundHours: 168,  // ...or after 7 days, if at least one report arrived
   minGradients: 20,    // a model step is first considered at this many gradients (they carry over until then). It was 100;
                        // lowered 10 Nov 2026 so small groups get checked (5 people a few days), since the signal test
                        // below, not this wait, is what keeps noise and attackers out (same results at 1,000 people in sim)
@@ -30,12 +30,13 @@ const DEFAULTS = {
   trim: 0.2,           // trimmed mean: drop this share of the highest and of the lowest values per coordinate
   lr: 0.5,             // server learning rate
   maxStep: 0.4,        // max L2 length of one model step
-  decay: 0.97,         // older site and nudge evidence fades per round, so the server tracks change
+  decay: 0.97,         // older site and nudge evidence fades per full round (scaled on partial rounds), so the server tracks change
   siteMinVisits: 30,   // estimated visits needed before a site prior is published
   priorShrink: 0.5,
   priorMax: 0.8,
   evolveEvery: 3,      // rounds between catalog evolution steps
   minExposure: 25,     // effective (de-noised) nudges a variant needs before it can be retired
+  minParentShowings: 30, // decayed showings a variant needs before it can breed children (prevents breeding on noise)
   retireBelow: 0.05,   // retire if the chance of being within `margin` of the best is below this
   margin: 0.03,
   maxVariants: 20,     // the catalog starts with 16
@@ -210,13 +211,19 @@ function evolve(st, now, rng) {
       changes.push('retired #' + v.id + ' ' + N.geneKey(v.g));
     }
   }
-  // breed: one gene of a good parent mutates to another allowed value
+  // breed: one gene of a good parent mutates to another allowed value, only once parents have enough showings
+  const minParent = c.minParentShowings === undefined ? 30 : c.minParentShowings;
+  const testedIdx = post.map((p, j) => ((p.v.n1 + p.v.n2) >= minParent ? j : -1)).filter((j) => j >= 0);
+  const testedWins = testedIdx.reduce((a, j) => a + wins[j], 0);
   const alive = new Set(st.catalog.variants.map((v) => N.geneKey(v.g)));
   let tries = 0;
-  while (st.catalog.variants.length < c.maxVariants && tries++ < 200) {
-    const r = rng() * draws;
-    let acc = 0, parent = post[0].v;
-    for (let j = 0; j < post.length; j++) { acc += wins[j]; if (r < acc) { parent = post[j].v; break; } }
+  while (testedIdx.length && st.catalog.variants.length < c.maxVariants && tries++ < 200) {
+    let parent = post[testedIdx[Math.floor(rng() * testedIdx.length)]].v;
+    if (testedWins > 0) {
+      const r = rng() * testedWins;
+      let acc = 0;
+      for (const j of testedIdx) { acc += wins[j]; if (r < acc) { parent = post[j].v; break; } }
+    }
     const genes = Object.keys(N.GENES), gk = genes[Math.floor(rng() * genes.length)];
     const choices = N.GENES[gk].filter((x) => x !== parent.g[gk]);
     const child = Object.assign({}, parent.g, { [gk]: choices[Math.floor(rng() * choices.length)] });
@@ -240,11 +247,12 @@ function closeRound(st, now, rng) {
   rng = rng || U.cryptoRandom;
   const c = st.config, R = st.round;
   const model = stepModel(st, now);
-  st.sites = st.sites.map((row, i) => row.map((v, j) => v * c.decay + R.siteObs[i][j]));
+  const roundDecay = Math.pow(c.decay, Math.min(1, R.reports / Math.max(1, c.minReports)));
+  st.sites = st.sites.map((row, i) => row.map((v, j) => v * roundDecay + R.siteObs[i][j]));
   for (const v of st.catalog.variants) {
-    for (const k of ['n1', 'o1', 'n2', 'o2']) v[k] = v[k] * c.decay + ((R.ev[v.id] && R.ev[v.id][k]) || 0);
+    for (const k of ['n1', 'o1', 'n2', 'o2']) v[k] = v[k] * roundDecay + ((R.ev[v.id] && R.ev[v.id][k]) || 0);
     if (!v.c) v.c = Array.from({ length: NCTX }, () => [0, 0]);
-    for (let j = 0; j < NCTX; j++) for (let q = 0; q < 2; q++) v.c[j][q] = v.c[j][q] * c.decay + ((R.ev[v.id] && R.ev[v.id].c[j][q]) || 0);
+    for (let j = 0; j < NCTX; j++) for (let q = 0; q < 2; q++) v.c[j][q] = v.c[j][q] * roundDecay + ((R.ev[v.id] && R.ev[v.id].c[j][q]) || 0);
   }
   st.rounds++;
   const evolved = st.rounds % c.evolveEvery === 0 ? evolve(st, now, rng) : [];

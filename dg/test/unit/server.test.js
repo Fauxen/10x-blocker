@@ -115,6 +115,32 @@ test('nudge results are kept per context, so devices start each context from the
   assert.ok(N.validateCatalog({ version: 1, variants: [v] }).variants[0].c, 'devices accept the per-context numbers');
 });
 
+test('sparse traffic: partial rounds wait 7 days, scale decay by report count, and never breed variants on noise', () => {
+  const st1 = SC.newState(0), st10 = SC.newState(0), rng = U.seeded(77);
+  // Seed identical evidence in both states
+  st1.sites[0] = [100, 50, 50]; st10.sites[0] = [100, 50, 50];
+  st1.catalog.variants[0].n1 = 20; st1.catalog.variants[0].o1 = 10;
+  st10.catalog.variants[0].n1 = 20; st10.catalog.variants[0].o1 = 10;
+
+  // Partial round with 1 report is NOT due at 24h, IS due at 7 days (168h)
+  SC.addReport(st1, report({ s: [[1, 0]] }), 1000);
+  assert.equal(SC.roundDue(st1, 1000 + 24 * U.HOUR), false, '1-report round does not close after 24h');
+  assert.equal(SC.roundDue(st1, 1000 + 168 * U.HOUR), true, '1-report round closes after 7 days');
+
+  // Ten 1-report rounds decay site & nudge counts identically to one 10-report round
+  SC.closeRound(st1, 2000, rng);
+  for (let i = 1; i < 10; i++) {
+    SC.addReport(st1, report({ s: [[1, 0]] }), 2000 + i);
+    SC.closeRound(st1, 3000 + i, rng);
+  }
+  for (let i = 0; i < 10; i++) SC.addReport(st10, report({ s: [[1, 0]] }), 1000 + i);
+  SC.closeRound(st10, 4000, rng);
+
+  assert.ok(Math.abs(st1.sites[0][0] - st10.sites[0][0]) < 1e-9, 'ten 1-report rounds equal one 10-report round decay');
+  assert.ok(Math.abs(st1.catalog.variants[0].n1 - st10.catalog.variants[0].n1) < 1e-9);
+  assert.equal(st1.catalog.variants.length, 16, 'below 30 showings per parent, round 3/6/9 never breeds random variants on noise');
+});
+
 test('the public page escapes what it shows', () => {
   const PG = require('../../server/pages.js');
   const html = PG.home({ ok: true, now: 0, reports: 1234567, rounds: 0, inRound: 0, minReports: 10, maxRoundHours: 24, opened: 0, model: 0, variants: 16, lastRound: null, contact: 'a"b<c@d.org' });

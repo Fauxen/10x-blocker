@@ -51,10 +51,21 @@
   function beta(a, b, rng) { const x = gamma(a, rng), y = gamma(b, rng); return x / (x + y); }
 
   // Time. Day keys and hour buckets are local time and never leave the device.
-  const SEC = 1000, MIN = 60000, HOUR = 3600000, DAY = 86400000;
+  // A day starts at 04:00 local wall-clock time, using calendar math so DST transitions never drift.
+  const SEC = 1000, MIN = 60000, HOUR = 3600000, DAY = 86400000, DAY_START_HOUR = 4;
+  function fmtDate(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function calendarDayKey(ts) { return fmtDate(new Date(ts)); }
   function dayKey(ts) {
     const d = new Date(ts);
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    if (d.getHours() < DAY_START_HOUR) d.setDate(d.getDate() - 1);
+    return fmtDate(d);
+  }
+  function shiftKey(key, deltaDays) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ''));
+    if (!m) return String(key || '');
+    return fmtDate(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + (deltaDays || 0), 12, 0, 0));
   }
   // 0 night (0-5), 1 morning (6-9), 2 midday (10-13), 3 afternoon (14-17), 4 evening (18-21), 5 late (22-23)
   function hourBucket(ts) { const h = new Date(ts).getHours(); return h < 6 ? 0 : h < 10 ? 1 : h < 14 ? 2 : h < 18 ? 3 : h < 22 ? 4 : 5; }
@@ -67,14 +78,15 @@
   // Domains whose products are different things to the person using them: colab, scholar, mail and news are not
   // "google.com". These keep their subdomain ("colab.research.google.com"); www. still maps to the bare domain.
   const SPLIT = new Set(['google.com', 'yahoo.com', 'microsoft.com', 'live.com', 'apple.com', 'youtube.com']);
+  const ALIAS = { 'twitter.com': 'x.com', 'threads.com': 'threads.net' };
   function siteOf(host) {
     if (!host) return '';
     host = String(host).toLowerCase().replace(/\.$/, '');
     if (/^[\d.]+$/.test(host) || host.indexOf(':') >= 0 || host.indexOf('.') < 0) return host;
     const parts = host.split('.');
     const base = parts.length >= 3 && TWO_PART.has(parts.slice(-2).join('.')) ? parts.slice(-3).join('.') : parts.slice(-2).join('.');
-    if (SPLIT.has(base) && host !== base) { const sub = host.replace(/^(www|m)\./, ''); return sub; }
-    return base;
+    if (SPLIT.has(base) && host !== base) { const sub = host.replace(/^(www|m)\./, ''); return ALIAS[sub] || sub; }
+    return ALIAS[base] || base;
   }
   function hostOf(url) { try { return new URL(url).hostname; } catch (e) { return ''; } }
 
@@ -111,5 +123,5 @@
   }
 
   return { clamp, sigmoid, logit, dot, norm, round, finite, cryptoRandom, seeded, gaussian, gamma, beta,
-    SEC, MIN, HOUR, DAY, dayKey, hourBucket, HOUR_NAMES, siteOf, hostOf, cleanTitle, pruneTimes, backoffMs };
+    SEC, MIN, HOUR, DAY, DAY_START_HOUR, calendarDayKey, dayKey, shiftKey, hourBucket, HOUR_NAMES, siteOf, hostOf, cleanTitle, pruneTimes, backoffMs };
 });

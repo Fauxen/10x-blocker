@@ -72,12 +72,12 @@
     const knownFeed = (ex.prior || 0) > 0 || !!ex.knownFeed, wrongOnFeed = (label === 'wrong' || label === 'focused' || label === 'askYes') && knownFeed;
     const today = U.dayKey(now || 0);
     if (!P.wrongDay) P.wrongDay = {};
-    const siteFrozen = wrongOnFeed && P.wrongDay[site] === today;
+    const siteFrozen = !!(wrongOnFeed && P.wrongDay[site] && P.wrongDay[site] >= today);
     const catKey = ex.cat ? 'cat:' + ex.cat : '';
-    const catFrozen = !!(wrongOnFeed && catKey && P.wrongDay[catKey] === today);
+    const catFrozen = !!(wrongOnFeed && catKey && P.wrongDay[catKey] && P.wrongDay[catKey] >= today);
     if (wrongOnFeed) {
-      P.wrongDay[site] = today;
-      if (catKey) P.wrongDay[catKey] = today;
+      if (!P.wrongDay[site] || today > P.wrongDay[site]) P.wrongDay[site] = today;
+      if (catKey && (!P.wrongDay[catKey] || today > P.wrongDay[catKey])) P.wrongDay[catKey] = today;
     }
     // personal layer: small steps that shrink as evidence accumulates, pulled gently back towards zero
     const lrW = 0.08 / Math.sqrt(1 + P.n / 25);
@@ -134,7 +134,7 @@
   // page a while, and you have not been asked recently. Never during a playing video.
   function shouldAsk(L, info, now, perDay) {
     const a = L.asks, day = U.dayKey(now);
-    if (a.day !== day) { a.day = day; a.count = 0; }
+    if (!a.day || day > a.day) { a.day = day; a.count = 0; }
     if (a.count >= (perDay === undefined ? ASK.perDay : perDay)) return false;
     if (now - a.last < ASK.gapMin * U.MIN) return false;
     if (info.site && now - (a.site[info.site] || 0) < ASK.siteGapHours * U.HOUR) return false;
@@ -143,12 +143,34 @@
   }
   function recordAsk(L, site, now) {
     const a = L.asks, day = U.dayKey(now);
-    if (a.day !== day) { a.day = day; a.count = 0; }
+    if (!a.day || day > a.day) { a.day = day; a.count = 0; }
     a.count++; a.last = now; if (site) a.site[site] = now;
+  }
+
+  // Soft-rating-tag false alarms on the picture shield: one "That's wrong" per day per site, recorded on this device
+  // only (never in hist or reports). After 2 different days, soft rating tags stop blurring that site automatically
+  // (never hard-adult sites, your blur list, or strong searches; reversible via "Blur pictures on this site").
+  function learnShieldWrong(L, site, now) {
+    if (!site) return { ok: false };
+    const sw = L.personal.shieldWrong || (L.personal.shieldWrong = {}), day = U.dayKey(now || 0);
+    const days = Array.isArray(sw[site]) ? sw[site] : (sw[site] = []);
+    if (days.some((d) => d >= day)) return { ok: true, alreadyToday: true, learned: days.length >= 2 };
+    days.push(day);
+    const keys = Object.keys(sw);
+    if (keys.length > 40) delete sw[keys[0]];
+    return { ok: true, alreadyToday: false, learned: days.length >= 2 };
+  }
+  function shieldLearned(L) {
+    const sw = (L && L.personal && L.personal.shieldWrong) || {};
+    return Object.keys(sw).filter((k) => Array.isArray(sw[k]) && sw[k].length >= 2);
+  }
+  function clearShieldWrong(L, site) {
+    if (L && L.personal && L.personal.shieldWrong && site) delete L.personal.shieldWrong[site];
   }
 
   function forgetSite(L, site) {
     delete L.personal.site[site]; delete L.personal.nSite[site]; if (L.personal.wrongDay) delete L.personal.wrongDay[site];
+    clearShieldWrong(L, site);
     L.log = L.log.filter((e) => e.site !== site);
   }
 
@@ -162,5 +184,5 @@
     return { answers: U.round(P.n, 1), sites, hours, cats };
   }
 
-  return { LABELS, CAPS, ASK, newLearner, learn, meanGradient, resetGradient, shouldAsk, recordAsk, forgetSite, summary };
+  return { LABELS, CAPS, ASK, newLearner, learn, meanGradient, resetGradient, shouldAsk, recordAsk, learnShieldWrong, shieldLearned, clearShieldWrong, forgetSite, summary };
 });

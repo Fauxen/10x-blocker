@@ -705,7 +705,7 @@
    "id": "int-card",
    "type": "intervention",
    "title": "Check-in card",
-   "short": "\"Still with you?\" with your minutes on the feed.",
+   "short": "\"9 minutes of scrolling\" with your time on the feed.",
    "body": "The plain nudge. Works as a first nudge; wears out fastest when repeated (tester: closes fell to 0-1 a day after two days).",
    "group": "message",
    "url": "",
@@ -1196,7 +1196,7 @@
    "type": "rule",
    "title": "One daily allowance of free time",
    "short": "Every minute handed out outside the rules comes out of your daily feed budget.",
-   "body": "A \"Keep going\", a break (planned, from the arrival bar or from a nudge), a pause, the quiet after \"That's wrong\", \"Show them\", opening a closed or blocked site. Each way out used to be limited on its own while nothing added them up: planned breaks could be pressed again and again, arrival-bar breaks hopped from site to site, and asking for a pause every 25 minutes gave 15 of them. Used up: no breaks, \"Keep going\" is 2 typed minutes, a pause waits an hour. Back at midnight.",
+   "body": "A \"Keep going\", a break (planned, from the arrival bar or from a nudge), a pause, the quiet after \"That's wrong\", \"Show pictures\", opening a closed or blocked site. Each way out used to be limited on its own while nothing added them up: planned breaks could be pressed again and again, arrival-bar breaks hopped from site to site, and asking for a pause every 25 minutes gave 15 of them. Used up: no breaks, \"Keep going\" is 2 typed minutes, a pause waits an hour. Back at 4 AM.",
    "group": "",
    "url": "",
    "key": ""

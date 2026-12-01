@@ -44,8 +44,6 @@
     <textarea id="plan" maxlength="140" placeholder="close the tab, drink some water, and open my notes"></textarea>
   </section>
 
-  <div class="save-row"><button id="save" class="primary">Save changes</button><span id="saveNote" class="small muted" aria-live="polite"></span></div>
-
   <section class="card" id="pendingCard" hidden>
     <h2>Waiting for cooling-off</h2>
     <p class="muted small">These changes take effect once your cooling-off finishes.</p>
@@ -62,7 +60,7 @@
 
   <section class="card" id="workCard">
     <h2>Sites I use for work</h2>
-    <p class="muted small">Up to 5 sites (such as YouTube, Reddit, X, or Pinterest). Adding a site waits out your cooling-off; taking one off is instant. Single pages, playlists, lectures, threads, and searches stay quiet unless you race through them — Shorts, Reels, and home feeds still count.</p>
+    <p class="muted small">Up to 5 sites (such as YouTube, Reddit, X, or Pinterest). Adding a site waits out your cooling-off; taking one off is instant. Calm reading, playlists, and chosen videos stay quiet — scrolling a feed or hopping videos still counts.</p>
     <div id="workChips" class="chips-list"></div>
     <div class="row"><input type="text" id="workAdd" class="site-input" placeholder="example.com"><button id="workAddBtn">Add</button></div>
     <span id="workNote" class="small muted" aria-live="polite"></span>
@@ -108,11 +106,6 @@
     <div id="blurChips" class="chips-list"></div>
     <div class="row"><input type="text" id="blurAdd" class="site-input" placeholder="example.com"><button id="blurAddBtn">Add</button></div>
     <span id="blurNote" class="small muted"></span>
-    <h3>Never blur wrongly flagged sites</h3>
-    <p class="muted small">For ordinary sites blurred by a misleading age tag. Adding a site waits out your cooling-off; removing is instant. Known adult sites and adult searches stay blurred.</p>
-    <div id="shieldAllowChips" class="chips-list"></div>
-    <div class="row"><input type="text" id="shieldAllowAdd" class="site-input" placeholder="example.com"><button id="shieldAllowAddBtn">Add</button></div>
-    <span id="shieldAllowNote" class="small muted" aria-live="polite"></span>
   </section>
 
   <section class="card">
@@ -131,8 +124,10 @@
       <button id="resetLearning" class="danger">Reset what it learned</button>
       <button id="wipe" class="danger">Delete all data</button>
     </div>
+    <span id="resetNote" class="small muted" aria-live="polite"></span>
     <span id="privacyNote" class="small muted" aria-live="polite"></span>
   </section>
+  <div class="save-row" id="saveBar" hidden><button id="save" class="primary">Save changes</button><span id="saveNote" class="small muted" aria-live="polite"></span></div>
   <div class="promo-row" id="tipLine" hidden>
     <a id="tipLink" class="promo-btn support-btn" target="_blank" rel="noopener noreferrer" hidden>
       <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>

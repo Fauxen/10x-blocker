@@ -146,6 +146,7 @@ function renderDone(r) {
       lb.addEventListener('click', () => chrome.tabs.create({ url: chrome.runtime.getURL('options.html#lockCard') }));
       lockCard.append(lh, lp, lb);
       lockCard.hidden = false;
+      settingsBtn.hidden = true;
     }
   })();
 
@@ -197,7 +198,6 @@ async function start() {
 }
 
 if ($('start')) $('start').addEventListener('click', start);
-if ($('startBottom')) $('startBottom').addEventListener('click', start);
 document.querySelectorAll('input[name=strictness]').forEach((r) => r.addEventListener('change', () => { dirty.strictness = true; }));
 if ($('plan')) $('plan').addEventListener('input', () => { dirty.plan = true; });
 if ($('blockList')) {

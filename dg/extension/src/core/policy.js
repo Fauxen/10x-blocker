@@ -134,7 +134,7 @@
       p.backLimit = restBacks;
       p.rules.push('rule-rest');
     }
-    if (h && h.soft === day) { p.soften = true; p.rules.push('rule-soften'); }
+    if (h && h.soft && h.soft >= day) { p.soften = true; p.rules.push('rule-soften'); }
     // Easing off (rule-ease): pushback twice today, anywhere, and every nudge for the rest of the day is gentler: the
     // warm voice, no waits, no typed sentence, a free "Got it", and never above level 2. Nudges still come, and a site
     // you keep returning to still closes for a while (easing used to cancel that too, which made it worth faking).
@@ -308,7 +308,7 @@
     'The warm voice, no waits, no typed sentence, a free "Got it", never above level 2, and the next nudge only after a full limit; closing a site you keep returning to still happens. A toast says so. At most 2 easing days in any 7, and "That\'s wrong" does not count (two taps used to buy a soft day). People switch a blocker off in the moment it annoys them; an easier day now and then is cheaper than that.',
     ['resp-pushed-back', 'rule-soften']);
   add('rule', 'rule-free-time', 'One daily allowance of free time', 'Every minute handed out outside the rules comes out of your daily feed budget.',
-    'A "Keep going", a break (planned, from the arrival bar or from a nudge), a pause, the quiet after "That\'s wrong", "Show them", opening a closed or blocked site. Each way out used to be limited on its own while nothing added them up: planned breaks could be pressed again and again, arrival-bar breaks hopped from site to site, and asking for a pause every 25 minutes gave 15 of them. Used up: no breaks, "Keep going" is 2 typed minutes, a pause waits an hour. Back at midnight.',
+    'A "Keep going", a break (planned, from the arrival bar or from a nudge), a pause, the quiet after "That\'s wrong", "Show pictures", opening a closed or blocked site. Each way out used to be limited on its own while nothing added them up: planned breaks could be pressed again and again, arrival-bar breaks hopped from site to site, and asking for a pause every 25 minutes gave 15 of them. Used up: no breaks, "Keep going" is 2 typed minutes, a pause waits an hour. Back at 4 AM.',
     ['int-cooloff', 'int-budget-line', 'resp-kept-going']);
   add('rule', 'rule-talk', 'Talking is not drifting', 'A chat, or typing in a text box, never fills the meter or gets a nudge.',
     'A nudge that is due waits until 20 seconds after the typing stops. Interrupting someone mid-message is the fastest way to get the extension removed.',

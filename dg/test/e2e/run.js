@@ -55,7 +55,7 @@ const check = (name, ok, extra) => { res.push(!!ok); console.log((ok ? 'PASS ' :
     check('setup says what is sent, right under the button', /one small anonymous report/.test(await onb.locator('#startCard').innerText()));
     await sw.evaluate(async () => { await state(); await syncTick(ST, Date.now(), true); });
     check('nothing reaches the server before Start', (await (await fetch('http://localhost:' + LS + '/v1/stats')).json()).reports === 0 && await sw.evaluate(() => !ST.sync.bundleAt));
-    await onb.click('details.card > summary');
+    await onb.click('#rulesDetails > summary');
     await onb.fill('#plan', 'stand up and open my notes');
     await onb.screenshot({ path: path.join(os.tmpdir(), 'dg-onboarding.png'), fullPage: true });
     await onb.click('#start');
@@ -265,7 +265,7 @@ const check = (name, ok, extra) => { res.push(!!ok); console.log((ok ? 'PASS ' :
       down.first.calls === 1 && down.after === 1 && down.later === 2 && down.first.retryIn >= 2.5 * 60000 && /could not reach/.test(down.first.err), down);
     // a report that does not get through is tried again later byte for byte, never rebuilt with new noise
     const retry = await sw.evaluate(async () => {
-      const keep = CFG.DEFAULT_SERVER, day = U.dayKey(Date.now() - U.DAY);
+      const keep = CFG.DEFAULT_SERVER, day = U.shiftKey(U.dayKey(Date.now()), -1);
       CFG.DEFAULT_SERVER = 'http://127.0.0.1:9';
       ST.sync.reportedDay = ''; ST.sync.pending = null; ST.sync.nextFor = day; ST.sync.nextAt = 0;
       const bodies = []; const realFetch = self.fetch;

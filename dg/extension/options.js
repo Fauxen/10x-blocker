@@ -23,7 +23,7 @@ const STRICT_RANK = { gentle: 0, standard: 1, strict: 2 };
 const NAMES = {
   strictness: 'Preset', cooloffMin: 'Cooling-off',
   blockList: 'Take off the block list', blurList: 'Stop blurring pictures on',
-  workSites: 'Add to work sites', shieldAllow: 'Never blur pictures on', plan: 'Your plan'
+  workSites: 'Add to work sites', plan: 'Your plan'
 };
 const HOT_NOTE = ' (asked right after a nudge, so it waits at least an hour)';
 function fmtVal(k, v) {
@@ -45,7 +45,7 @@ function fill(v, keepNote) {
   const s = v.settings;
   strict = s.strictness; strictPicked = false; paintStrict();
   $('plan').value = s.plan || '';
-  renderPending(); renderLearned(); renderBlock(); renderBlur(); renderWork(); renderShieldAllow();
+  renderPending(); renderLearned(); renderBlock(); renderBlur(); renderWork();
   if (!keepNote) previewDiff();
 }
 // the block list and the "always blur" list work the same way: adding is instant, taking off waits out the cooling-off
@@ -106,7 +106,6 @@ function renderLaxAddList(key, boxId, noteId, empty) {
   }
 }
 function renderWork() { renderLaxAddList('workSites', 'workChips', 'workNote', 'No work sites added yet.'); }
-function renderShieldAllow() { renderLaxAddList('shieldAllow', 'shieldAllowChips', 'shieldAllowNote', 'No sites added.'); }
 function paintStrict() {
   const ps = view && view.pending && view.pending.strictness;
   const curStrict = (view && view.settings && view.settings.strictness) || 'standard';
@@ -138,7 +137,7 @@ function renderPending() {
     const label = (k.startsWith('forget:') ? 'Forget what it learned about ' + k.slice(7) + ' (a site you drift on, so this waits out your cooling-off) at ' + fmtTime(pk.applyAt)
       : k === 'reset' ? 'Reset everything it learned at ' + fmtTime(pk.applyAt)
       : k === 'blockList' || k === 'blurList' ? (NAMES[k] || k) + ' → ' + (Array.isArray(pk.remove) ? pk.remove.join(', ') : fmtVal(k, pk.value)) + ' at ' + fmtTime(pk.applyAt)
-      : k === 'workSites' || k === 'shieldAllow' ? (NAMES[k] || k) + ' → ' + (Array.isArray(pk.add) ? pk.add.join(', ') : fmtVal(k, pk.value)) + ' at ' + fmtTime(pk.applyAt)
+      : k === 'workSites' ? (NAMES[k] || k) + ' → ' + (Array.isArray(pk.add) ? pk.add.join(', ') : fmtVal(k, pk.value)) + ' at ' + fmtTime(pk.applyAt)
       : fmtChange(k, cur, pk.value) + ' at ' + fmtTime(pk.applyAt)) + (pk.hot ? HOT_NOTE : '');
     row.append(el('span', '', label));
     const c = el('button', '', 'Cancel');
@@ -185,12 +184,17 @@ function previewDiff() {
     if (isLaxerUI(k, s[k], p[k])) wait.push(desc);
     else now.push(desc);
   }
-  if (!now.length && !wait.length) { $('saveNote').textContent = ''; return; }
+  if (!now.length && !wait.length) {
+    $('saveNote').textContent = '';
+    if ($('saveBar')) $('saveBar').hidden = true;
+    return;
+  }
   const parts = [];
   const waitMin = view.hot ? Math.max(s.cooloffMin || 10, 60) : (s.cooloffMin || 10);
   if (now.length) parts.push('Applies on Save: ' + now.join('; '));
   if (wait.length) parts.push('Waits ' + fmtVal('cooloffMin', waitMin) + (view.hot ? ' (right after a nudge)' : '') + ' on Save: ' + wait.join('; '));
   $('saveNote').textContent = parts.join('. ') + '.';
+  if ($('saveBar')) $('saveBar').hidden = false;
 }
 
 async function load(keepNote) { const v = await ask({ type: 'settings:get' }); if (v) fill(v, keepNote); }
@@ -202,13 +206,14 @@ $('plan').addEventListener('change', previewDiff);
 $('save').addEventListener('click', async () => {
   const before = Object.assign({}, view.settings), beforePend = view.pending && view.pending.strictness, p = collect();
   const r = await ask({ type: 'settings:set', patch: p });
-  if (!r) { $('saveNote').textContent = 'Could not save.'; return; }
+  if (!r) { $('saveNote').textContent = 'Could not save.'; if ($('saveBar')) $('saveBar').hidden = false; return; }
   const parts = [];
   if (r.applied.length) parts.push('Applied now: ' + r.applied.map((k) => fmtChange(k, before[k], p[k])).join('; '));
   if ('strictness' in p && p.strictness === before.strictness && beforePend) parts.push('Cancelled pending switch to ' + presetInfo(beforePend.value).label);
   if (r.delayed.length) parts.push(r.delayed.map((d) => fmtChange(d.key, before[d.key], p[d.key]) + ' waits until ' + fmtTime(d.applyAt)).join('; ') + (r.delayed.some((d) => d.hot) ? HOT_NOTE : ''));
   if (r.easing) parts.push('Nudges are gentler for the rest of today, though a site can still close for a while');
   $('saveNote').textContent = parts.length ? parts.join('. ') + '.' : 'Nothing changed.';
+  if ($('saveBar')) $('saveBar').hidden = false;
   load(true);
 });
 async function addToList(key, inputId, noteId, done) {
@@ -298,12 +303,9 @@ async function addToLaxList(key, inputId, noteId, refusedMsg) {
   $(inputId).value = bad.length ? bad.join(', ') : '';
   load(true);
 }
-const WORK_REFUSED = 'Streaming and adult sites aren’t eligible for Work sites.';
-const SHIELD_REFUSED = 'Known adult sites stay blurred and can’t be added here.';
+const WORK_REFUSED = 'Blocked, streaming, and adult sites aren’t eligible for Work sites.';
 $('workAddBtn').addEventListener('click', () => addToLaxList('workSites', 'workAdd', 'workNote', WORK_REFUSED));
 $('workAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addToLaxList('workSites', 'workAdd', 'workNote', WORK_REFUSED); } });
-$('shieldAllowAddBtn').addEventListener('click', () => addToLaxList('shieldAllow', 'shieldAllowAdd', 'shieldAllowNote', SHIELD_REFUSED));
-$('shieldAllowAdd').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addToLaxList('shieldAllow', 'shieldAllowAdd', 'shieldAllowNote', SHIELD_REFUSED); } });
 // Private windows: browsers only run an extension there if you allow it on its details page. There, 10x Blocker works
 // as usual from memory only (background.js, PV): nothing about private browsing is saved or learned from.
 function renderPrivate() {
@@ -361,8 +363,7 @@ $('importFile').addEventListener('change', async (e) => {
 $('resetLearning').addEventListener('click', async () => {
   const r = await ask({ type: 'clearLearning' });
   const msg = r && r.delayed ? 'It forgets everything at ' + fmtTime(r.delayed) + '. You can cancel that under “Waiting for cooling-off”.' : 'Forgotten.';
-  $('privacyNote').textContent = msg;
-  $('saveNote').textContent = msg;
+  $('resetNote').textContent = msg;
   load(true);
 });
 $('wipe').addEventListener('click', async () => {

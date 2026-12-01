@@ -86,9 +86,10 @@
     }
     return { rta, soft };
   }
+  function canonHost(h) { return h.replace(/(^|\.)twitter\.com$/, '$1x.com').replace(/(^|\.)threads\.com$/, '$1threads.net'); }
   function matchHostList(list, hostname) {
-    const h = String(hostname || '').toLowerCase().replace(/\.+$/, '').replace(/^www\./, '');
-    return (list || []).some((b) => h === b || h.endsWith('.' + b));
+    const h = String(hostname || '').toLowerCase().replace(/\.+$/, '').replace(/^www\./, ''), hc = canonHost(h);
+    return (list || []).some((b) => { const bc = canonHost(String(b || '')); return h === b || h.endsWith('.' + b) || hc === bc || hc.endsWith('.' + bc); });
   }
   function decideShield(opts) {
     const c = opts.cfg || {};
@@ -97,8 +98,7 @@
     if (c.adult) {
       if (opts.hardAdult) return { mode: 'all', reason: 'adult' };
       if (opts.searchKind === 'strong') return { mode: 'all', reason: 'search' };
-      if ((c.falseOffUntil || 0) > opts.now) return { mode: 'marked', reason: '' };
-      if (opts.softAdult && !matchHostList(c.shieldAllow, opts.hostname)) return { mode: 'all', reason: 'adult' };
+      if (opts.softAdult && !matchHostList(c.shieldLearned, opts.hostname)) return { mode: 'all', reason: 'adult' };
       if (opts.adultSearch || opts.unsafeSearch) return { mode: 'all', reason: 'search' };
       return { mode: 'marked', reason: '' };
     }
@@ -226,10 +226,12 @@
   const initQ = classifyQueryUrl(location.href);
   if (adultHost()) { sh.mode = 'all'; sh.reason = 'adult'; paint(); }
   else if (initQ || unsafeSearch()) { sh.mode = 'all'; sh.reason = 'search'; sh.searchKind = initQ; paint(); }
-  chrome.storage.local.get(['commit', 'fx']).then((o) => {
-    const st = (o.commit && o.commit.settings) || {}, off = (o.fx && o.fx.shieldOff) || {}, falseOff = (o.fx && o.fx.falseShieldOff) || {};
-    update({ adult: st.shieldAdult !== false, blurList: Array.isArray(st.blurList) ? st.blurList : [], shieldAllow: Array.isArray(st.shieldAllow) ? st.shieldAllow : [], offUntil: off[bare()] || 0, falseOffUntil: falseOff[bare()] || 0 });
-  }).catch(() => update({ adult: true, blurList: [], shieldAllow: [], offUntil: 0, falseOffUntil: 0 }));
+  chrome.storage.local.get(['commit', 'fx', 'learner']).then((o) => {
+    const st = (o.commit && o.commit.settings) || {}, off = (o.fx && o.fx.shieldOff) || {};
+    const sw = (o.learner && o.learner.personal && o.learner.personal.shieldWrong) || {};
+    const learned = Object.keys(sw).filter((k) => Array.isArray(sw[k]) && sw[k].length >= 2);
+    update({ adult: st.shieldAdult !== false, blurList: Array.isArray(st.blurList) ? st.blurList : [], shieldLearned: learned, offUntil: off[bare()] || 0 });
+  }).catch(() => update({ adult: true, blurList: [], shieldLearned: [], offUntil: 0 }));
   let mutTimer = 0;
   function startMarkedObserver() {
     tagMarked();

@@ -149,22 +149,24 @@ async function section(name, fn) {
   await section('onboarding', async () => {
     await S(() => { ST.commit = K.newCommit(); touch('commit'); });
     const p = await ctx.newPage(); await p.goto(EXTURL + 'onboarding.html'); await sleep(300);
-    check('onboarding', 'one plain Start button, and no way to opt out or pick a server', await p.locator('#start').isVisible() && await p.locator('#serverUrl, #startShare, #startDownload, #startOff').count() === 0);
+    check('onboarding', 'one plain Start button (none repeated inside the fold), and no way to opt out or pick a server',
+      await p.locator('#start').isVisible() && await p.locator('#startBottom, #serverUrl, #startShare, #startDownload, #startOff').count() === 0);
     check('onboarding', 'it says what is sent, right under the button', /one small anonymous report/.test(await p.locator('#startCard').innerText()));
     await p.$$eval('details', (ds) => ds.forEach((d) => { d.open = true; })); // the detailed options are folded away
     await p.locator('input[name=strictness][value=strict]').check();
     await p.fill('#plan', 'stand up and open my notes');
     await p.fill('#blockList', 'notasite, test.org');
-    await p.click('#startBottom'); await sleep(200);
+    await p.click('#start'); await sleep(200);
     check('onboarding', 'a non-domain in the setup block list is refused with a note rather than silently dropped', /does not look like a site name/.test(await p.locator('#blockNote').innerText()));
     await p.fill('#blockList', 'example.com, test.org');
-    await p.click('#startBottom'); await sleep(500);
+    await p.click('#start'); await sleep(500);
     const { s } = await settings();
     const want = { strictness: 'strict', limitMin: 3, budgetMin: 15, snoozeMin: 3, overridesPerHour: 1, cooloffMin: 10 };
     const bad = Object.keys(want).filter((k) => s[k] !== want[k]);
     check('onboarding', 'Start saves the chosen preset (strictness, limit, budget, keep-going)', !bad.length, { bad, s });
     check('onboarding', 'Start saves the plan and the block list', /notes/.test(s.plan) && s.blockList.join() === 'example.com,test.org', { plan: s.plan, bl: s.blockList });
-    check('onboarding', 'Start shows the "All set" screen', /All set/.test(await p.locator('main').innerText()));
+    check('onboarding', 'Start shows the "All set" screen, without duplicate Settings buttons when the Lock card is shown',
+      /All set/.test(await p.locator('main').innerText()) && (!(await p.locator('#lockCard').isVisible()) || await p.locator('#openSettings').isHidden()));
     await p.close();
     await S(() => { ST.commit = K.newCommit(); ST.sync.onboarded = Date.now(); touch('commit', 'sync'); });
   });
@@ -174,11 +176,13 @@ async function section(name, fn) {
   // ================================================================ 2. settings page: every option, saved or waiting as it should
   await section('settings', async () => {
     const p = await ctx.newPage(); await p.goto(EXTURL + 'options.html'); await sleep(500);
+    check('settings', 'the sticky Save bar starts hidden until something changes, and no shield-allow list is on the page',
+      await p.locator('#saveBar').isHidden() && await p.locator('#shieldAllowAdd, #shieldAllowChips').count() === 0);
     const save = async () => { await p.click('#save'); await sleep(500); return p.locator('#saveNote').innerText(); };
     // stricter: all at once, with live preview before Save
     await p.click('#strictness button[data-v=strict]'); await p.fill('#plan', 'drink water');
     const preview1 = await p.locator('#saveNote').innerText();
-    check('settings', 'before Save, the note previews what will change and says it applies on Save', /Applies on Save/.test(preview1) && /Standard.*→.*Strict/.test(preview1), preview1);
+    check('settings', 'before Save, the sticky bar appears and previews what will change on Save', !(await p.locator('#saveBar').isHidden()) && /Applies on Save/.test(preview1) && /Standard.*→.*Strict/.test(preview1), preview1);
     let note = await save(), st = await settings();
     const strict = { limitMin: 3, strictness: 'strict', snoozeMin: 3, overridesPerHour: 1, budgetMin: 15, cooloffMin: 10, plan: 'drink water', askIntent: true, askQuestions: true, youtubeHint: true, shieldAdult: true };
     let bad = Object.keys(strict).filter((k) => st.s[k] !== strict[k]);
@@ -223,6 +227,12 @@ async function section(name, fn) {
     await p.locator('#blockChips span.pending', { hasText: 'audit.com' }).locator('button').click(); await sleep(400); st = await settings();
     check('settings', 'clicking × on a waiting chip cancels the removal and keeps the site on the list', !st.pending.blockList && st.s.blockList.includes('audit.com') && /stays on the list/.test(await p.locator('#blockNote').innerText()));
     await p.locator('#blockChips span', { hasText: 'audit.com' }).locator('button').click(); await sleep(400);
+    // work sites: blocked/streaming/adult sites refused, adding waits out cooling-off, removing is instant
+    await p.fill('#workAdd', 'netflix.com'); await p.click('#workAddBtn'); await sleep(300);
+    check('settings', 'streaming/blocked/adult sites are refused on Work sites', /aren’t eligible/.test(await p.locator('#workNote').innerText()));
+    await p.fill('#workAdd', 'linkedin.com'); await p.click('#workAddBtn'); await sleep(400); st = await settings();
+    check('settings', 'adding a work site waits out the cooling-off', !!st.pending.workSites && !st.s.workSites.includes('linkedin.com') && /activates at/.test(await p.locator('#workNote').innerText()));
+    await p.locator('#workChips span.pending', { hasText: 'linkedin.com' }).locator('button').click(); await sleep(300);
     // forgetting sites it learned
     await S(() => { ST.learner.personal.site['drift-audit.com'] = 1.2; ST.learner.personal.site['fine-audit.com'] = -1; touch('learner'); });
     await p.reload(); await sleep(500);
@@ -262,7 +272,7 @@ async function section(name, fn) {
     await S(() => { ST.learner.personal.site['x-audit.com'] = 1; touch('learner'); ST.meter.overrides = [Date.now()]; touch('meter'); });
     await p.click('#resetLearning'); await sleep(500);
     check('settings', 'Reset what it learned waits out the cooling-off (it forgets every site you drift on) and says when', await S(() => !!ST.commit.pending.reset && 'x-audit.com' in ST.learner.personal.site) &&
-      /forgets everything at/.test(await p.locator('#saveNote').innerText()), await p.locator('#saveNote').innerText());
+      /forgets everything at/.test(await p.locator('#resetNote').innerText()), await p.locator('#resetNote').innerText());
     await S(() => run((s) => { tickCommit(s, Date.now() + 61 * 60000); touch('commit'); }));
     check('settings', 'after the cooling-off the reset happens, and settings stay', await S(() => !Object.keys(ST.learner.personal.site).length && ST.commit.settings.limitMin === 8 && !ST.commit.pending.reset));
     await S(() => { ST.learner.personal.site['y-audit.com'] = 1; touch('learner'); });
@@ -342,6 +352,7 @@ async function section(name, fn) {
       np = ctx.waitForEvent('page'); await pop.click('#lockLink'); q = await np.catch(() => null);
       check('popup', 'Lock button opens the Lock card in Settings', q && /options\.html#lockCard/.test(q.url())); if (q) await q.close();
     }
+    await S(() => { delete ST.learner.personal.site['127.0.0.1']; delete ST.learner.personal.nSite['127.0.0.1']; touch('learner'); });
     await pop.close(); await f.p.close();
   });
 
@@ -387,7 +398,7 @@ async function section(name, fn) {
         if (/[{}]|undefined|NaN/.test(r.text)) issues.push('placeholder text');
         if (r.primary !== wantPrimary) issues.push('primary ' + r.primary);
         if (r.dim !== (level >= 2)) issues.push('dim ' + r.dim);
-        if (!r.ack || !r.keep || !r.wrong) issues.push('missing buttons');
+        if ((kind === 'intent' ? r.ack : !r.ack) || !r.keep || !r.wrong) issues.push('missing/extra buttons');
         if (r.typed !== (level === 3) || (level === 3 && r.why !== 4)) issues.push('typed box ' + r.typed + '/' + r.why);
         if (kind === 'intent' && r.chips !== 3) issues.push('intent chips ' + r.chips);
         if (kind === 'breath' && !r.breath) issues.push('no breath');
@@ -452,10 +463,14 @@ async function section(name, fn) {
     const ks = await S(() => ({ o: ST.meter.overrides.length, snooze: ST.meter.snoozeUntil > Date.now() }));
     check('nudge buttons', '"Keep going" counts down, then snoozes and spends one Keep going', k0.d && /\(\d+s\)/.test(k0.t) && (await pendOf(f.nid)).action === 'keep' && ks.o === 1 && ks.snooze, { k0, ks });
     await f.p.close();
-    // keep going when none is left
-    f = await nudge(PRIM('close', { overridesLeft: 0 }));
-    const k2 = await btn(f, '[data-action=keep]').evaluate((b) => ({ d: b.disabled, t: b.textContent }));
-    check('nudge buttons', 'with no Keep going left the button is off and says so', k2.d && /No .Keep going. left/.test(k2.t), k2);
+    // keep going when none is left: button and typed box are omitted, replaced by "back at HH:MM"
+    f = await nudge(PRIM('close', { level: 3, typed: true, overridesLeft: 0 }));
+    const k2 = await f.p.evaluate(() => {
+      const r = document.querySelector('driftguard-ui').shadowRoot;
+      const nk = r.querySelector('[data-no-keep]');
+      return { keep: !!r.querySelector('[data-action=keep]'), typed: !!r.querySelector('input.reason'), text: nk ? nk.textContent : '' };
+    });
+    check('nudge buttons', 'with no Keep going left, disabled button/box are replaced by "back at HH:MM"', !k2.keep && !k2.typed && /No more “Keep going” this hour, back at \d/.test(k2.text), k2);
     await f.p.close();
     // keep going the page thinks is left, but the background knows is not
     f = await nudge(PRIM('close'));
@@ -651,12 +666,13 @@ async function section(name, fn) {
   await section('cards', async () => {
     const f = await feed(12);
     const ui = (s) => f.p.locator('driftguard-ui ' + s).first();
-    for (const [sel, want] of [['[data-intent=task]', ['task', null]], ['[data-intent=break10]', ['break', 10]], ['[data-intent=browse]', ['browse', null]]]) {
+    for (const [sel, breaks, want] of [['[data-intent=task]', [5], ['task', null]], ['[data-intent=break5]', [5, 10, 15], ['break', 5]], ['[data-intent=break10]', [10], ['break', 10]], ['[data-intent=browse]', [5], ['browse', null]]]) {
       await reset();
-      await S((i) => sendTab(i, { type: 'intentAsk', breaks: [5, 10, 15] }), f.id); await sleep(400);
+      await S((o) => sendTab(o.i, { type: 'intentAsk', breaks: o.b }), { i: f.id, b: breaks }); await sleep(400);
+      const chipCount = await f.p.locator('driftguard-ui .bar [data-intent]').count();
       await ui(sel).click(); await sleep(500);
       const c = (await calls()).find((x) => x[0] === 'intent');
-      check('cards', 'intent bar "' + sel + '" saves that intent and closes the bar', c && c[1] === want[0] && c[2] === want[1] && await hasUI(f.p, '.bar') === 0, c);
+      check('cards', 'intent bar "' + sel + '" offers 3 choices (1 break chip, no work buttons), saves intent, and closes', chipCount === 3 && c && c[1] === want[0] && c[2] === want[1] && await hasUI(f.p, '.bar') === 0, { chipCount, c });
     }
     // one tap on "5 min": a few words, gone in a few seconds
     await reset(); await S((i) => sendTab(i, { type: 'intentAsk', breaks: [5, 10, 15] }), f.id); await sleep(400);
@@ -732,6 +748,42 @@ async function section(name, fn) {
     st = await settings();
     check(A, 'the setup page opened again later sends stepping-back choices through the cooling-off', st.s.strictness === 'strict' && st.s.limitMin === 3 && !!st.pending.strictness && /waits? out your cooling-off/.test(await ob.locator('main').innerText()), st);
     await ob.close(); await p.close();
+    // 4 AM day boundary, 1 AM upgrade migration, and 12h closure escalation across 4 AM
+    const v15 = await S(async () => {
+      const jan15_0359 = new Date(2026, 0, 15, 3, 59, 0).getTime(), jan15_0400 = new Date(2026, 0, 15, 4, 0, 0).getTime();
+      const kBefore = U.dayKey(jan15_0359), kAfter = U.dayKey(jan15_0400);
+      // simulate upgrading from v1.4 at 1:30 AM after midnight archive already happened
+      const jan15_0130 = new Date(2026, 0, 15, 1, 30, 0).getTime();
+      const fake = {
+        sync: { day4amMigrated: false, reportedDay: '2026-01-14' },
+        meter: { day: Object.assign(MT.newDay('2026-01-15'), { driftSec: 120 }), wrongDay: { 'x.com': { day: '2026-01-15', n: 1 } }, soft: { 'x.com': '2026-01-15' }, ease: '2026-01-15', pushes: [] },
+        commit: K.newCommit(),
+        learner: L.newLearner(),
+        hist: [{ key: '2026-01-14', driftMin: 10, focusMin: 5, breakMin: 0, nudges: 2, stops: 1, rests: 0, budget: 30, sites: {} }]
+      };
+      migrateDay4AM(fake, jan15_0130);
+      // closure escalation across 04:00 within 12 hours: 10 -> 20 -> 30 min
+      const m = MT.newMeter(), cfg = K.PRESETS.standard;
+      self.__quiet = false;
+      let r1, r2, r3;
+      try {
+        const pushRest = (site, ts) => {
+          m.sh[site] = Object.assign(PO.newSiteHist(), { left: ts - 5 * U.MIN, backs: [ts - 10 * U.MIN, ts - 2 * U.MIN] });
+          m.meter = cfg.limitMin * 60;
+          m.wins = [1, 2, 3].map((k) => ({ ts: ts - k * 5000, host: site, site, raw: { itemsSeen: 1, itemsInView: 5, mediaShare: 0.7, textShare: 0.05 }, active: true, videoSecs: 0, items: 5, urls: 0, px: 400 }));
+          const o = MT.push(m, { ts, site, host: site, dur: 5, activeSecs: 5, scrollPx: 400, scrollEvents: 4, itemsSeen: 5, itemsInView: 5, mediaShare: 0.7, textShare: 0.05, shapeSamples: 5 },
+            { settings: cfg, score: (ff) => M.score(ff, { site, prior: 0.8 }, M.SEED) });
+          return o.block && o.block.minutes;
+        };
+        r1 = pushRest('a.com', new Date(2026, 0, 15, 2, 0, 0).getTime());
+        r2 = pushRest('b.com', new Date(2026, 0, 15, 3, 30, 0).getTime());
+        r3 = pushRest('c.com', new Date(2026, 0, 15, 4, 30, 0).getTime());
+      } finally { self.__quiet = true; }
+      return { kBefore, kAfter, migDay: fake.meter.day.key, migDrift: fake.meter.day.driftSec, migHist: fake.hist.length, migRep: fake.sync.reportedDay, rests: [r1, r2, r3] };
+    });
+    check(A, 'day rolls over at 4 AM local time, 1 AM upgrade merges prior evening without double-counting, and closures escalate across 4 AM (10→20→30m)',
+      v15.kBefore === '2026-01-14' && v15.kAfter === '2026-01-15' && v15.migDay === '2026-01-14' && v15.migDrift === 720 && v15.migHist === 0 && v15.migRep === '2026-01-13' &&
+      v15.rests[0] === 10 && v15.rests[1] === 20 && v15.rests[2] === 30, v15);
     await S(() => run((s) => { s.commit.pending = {}; s.meter.nudges = []; Object.assign(s.commit.settings, { limitMin: 20, strictness: 'standard', plan: 'stand up and open my notes', blockList: [] }); touch('commit', 'meter'); }));
   });
 
@@ -823,20 +875,50 @@ async function section(name, fn) {
     check(A, 'pausing 10x Blocker does not unblur it', allBlur(await filters(a.p, 'img')) && await hasUI(a.p, '.shield .card') === 1);
     await pp.evaluate(() => new Promise((r) => chrome.runtime.sendMessage({ type: 'resume' }, r))); await pp.close();
     await ui('[data-shield=tuck]').click(); await sleep(300);
-    check(A, '× tucks the card away; the pictures stay blurred', await hasUI(a.p, '.shield') === 0 && allBlur(await filters(a.p, 'img')));
+    check(A, '× tucks the card into a small "Pictures blurred" pill; the pictures stay blurred',
+      await hasUI(a.p, '.shield') === 0 && await hasUI(a.p, '.shield-pill') === 1 && allBlur(await filters(a.p, 'img')));
+    await a.p.locator('driftguard-ui [data-shield=untuck]').click(); await sleep(250);
+    check(A, 'clicking the pill brings the card back, and hard RTA-5042 never offers "That\'s wrong"',
+      await hasUI(a.p, '.shield .card') === 1 && await hasUI(a.p, '.shield-pill') === 0 && await hasUI(a.p, '.shield [data-shield=wrong]') === 0);
     await a.p.reload(); await sleep(1500);
     await a.p.locator('driftguard-ui .shield [data-shield=close]').first().click();
     check(A, '"Close this tab" on the card closes it', await gone(a.p));
-    // a plainly adult name: blurred from the first frame
-    const b = await ctx.newPage();
-    await b.goto('https://porn.audit-shield.com:' + WEB + '/feed.html', { waitUntil: 'domcontentloaded' });
-    const early = await b.evaluate(() => getComputedStyle(document.querySelector('img')).filter);
-    check(A, 'a site whose name is plainly adult is blurred from the first frame (no flash)', /blur/.test(early), early);
-    await b.close();
-    // posts an ordinary site marks NSFW
+    // soft rating-tag false alarm (rating="adult", not RTA): "That's wrong" once per day teaches the local learner on day 2
+    const sa = await openPage('https://www.shield-audit.com:' + WEB + '/soft-adult.html'); await sleep(900);
+    const sui = (s) => sa.p.locator('driftguard-ui .shield ' + s).first();
+    check(A, 'soft-rated site blurs pictures and offers "That\'s wrong" once per day',
+      allBlur(await filters(sa.p, 'img')) && await hasUI(sa.p, '.shield [data-shield=wrong]') === 1);
+    await sui('[data-shield=wrong]').click(); await sleep(400);
+    check(A, 'first day "That\'s wrong" records day 1 and hides the button for today while keeping blur on',
+      await hasUI(sa.p, '.shield [data-shield=wrong]') === 0 && allBlur(await filters(sa.p, 'img')));
+    await S((i) => run(async (s) => {
+      s.learner.personal.shieldWrong['shield-audit.com'] = [U.shiftKey(U.dayKey(Date.now()), -1)];
+      touch('learner');
+      const tab = await chrome.tabs.get(i);
+      await sendTab(i, { type: 'shield', cfg: shieldCfg(s, 'www.shield-audit.com', tab), info: await shieldInfo(s, tab, Date.now()) });
+    }), sa.id);
+    await sleep(400);
+    await sui('[data-shield=wrong]').click(); await sleep(500);
+    check(A, 'second separate day "That\'s wrong" teaches the local learner and lifts the soft-tag blur',
+      noneBlur(await filters(sa.p, 'img')) && await hasUI(sa.p, '.shield') === 0 && await S(() => L.shieldLearned(ST.learner).includes('shield-audit.com')));
+    await S(() => run((s) => { L.clearShieldWrong(s.learner, 'shield-audit.com'); touch('learner'); }));
+    await sa.p.close();
+    // a plainly adult name: blurred from the first frame, and never offers "That's wrong"
+    const b = await openPage('https://porn.audit-shield.com:' + WEB + '/feed.html');
+    const early = await b.p.evaluate(() => getComputedStyle(document.querySelector('img')).filter);
+    check(A, 'a site whose name is plainly adult is blurred from the first frame and never offers "That\'s wrong"',
+      /blur/.test(early) && await hasUI(b.p, '.shield [data-shield=wrong]') === 0, early);
+    await b.p.close();
+    // posts an ordinary site marks NSFW: 1.5s press-and-hold reveal spends shared "Keep going" + free time
     const n = await openPage('https://127.0.0.1:' + WEB + '/nsfw.html'); await sleep(600);
     const nf = await n.p.evaluate(() => ['plainImg', 'marked1', 'marked2', 'notMarked'].map((id) => getComputedStyle(document.getElementById(id)).filter));
     check(A, 'on an ordinary site only the posts it marks NSFW are blurred, not the rest, and no card', !/blur/.test(nf[0]) && /blur/.test(nf[1]) && /blur/.test(nf[2]) && !/blur/.test(nf[3]) && await hasUI(n.p, '.shield') === 0, nf);
+    const f0 = await S(() => { ST.meter.overrides = []; touch('meter'); return K.freeLeft(ST.commit, Date.now()); });
+    const mb = await n.p.locator('#marked1').boundingBox();
+    await n.p.mouse.move(mb.x + 20, mb.y + 20); await n.p.mouse.down(); await sleep(1650); await n.p.mouse.up(); await sleep(350);
+    const rev = await S((before) => ({ ov: ST.meter.overrides.length, spent: before - K.freeLeft(ST.commit, Date.now()) }), f0);
+    const unblurred = await n.p.evaluate(() => !/blur/.test(getComputedStyle(document.getElementById('marked1')).filter));
+    check(A, '1.5s press-and-hold reveals a marked NSFW post and spends one shared "Keep going" + 1 min of free time', unblurred && rev.ov === 1 && rev.spent >= 1, { unblurred, rev });
     await n.p.close();
     // the popup's one tap
     const q = await openPage('https://www.pics-audit.com:' + WEB + '/feed.html'); await sleep(500);
@@ -1325,7 +1407,8 @@ async function section(name, fn) {
     await S((o) => self.__deliver(o.tab, o.n), { tab: f2.id, n: N }); await sleep(400);
     await f2.p.locator('driftguard-ui [data-action=wrong]').click(); await sleep(500);
     const card = await f2.p.locator('driftguard-ui .ask.wrongnote').innerText().catch(() => '');
-    check(A, 'with a server: what it did, and "Tell us what it got wrong", in a corner card', /Quiet here for 10 minutes/.test(card) && /Tell us what it got wrong/.test(card), card);
+    check(A, 'with a server: what it did, and "Tell us what it got wrong", in a corner card (no work-pass button)',
+      /Quiet here for 10 minutes/.test(card) && /Tell us what it got wrong/.test(card) && await f2.p.locator('driftguard-ui [data-wrong=work]').count() === 0, card);
     check(A, '...and no box to type in on the website itself', await f2.p.locator('driftguard-ui .wrongnote textarea, driftguard-ui .wrongnote input').count() === 0);
     if (OUT) await f2.p.screenshot({ path: path.join(OUT, 'wrong-card.png') });
     const [win] = await Promise.all([ctx.waitForEvent('page'), f2.p.locator('driftguard-ui [data-wrong=tell]').click()]);
@@ -1347,7 +1430,7 @@ async function section(name, fn) {
     await fs1.p.locator('driftguard-ui [data-wrong=site]').click(); await sleep(900);
     const named = await adminFeedback();
     check(A, '"Send this site\'s name" sends that one site, and says so', !!named && (named.items || []).some((x) => /^That’s wrong on \S+$/.test(x.text)) && /Sent/.test(await toastOf(fs1.p)), named && (named.items || []).slice(-2));
-    const use = await S(async (u) => { const today = U.dayKey(Date.now()), y = U.dayKey(Date.now() - U.DAY); ST.stats.usage[y] = ST.stats.usage[today]; ST.sync.reportedDay = ''; ST.sync.pending = null; ST.sync.retryAt = 0;
+    const use = await S(async (u) => { const today = U.dayKey(Date.now()), y = U.shiftKey(today, -1); ST.stats.usage[y] = ST.stats.usage[today]; ST.sync.reportedDay = ''; ST.sync.pending = null; ST.sync.retryAt = 0;
       await syncTick(ST, Date.now(), true); const last = ST.outbox[ST.outbox.length - 1]; return { c: last.payload.c, a: last.payload.a, status: last.status, raw: JSON.stringify(last.payload) }; }, LSURL);
     check(A, 'the daily report carries the counts of nudges called wrong, with no site in it', use.status === 200 && use.c.some((r) => r[4] >= 1) && !/127\.0\.0\.1|localhost|audit/.test(use.raw), use);
     const inbox = await new Promise((resolve) => http.get({ host: '127.0.0.1', port: LS, path: '/v1/admin/usage', headers: { Authorization: 'Bearer ' + TOKEN } }, (r) => { let b = ''; r.on('data', (d) => { b += d; }); r.on('end', () => { try { resolve(JSON.parse(b)); } catch (e) { resolve(null); } }); }).on('error', () => resolve(null)));
@@ -1464,10 +1547,10 @@ async function section(name, fn) {
     await S((i) => { askFor.delete(i); return sendTab(i, { type: 'ask' }); }, f.id); await sleep(400);
     await ui(f.p, '[data-ask=yes]').click(); await sleep(600);
     check(A, 'a too-late answer gets no "Thanks, it learns from that"', !(await f.p.locator('driftguard-ui .toast').count()) && !(await calls()).some((c) => c[0] === 'learn'));
-    // "One specific thing" gets a short acknowledgement
-    await S((i) => sendTab(i, { type: 'intentAsk', breaks: [5, 10, 15] }), f.id); await sleep(400);
+    // "One specific thing" gets an honest acknowledgement
+    await S((i) => sendTab(i, { type: 'intentAsk', breaks: [5] }), f.id); await sleep(400);
     await ui(f.p, '[data-intent=task]').click(); await sleep(600);
-    check(A, '"One specific thing" gets a short acknowledgement', /^Got it\.$/.test(await f.p.locator('driftguard-ui .toast').last().innerText().catch(() => '')));
+    check(A, '"One specific thing" says nudges come sooner if it turns into a feed', /^Got it — nudges come sooner if this turns into a feed\.$/.test(await f.p.locator('driftguard-ui .toast').last().innerText().catch(() => '')));
     await f.p.close();
     // the popup's "I'm drifting" in the first seconds on a page
     f = await feed(0); await S((i) => snaps.delete(i), f.id);

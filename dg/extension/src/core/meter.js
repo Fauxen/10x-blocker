@@ -37,7 +37,7 @@
 
   function newDay(key) { return { key, driftSec: 0, focusSec: 0, breakSec: 0, nudges: 0, stops: 0, rests: 0, sites: {} }; }
   function newMeter() {
-    return { wins: [], meter: 0, lastTs: 0, nudges: [], overrides: [], markedReveals: [], falseShield: [], snoozeUntil: 0, acks: {}, wrongs: {}, quietUntil: {},
+    return { wins: [], meter: 0, lastTs: 0, nudges: [], overrides: [], restTimes: [], snoozeUntil: 0, acks: {}, wrongs: {}, quietUntil: {},
       sess: {}, day: newDay(''), sh: {}, watch: {}, rest: {}, breaks: [] };
   }
   function siteHist(S, site) {
@@ -67,26 +67,32 @@
   }
 
   function prune(S, ts) {
+    const curDay = U.dayKey(ts);
     S.nudges = S.nudges.filter((n) => n.ts > ts - U.HOUR);
     S.overrides = U.pruneTimes(S.overrides, ts - U.HOUR);
-    S.markedReveals = U.pruneTimes(S.markedReveals || [], ts - U.HOUR);
-    S.falseShield = U.pruneTimes(S.falseShield || [], ts - U.HOUR);
+    S.restTimes = U.pruneTimes(S.restTimes || [], ts - 12 * U.HOUR);
     for (const s of Object.keys(S.acks)) { S.acks[s] = U.pruneTimes(S.acks[s], ts - 10 * U.MIN); if (!S.acks[s].length) delete S.acks[s]; }
     for (const s of Object.keys(S.wrongs)) { S.wrongs[s] = U.pruneTimes(S.wrongs[s], ts - U.HOUR); if (!S.wrongs[s].length) delete S.wrongs[s]; }
     for (const s of Object.keys(S.sh || {})) {
       const h = S.sh[s];
       PO.pruneHist(h, ts);
       if (!h.tuned.length && !h.reflex.length && !h.backs.length && !h.rests.length && (!h.left || ts - h.left > 12 * U.HOUR) &&
-        (!h.shownAt || ts - h.shownAt > PO.T.habituatedHours * U.HOUR) && h.soft !== U.dayKey(ts)) delete S.sh[s];
+        (!h.shownAt || ts - h.shownAt > PO.T.habituatedHours * U.HOUR) && !(h.soft && h.soft >= curDay)) delete S.sh[s];
     }
     for (const s of Object.keys(S.rest || {})) if (S.rest[s].until <= ts) delete S.rest[s];
     for (const s of Object.keys(S.watch || {})) if (ts - S.watch[s].at > 2 * U.MIN) delete S.watch[s];
     for (const s of Object.keys(S.quietUntil || {})) if (S.quietUntil[s] <= ts) delete S.quietUntil[s];
-    for (const s of Object.keys(S.talkSites || {})) if (S.talkSites[s] <= ts) delete S.talkSites[s];
+    for (const s of Object.keys(S.talkSites || {})) if (ts >= S.talkSites[s]) delete S.talkSites[s];
     for (const s of Object.keys(S.sess || {})) if (ts - S.sess[s].last > SESSION_GAP * 1000) delete S.sess[s];
     S.breaks = U.pruneTimes(S.breaks, ts - U.HOUR);
   }
   const overridesLeft = (S, st) => Math.max(0, st.overridesPerHour - S.overrides.length);
+  function nextOverrideAt(S, st, ts) {
+    prune(S, ts);
+    if (overridesLeft(S, st) > 0) return 0;
+    const idx = Math.max(0, S.overrides.length - st.overridesPerHour);
+    return (S.overrides[idx] || ts) + U.HOUR;
+  }
   // A closed site opened early with "Keep going" is open only for that long; then the rest of its closed time resumes.
   // (It used to be deleted outright, so one "Keep going" cancelled a 30-minute closure.)
   function resting(S, site, ts) { const r = S.rest && S.rest[site]; return r && r.until > ts && !(r.openUntil > ts) ? r : null; }
@@ -138,7 +144,7 @@
     S.lastTs = newest;
 
     const key = U.dayKey(ts);
-    if (S.day.key !== key) S.day = newDay(key);
+    if (!S.day.key || key > S.day.key) S.day = newDay(key);
     const site = rec.site || rec.host || '';
     const limitSec = st.limitMin * 60;
     const onBreak = ctx.intent && ctx.intent.kind === 'break';
@@ -195,7 +201,7 @@
       if (onBreak && active) S.day.breakSec += dt;
     } else if (drifting) {
       const overBudget = (S.day.driftSec + (oth.driftSec || 0)) / 60 >= st.budgetMin;
-      const mult = (ctx.intent && ctx.intent.kind === 'task' ? 2 : 1) * (overBudget ? 1.5 : 1);
+      const mult = (ctx.intent && ctx.intent.kind === 'task' && !ctx.workMode ? 2 : 1) * (overBudget ? 1.5 : 1);
       S.meter = Math.min(S.meter + dt * mult, limitSec * 1.5);
       S.day.driftSec += dt;
       const ds = other ? other.site : site;
@@ -222,11 +228,13 @@
       const hh = S.sh[site];
       const c = PO.contextOf(hh, own.length ? own : mine, ts);
       const ease = easing(S, ts);
+      const restsRecent = Math.max((S.restTimes || []).length, (S.day.rests || 0) + (oth.rests || 0));
       const pl = PO.plan({ level, typed: level === 3, breaks: (S.breaks || []).filter((t) => ts - t < U.HOUR).length, ease,
-        freeOut: !!ctx.freeOut, restsToday: (S.day.rests || 0) + (oth.rests || 0) }, c, hh, st, ts, key);
+        freeOut: !!ctx.freeOut, restsToday: restsRecent }, c, hh, st, ts, key);
       if (pl.rest) {
         const hr = siteHist(S, site);
         hr.rests.push(ts);
+        (S.restTimes = S.restTimes || []).push(ts);
         S.rest[site] = { until: ts + pl.rest * U.MIN, minutes: pl.rest, since: ts, why: pl.restWhy || '', tuneLimit: pl.tuneLimit, backLimit: pl.backLimit };
         S.day.rests = (S.day.rests || 0) + 1;
         S.meter = 0;
@@ -242,6 +250,7 @@
         ackCountdown: st.useWaits && lv >= 2 && acks > 0 && !pl.soften ? WAITS[Math.min(acks - 1, 3)] : 0,
         allowAck: pl.allowAck,
         overridesLeft: overridesLeft(S, st),
+        nextOverrideAt: nextOverrideAt(S, st, ts),
         typed: lv === 3 || pl.typed,
         mins: Math.max(1, Math.round(se.driftSec / 60)),
         scrollPx: Math.round(se.scrollPx),
@@ -284,7 +293,7 @@
         const w = (S.wrongs[site] = S.wrongs[site] || []);
         w.push(ts);
         const wd = S.wrongDay || (S.wrongDay = {}), day = U.dayKey(ts);
-        wd[site] = wd[site] && wd[site].day === day ? { day, n: wd[site].n + 1 } : { day, n: 1 };
+        wd[site] = wd[site] && wd[site].day >= day ? { day: wd[site].day, n: wd[site].n + 1 } : { day, n: 1 };
         // always learned from (by the caller); it buys quiet only while a "Keep going" is left (rule-wrong), and only
         // with free time left. Without either it works like "Got it": the meter goes to half, and if the feed scrolling
         // goes on, that is a tune-out. Only the first tap within the hour on a site buys quiet (10 minutes); a second
@@ -325,20 +334,20 @@
   function markShown(S, site, kind, ts) { const h = siteHist(S, site); h.lastKind = kind; h.shownAt = ts || h.shownAt || 0; }
   // A nudge that is ignored while the feed scrolling goes on is a tune-out too, not only one dismissed with "Got it".
   function watchNudge(S, site, pid, ts) { if (!S.watch) S.watch = {}; S.watch[site] = { at: ts, n: 0, vn: 0, pid: pid || null, acked: false }; }
-  function markSoft(S, site, ts) { siteHist(S, site).soft = U.dayKey(ts); }
-  // Pushback against 10x Blocker as a whole: pausing or loosening a rule right after a nudge, or "That's wrong". The
-  // second one in a day starts easing off until midnight (rule-ease). Returns true when this one started it.
+  function markSoft(S, site, ts) { const h = siteHist(S, site), d = U.dayKey(ts); if (!h.soft || d > h.soft) h.soft = d; }
+  // Pushback against 10x Blocker as a whole: pausing or loosening a rule right after a nudge. The
+  // second one in a day starts easing off until 4 AM (rule-ease). Returns true when this one started it.
   // At most 2 easing days in any 7: being annoyed is real, but a soft day cannot become every day.
   const EASE_DAYS_PER_WEEK = 2;
   function notePushback(S, ts) {
     const key = U.dayKey(ts);
-    S.pushes = (S.pushes || []).filter((t) => U.dayKey(t) === key);
+    S.pushes = (S.pushes || []).filter((t) => U.dayKey(t) >= key);
     S.pushes.push(ts);
     S.easeDays = (S.easeDays || []).filter((d) => ts - new Date(d + 'T12:00').getTime() < 7 * U.DAY);
-    if (S.ease !== key && S.pushes.length >= EASE_AFTER && S.easeDays.length < EASE_DAYS_PER_WEEK) { S.ease = key; S.easeDays.push(key); return true; }
+    if (!(S.ease && S.ease >= key) && S.pushes.length >= EASE_AFTER && S.easeDays.length < EASE_DAYS_PER_WEEK) { S.ease = key; S.easeDays.push(key); return true; }
     return false;
   }
-  function easing(S, ts) { return S.ease === U.dayKey(ts); }
+  function easing(S, ts) { return !!(S.ease && S.ease >= U.dayKey(ts)); }
   // How long a "Keep going" lasts: your setting, or 2 minutes once the day's free time is used up.
   function keepMinutes(st, info) { return info && info.freeOut ? 2 : st.snoozeMin; }
   // "Keep going anyway" on a closed site or a blocked one: spends a "Keep going" and opens it for that long. A closed
@@ -353,7 +362,7 @@
     return { ok: true, until: S.snoozeUntil, left: overridesLeft(S, st), minutes: mins };
   }
 
-  // "That's wrong" tapped twice on this site today: the nudges there stop offering it until midnight
-  function wrongHidden(S, site, ts) { const x = (S.wrongDay || {})[site]; return !!x && x.day === U.dayKey(ts) && x.n >= 2; }
-  return { ROLL_SECS, NOW_SECS, WAITS, TALK_HOLD, EASE_AFTER, EASE_DAYS_PER_WEEK, notePushback, easing, keepMinutes, newMeter, newDay, siteHist, rawOf, features, push, applyAction, markLeft, markShown, watchNudge, markSoft, liftBlock, resting, overridesLeft, wrongHidden };
+  // "That's wrong" tapped twice on this site today: the nudges there stop offering it until 4 AM
+  function wrongHidden(S, site, ts) { const x = (S.wrongDay || {})[site]; return !!x && x.day >= U.dayKey(ts) && x.n >= 2; }
+  return { ROLL_SECS, NOW_SECS, WAITS, TALK_HOLD, EASE_AFTER, EASE_DAYS_PER_WEEK, notePushback, easing, keepMinutes, newMeter, newDay, siteHist, rawOf, features, push, applyAction, markLeft, markShown, watchNudge, markSoft, liftBlock, resting, overridesLeft, nextOverrideAt, wrongHidden };
 });

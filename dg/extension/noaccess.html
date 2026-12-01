@@ -16,17 +16,20 @@
   <p class="lead">Its access to this site was taken away, so 10x Blocker treats it like a closed site. Give the access back to use it again.</p>
   <div class="ways">
     <button class="primary big" id="back" hidden></button>
-    <button class="big" id="close">Close this tab</button>
+    <button class="primary big" id="close">Close this tab</button>
   </div>
   <section class="card">
     <h2>Use it again</h2>
     <p><button class="btn" id="grant">Give 10x Blocker its access back</button></p>
     <p class="small muted">Chrome asks you to confirm. You can also set “Site access” to “On all sites” on <button class="linkbtn" id="extPage" type="button">the extensions page</button>.</p>
-    <h3>Or open it for a few minutes</h3>
-    <div class="row">
-      <input type="text" id="typed" autocomplete="off" spellcheck="false" placeholder="Type: I choose to keep scrolling" aria-label="Type: I choose to keep scrolling">
-      <button class="ghost" id="keep">Open it</button>
+    <div id="keepBox">
+      <h3>Or open it for a few minutes</h3>
+      <div class="row">
+        <input type="text" id="typed" autocomplete="off" spellcheck="false" placeholder="Type: I choose to keep scrolling" aria-label="Type: I choose to keep scrolling">
+        <button class="ghost" id="keep">Open it</button>
+      </div>
     </div>
+    <p class="small muted" id="noKeep" hidden></p>
   </section>
   <p class="note" id="note" aria-live="polite"></p>
   <p class="small muted">On other sites, taking access away is fine. 10x Blocker only does this on sites that tend to turn into a feed, and never on their messages.</p>

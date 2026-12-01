@@ -10,15 +10,26 @@ const host = origin ? new URL(origin).hostname.replace(/^www\./, '') : '';
 $('site').textContent = host || 'this site';
 const note = (t) => { $('note').textContent = t || ''; };
 
+const fmtClock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 ask({ type: 'noaccess', choice: 'info', u }).then((r) => {
   if (!r || !r.ok) return;
   if (r.backTitle) {
     $('back').textContent = 'Back to “' + r.backTitle + '”';
     $('back').hidden = false;
     $('close').className = 'ghost big';
+  } else {
+    $('close').className = 'primary big';
   }
-  $('keep').textContent = r.overridesLeft ? 'Open it for ' + r.snoozeMin + ' min (uses a “Keep going”)' : 'No “Keep going” left this hour';
-  $('keep').disabled = !r.overridesLeft;
+  if (r.overridesLeft) {
+    $('keepBox').hidden = false;
+    $('noKeep').hidden = true;
+    $('keep').textContent = 'Open it for ' + r.snoozeMin + ' min (uses a “Keep going”)';
+    $('keep').disabled = false;
+  } else {
+    $('keepBox').hidden = true;
+    $('noKeep').textContent = 'No more “Keep going” this hour, back at ' + fmtClock(r.nextOverrideAt || (Date.now() + 3600000)) + '.';
+    $('noKeep').hidden = false;
+  }
   ($('back').hidden ? $('close') : $('back')).focus();
 });
 

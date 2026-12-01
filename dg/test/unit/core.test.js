@@ -1137,30 +1137,39 @@ test('meter: shared meter ignores non-drift other window within 7s and relapse s
   assert.equal(nextTick.block.backLimit, 2);
 });
 
-test('shield: YouTube og:restrictions:age="18+" and innocent queries do not blur; RTA, adult rating, adult hosts and searches do; shieldAllow only lifts soft meta tags', () => {
+test('shield: YouTube og:restrictions:age="18+" and innocent queries do not blur; RTA, adult rating, adult hosts and searches do; 2-day learner lifts only soft meta tags', () => {
   const SHD = require('../../extension/shield.js');
   // 1. YouTube /playlist emits <meta property="og:restrictions:age" content="18+"> on Data Warehousing tutorials — must NOT blur
   const ytMeta = SHD.classifyMetaTags([{ name: '', httpEquiv: '', property: 'og:restrictions:age', content: '18+' }]);
   assert.equal(ytMeta.rta, false);
   assert.equal(ytMeta.soft, false);
-  const ytDec = SHD.decideShield({ cfg: { adult: true, blurList: [], shieldAllow: [], offUntil: 0 }, hostname: 'www.youtube.com', now: 1e12, hardAdult: ytMeta.rta, softAdult: ytMeta.soft, adultSearch: false, unsafeSearch: false });
+  const ytDec = SHD.decideShield({ cfg: { adult: true, blurList: [], shieldLearned: [], offUntil: 0 }, hostname: 'www.youtube.com', now: 1e12, hardAdult: ytMeta.rta, softAdult: ytMeta.soft, adultSearch: false, unsafeSearch: false });
   assert.equal(ytDec.mode, 'marked', 'YouTube Data Warehousing playlist must not full-page blur');
 
-  // 2. RTA label is hard adult; plain rating="adult" is soft adult (eligible for shieldAllow, unlike RTA or adultHost)
+  // 2. RTA label is hard adult; plain rating="adult" is soft adult (eligible for 2-day learner, unlike RTA or adultHost)
   const rtaMeta = SHD.classifyMetaTags([{ name: 'rating', content: 'RTA-5042-1996-1400-1577-RTA' }]);
   assert.equal(rtaMeta.rta, true);
   const softMeta = SHD.classifyMetaTags([{ name: 'rating', content: 'adult' }]);
   assert.equal(softMeta.rta, false);
   assert.equal(softMeta.soft, true);
 
-  // Soft rating="adult" blurs by default, and shieldAllow lifts ONLY soft meta tags
-  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldAllow: [] }, hostname: 'artforum.example', now: 1e12, hardAdult: false, softAdult: true }).mode, 'all');
-  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldAllow: ['artforum.example'] }, hostname: 'sub.artforum.example', now: 1e12, hardAdult: false, softAdult: true }).mode, 'marked');
-  // shieldAllow NEVER overrides RTA, adultHost, blurList, or adultSearch
-  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldAllow: ['rta.example'] }, hostname: 'rta.example', now: 1e12, hardAdult: rtaMeta.rta, softAdult: false }).mode, 'all');
-  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldAllow: ['pornhub.com'] }, hostname: 'www.pornhub.com', now: 1e12, hardAdult: SHD.hostHasAdultToken('www.pornhub.com'), softAdult: false }).mode, 'all');
-  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: ['artforum.example'], shieldAllow: ['artforum.example'] }, hostname: 'artforum.example', now: 1e12, hardAdult: false, softAdult: true }).reason, 'listed');
-  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldAllow: ['google.com'] }, hostname: 'www.google.com', now: 1e12, hardAdult: false, softAdult: false, adultSearch: true }).reason, 'search');
+  // Soft rating="adult" blurs on day 1; after "That's wrong" on 2 different days, learner lifts ONLY soft meta tags
+  const lr = L.newLearner(), d1 = new Date(2026, 10, 10, 12, 0, 0).getTime(), d2 = new Date(2026, 10, 11, 12, 0, 0).getTime();
+  assert.equal(L.learnShieldWrong(lr, 'artforum.example', d1).learned, false);
+  assert.equal(L.learnShieldWrong(lr, 'artforum.example', d1 + 3600000).alreadyToday, true, 'once per day per site');
+  assert.deepEqual(L.shieldLearned(lr), []);
+  assert.equal(L.learnShieldWrong(lr, 'artforum.example', d2).learned, true);
+  assert.deepEqual(L.shieldLearned(lr), ['artforum.example']);
+
+  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldLearned: [] }, hostname: 'artforum.example', now: 1e12, hardAdult: false, softAdult: true }).mode, 'all');
+  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldLearned: L.shieldLearned(lr) }, hostname: 'sub.artforum.example', now: 1e12, hardAdult: false, softAdult: true }).mode, 'marked');
+  // shieldLearned NEVER overrides RTA, adultHost, blurList, or adultSearch, and clearShieldWrong reverses it
+  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldLearned: ['rta.example'] }, hostname: 'rta.example', now: 1e12, hardAdult: rtaMeta.rta, softAdult: false }).mode, 'all');
+  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldLearned: ['pornhub.com'] }, hostname: 'www.pornhub.com', now: 1e12, hardAdult: SHD.hostHasAdultToken('www.pornhub.com'), softAdult: false }).mode, 'all');
+  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: ['artforum.example'], shieldLearned: ['artforum.example'] }, hostname: 'artforum.example', now: 1e12, hardAdult: false, softAdult: true }).reason, 'listed');
+  assert.equal(SHD.decideShield({ cfg: { adult: true, blurList: [], shieldLearned: ['google.com'] }, hostname: 'www.google.com', now: 1e12, hardAdult: false, softAdult: false, adultSearch: true }).reason, 'search');
+  L.clearShieldWrong(lr, 'artforum.example');
+  assert.deepEqual(L.shieldLearned(lr), []);
 
   // 3. Host tokens & query false-positive / true-positive matrix
   assert.equal(SHD.hostHasAdultToken('sexton.edu'), false, 'sex removed from host token false-positives');
@@ -1207,18 +1216,12 @@ test('shield: YouTube og:restrictions:age="18+" and innocent queries do not blur
   assert.deepEqual([...SHD.TOKENS].sort(), bgToks, 'shield.js TOKENS and background.js ADULT_HOST_TOKENS must stay identical');
   const bgSub = bgSrc.match(/const ADULT_SUBSTR = (\/[^;]+\/);/)[1];
   assert.equal(String(SHD.ADULT_SUBSTR), bgSub, 'shield.js and background.js ADULT_SUBSTR must stay identical');
-
-  // 5. falseOffUntil lifts soft adult and weak/refused searches, NEVER hard adult, blurList, or strong adult search
-  const fCfg = { adult: true, blurList: ['listed.example'], shieldAllow: [], offUntil: 0, falseOffUntil: 2000 };
-  assert.deepEqual(SHD.decideShield({ cfg: fCfg, hostname: 'blog.example', now: 1000, softAdult: true }), { mode: 'marked', reason: '' });
-  assert.deepEqual(SHD.decideShield({ cfg: fCfg, hostname: 'google.com', now: 1000, adultSearch: true, searchKind: 'weak' }), { mode: 'marked', reason: '' });
-  assert.deepEqual(SHD.decideShield({ cfg: fCfg, hostname: 'google.com', now: 1000, adultSearch: true, searchKind: 'strong' }), { mode: 'all', reason: 'search' });
-  assert.deepEqual(SHD.decideShield({ cfg: fCfg, hostname: 'pornhub.com', now: 1000, hardAdult: true }), { mode: 'all', reason: 'adult' });
-  assert.deepEqual(SHD.decideShield({ cfg: fCfg, hostname: 'listed.example', now: 1000 }), { mode: 'all', reason: 'listed' });
 });
 
-test('commit & learner: workSites and shieldAllow wait out cooling-off on add, remove/cancel at once, cap at max, and unknown focused drops in one tap without poisoning feeds', () => {
+test('commit & learner: workSites wait out cooling-off on add, remove/cancel at once, cap at max, skip 2x task multiplier, and unknown focused drops in one tap without poisoning feeds', () => {
   const t0 = 1e12, C = K.newCommit();
+  assert.equal('shieldAllow' in K.SPEC, false, 'shieldAllow side-list removed');
+  assert.equal(K.clampSettings({ shieldAllow: ['foo.com'], strictness: 'strict' }).shieldAllow, undefined, 'legacy shieldAllow dropped on load');
   // Adding a workSite waits 10 min when calm; removing is instant; cancelling pending is instant
   const r1 = K.propose(C, { workSites: ['youtube.com', 'pinterest.com'] }, t0, { hot: false });
   assert.deepEqual(C.settings.workSites, []);
@@ -1246,18 +1249,11 @@ test('commit & learner: workSites and shieldAllow wait out cooling-off on add, r
   assert.deepEqual(C.settings.workSites, ['youtube.com']);
   assert.equal(C.pending.workSites.add.length, 3);
 
-  // startWork: 45 min, max 3 per site per day AND max 5 total per day across all sites, no free time spent
-  const freeBefore = K.freeLeft(C, t0);
-  assert.equal(K.startWork(C, 'pinterest.com', t0).ok, true);
-  assert.equal(K.intentOf(C, 'pinterest.com', t0 + 1000).kind, 'work');
-  assert.equal(K.intentOf(C, 'pinterest.com', t0 + 1000).mins, 45);
-  assert.equal(K.startWork(C, 'pinterest.com', t0 + 2000).ok, true);
-  assert.equal(K.startWork(C, 'pinterest.com', t0 + 3000).ok, true);
-  assert.equal(K.startWork(C, 'pinterest.com', t0 + 4000).reason, 'siteCap');
-  assert.equal(K.startWork(C, 'reddit.com', t0 + 5000).ok, true);
-  assert.equal(K.startWork(C, 'reddit.com', t0 + 6000).ok, true);
-  assert.equal(K.startWork(C, 'x.com', t0 + 7000).reason, 'dayCap', 'global cap 5/day prevents multi-site loophole');
-  assert.equal(K.freeLeft(C, t0 + 7000), freeBefore, 'work intent does not drain daily free-time budget');
+  // "One specific thing" (task) 2x meter multiplier is skipped on Settings workSites, while fast feed scrolling still fills at 1x
+  const wm = MT.newMeter();
+  MT.push(wm, { ts: t0, dur: 5, host: 'www.reddit.com', site: 'reddit.com', itemsInView: 5, mediaShare: 0.7, textShare: 0.05, itemsSeen: 10, shapeSamples: 5, activeSecs: 5, scrollPx: 1500, scrollEvents: 10 },
+    { settings: K.PRESETS.standard, intent: { kind: 'task' }, workMode: true, score: (ff) => M.score(ff, { site: 'reddit.com', prior: 0 }, M.SEED) });
+  assert.equal(wm.meter, 5, 'workMode skips the 2x task multiplier while still filling 1x on fast feed flow');
 
   // Unknown site + "I'm focused" drops p <= 0.3 in one tap (even if workMode is on), while knownFeed NEVER triggers oneTap
   const lr = L.newLearner();
@@ -1329,4 +1325,68 @@ test('commit & learner: workSites and shieldAllow wait out cooling-off on add, r
   const rPdf = MT.push(MT.newMeter(), { ts: t0, dur: 5, host: 'papers.example', site: 'papers.example', isPdfPage: 1, itemsInView: 6, mediaShare: 0.9, textShare: 0, itemsSeen: 10, shapeSamples: 5, activeSecs: 5, scrollPx: 2000, scrollEvents: 15 },
     { settings: pst, score: (ff) => M.score(ff, { site: 'papers.example' }, M.SEED) });
   assert.equal(rPdf.still, true, 'application/pdf documents stay still even when scrolled fast');
+});
+
+test('04:00 day boundary, DST-safe shiftKey, forward-only upgrade/clock guards, rolling all-nighter escalation, domain aliases, and nextOverrideAt', () => {
+  // 1. 23:55 -> 00:05 -> 03:59 stay on the same day; 04:00 starts the next day
+  const late = new Date(2026, 2, 8, 23, 55, 0).getTime();
+  const afterMid = new Date(2026, 2, 9, 0, 5, 0).getTime();
+  const pre4 = new Date(2026, 2, 9, 3, 59, 59).getTime();
+  const at4 = new Date(2026, 2, 9, 4, 0, 0).getTime();
+  assert.equal(U.dayKey(late), '2026-03-08');
+  assert.equal(U.dayKey(afterMid), '2026-03-08', 'crossing midnight does not start a new day');
+  assert.equal(U.dayKey(pre4), '2026-03-08', '03:59:59 is still yesterday');
+  assert.equal(U.calendarDayKey(afterMid), '2026-03-09');
+  assert.equal(U.dayKey(at4), '2026-03-09', '04:00:00 starts the new day');
+
+  // 2. shiftKey steps calendar days cleanly across month/leap-year/DST boundaries (7 distinct keys)
+  for (const anchor of ['2026-03-09', '2026-11-02', '2024-03-01']) {
+    const wk = [];
+    for (let i = 6; i >= 0; i--) wk.push(U.shiftKey(anchor, -i));
+    assert.equal(new Set(wk).size, 7, '7 distinct calendar days for ' + anchor + ': ' + wk.join(','));
+    assert.equal(U.shiftKey(U.shiftKey(anchor, -1), 1), anchor);
+  }
+  assert.equal(U.shiftKey('2024-03-01', -1), '2024-02-29', 'leap day preserved');
+
+  // 3. Forward-only guard: stored day > dayKey(now) (e.g. 1 AM upgrade or backward clock) never refills free time or pauses
+  const C = K.newCommit();
+  K.spendFree(C, 30, at4 + 1000, 'keep'); // uses full allowance on 2026-03-09
+  K.requestPause(C, 15, late, {}); // uses 1 quick pause on 2026-03-08
+  C.pause.day = '2026-03-09'; C.pause.quick = 2;
+  assert.equal(K.freeLeft(C, afterMid), 0, 'at 00:05 (dayKey 2026-03-08 < stored 2026-03-09), allowance stays used');
+  assert.equal(K.quickPausesLeft(C, afterMid), 0, 'quick pauses stay used when stored day is ahead');
+
+  // 4. All-nighter across 04:00 keeps 12h closure escalation (10 -> 20 -> 30m) and 1h -> 2h -> 4h out-of-free-time pause backoff
+  const S = MT.newMeter(), st = K.PRESETS.standard;
+  const t330 = new Date(2026, 5, 10, 3, 30, 0).getTime(), t415 = new Date(2026, 5, 10, 4, 15, 0).getTime();
+  S.restTimes = [t330 - 40 * U.MIN, t330 - 15 * U.MIN]; // two closures earlier tonight on other sites
+  S.sh['x.com'] = Object.assign(PO.newSiteHist(), { left: t415 - 5 * U.MIN, backs: [t415 - 10 * U.MIN, t415 - 2 * U.MIN] });
+  S.meter = st.limitMin * 60;
+  S.wins = [1, 2, 3].map((k) => ({ ts: t415 - k * 5000, host: 'x.com', site: 'x.com', raw: { itemsSeen: 1, itemsInView: 5, mediaShare: 0.7, textShare: 0.05 }, active: true, videoSecs: 0, items: 5, urls: 0, px: 400 }));
+  const rAllNight = MT.push(S, { ts: t415, dur: 5, host: 'x.com', site: 'x.com', itemsInView: 5, mediaShare: 0.7, textShare: 0.05, itemsSeen: 5, shapeSamples: 5, activeSecs: 5, scrollPx: 400, scrollEvents: 4 },
+    { settings: st, score: (ff) => M.score(ff, { site: 'x.com', prior: 0.8 }, M.SEED) });
+  assert.equal(rAllNight.block && rAllNight.block.minutes, 30, 'crossing 04:00 during an all-nighter keeps 30m closure escalation');
+
+  const Cp = K.newCommit();
+  K.spendFree(Cp, 30, t330, 'keep');
+  const p1 = K.requestPause(Cp, 15, t330 + 1000, {});
+  assert.equal(Math.round((p1.applyAt - (t330 + 1000)) / U.MIN), 60);
+  Cp.pause.pending = null;
+  K.spendFree(Cp, 30, t415, 'keep'); // used up again after 04:00 while still awake
+  const p2 = K.requestPause(Cp, 15, t415 + 1000, {});
+  assert.equal(Math.round((p2.applyAt - (t415 + 1000)) / U.MIN), 120, 'out-of-free-time pause backoff stays at 2h across 04:00');
+
+  // 5. Domain aliases (twitter.com <-> x.com, threads.com <-> threads.net) and nextOverrideAt across preset tightening
+  assert.equal(U.siteOf('www.twitter.com'), 'x.com');
+  assert.equal(U.siteOf('mobile.twitter.com'), 'x.com');
+  assert.equal(U.siteOf('www.threads.com'), 'threads.net');
+  const Cb = K.newCommit();
+  K.propose(Cb, { blockList: ['twitter.com'], blurList: ['threads.net'] }, t330, {});
+  assert.ok(K.blocked(Cb, 'x.com') && K.blocked(Cb, 'twitter.com'));
+  assert.ok(K.blurred(Cb, 'www.threads.com'));
+
+  const So = MT.newMeter();
+  So.overrides = [t330 + 5 * U.MIN, t330 + 20 * U.MIN, t330 + 35 * U.MIN];
+  assert.equal(MT.nextOverrideAt(So, K.PRESETS.standard, t330 + 40 * U.MIN), t330 + 20 * U.MIN + U.HOUR, 'standard (2/h) frees up when 2nd-newest drops below 2');
+  assert.equal(MT.nextOverrideAt(So, K.PRESETS.strict, t330 + 40 * U.MIN), t330 + 35 * U.MIN + U.HOUR, 'strict (1/h) frees up when all 3 expire');
 });

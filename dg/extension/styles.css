@@ -32,12 +32,14 @@ button:disabled { opacity: .5; cursor: default; }
 .bar { height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 6px 0; }
 .bar > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width .4s; }
 .bar.budget > i { background: var(--good); }
-.bar.budget.over > i { background: var(--accent); }
+.bar.budget.over > i { background: var(--warn); }
 .status { font-size: 12px; color: var(--muted); margin: 6px 0 10px; }
 .status.ok { color: var(--good); }
 .status.warn { color: var(--warn); }
 input[type=text], input[type=url], input[type=number], select, textarea {
   font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+input[type=text]:focus, input[type=url]:focus, input[type=number]:focus, select:focus, textarea:focus {
+  outline: none; border-color: var(--accent); }
 input::placeholder, textarea::placeholder { color: var(--muted); }
 textarea { width: 100%; resize: vertical; min-height: 56px; }
 label.choice { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
@@ -74,6 +76,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .pending { font-size: 12px; }
 .pending div { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; background: var(--accent-soft); border-radius: 8px; margin-top: 4px; overflow-wrap: anywhere; }
 .pending div span { min-width: 0; }
+.pending div a { flex: none; white-space: nowrap; align-self: center; }
 .popup .fb { display: flex; gap: 6px; margin: 4px 0 2px; }
 .popup .fb input { flex: 1; min-width: 0; font-size: 12.5px; padding: 6px 9px; border-radius: 999px; }
 .popup .fb input:focus { outline: none; border-color: var(--accent); }
@@ -121,7 +124,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .noaccess .ways { display: grid; gap: 8px; max-width: 420px; margin: 16px 0 22px; }
 .noaccess .big { width: 100%; padding: 13px 16px; font-size: 16px; border-radius: 11px; overflow-wrap: anywhere; }
 .noaccess .card h3 { margin-top: 16px; }
-.noaccess input#typed { flex: 1; min-width: 0; }
+.noaccess input#typed { flex: 1 1 230px; min-width: 0; }
 .noaccess .linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }
 .noaccess .note { color: var(--warn); }
 .sharepage h1 { font-size: 24px; margin-bottom: 10px; }
@@ -166,7 +169,7 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(-
 .tag.down { color: var(--good); border-color: var(--good); }
 pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow-x: auto; font-size: 12px; }
 .note { font-size: 13px; color: var(--muted); margin-top: 8px; }
-.save-row { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.save-row { position: sticky; bottom: 12px; z-index: 10; background: #211f29; border: 1px solid rgba(177, 151, 252, .34); border-left: 3px solid var(--accent); border-radius: 12px; padding: 11px 14px; margin: 12px 0 10px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; box-shadow: 0 14px 36px rgba(0, 0, 0, .62); }
 .choices { display: grid; gap: 8px; }
 .choices label { display: block; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; cursor: pointer; background: var(--panel); }
 .choices label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
@@ -187,17 +190,17 @@ body.onboard.done main.page { max-width: 600px; padding-top: 8vh; }
 body.onboard header .logo { height: 46px; margin: 0 auto 18px; }
 body.onboard header h1 { font-size: 30px; line-height: 1.16; letter-spacing: -0.02em; margin: 0 0 12px; }
 body.onboard header p { font-size: 16px; line-height: 1.5; max-width: 46ch; margin: 0 auto; }
-.start-hero { margin: 28px 0 14px; }
+.start-hero { margin: 20px 0 6px; }
 .start-hero p { max-width: 48ch; margin: 0 auto 6px; line-height: 1.5; }
+details.onboard-rules { margin-top: 22px; }
 details.onboard-rules > summary { list-style: none; cursor: pointer; display: inline-block; color: var(--muted); font-size: 13.5px; padding: 6px 10px; border-radius: 8px; }
 details.onboard-rules > summary::-webkit-details-marker { display: none; }
 details.onboard-rules > summary::after { content: " ▾"; color: var(--accent); }
 details.onboard-rules[open] > summary::after { content: " ▴"; }
 details.onboard-rules > summary:hover { color: var(--ink); background: var(--panel); }
-details.onboard-rules[open] { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 18px; margin-top: 10px; }
+details.onboard-rules[open] { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 18px; }
 details.onboard-rules[open] > summary { display: block; padding: 0; margin-bottom: 6px; font-weight: 600; color: var(--ink); }
 .onboard-rules-body h2 { margin-top: 16px; }
-.onboard-rules-body #startBottom { margin-top: 14px; margin-bottom: 0; }
 .done-stack { display: grid; gap: 12px; text-align: left; margin-top: 24px; }
 .done-card { background: var(--panel); border: 1px solid var(--line); border-radius: 13px; padding: 16px 18px; }
 .done-card h2 { font-size: 15.5px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -219,7 +222,7 @@ input#blockList { width: 100%; }
 .chips-list span.pending { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-hi); }
 .chips-list span button { padding: 0 6px; border: 0; background: transparent; color: var(--muted); }
 #lockCard .row + .row, #lockCard details { margin-top: 8px; }
-#blockNote:not(:empty), #workNote:not(:empty), #blurNote:not(:empty), #shieldAllowNote:not(:empty), #privacyNote:not(:empty) { display: block; margin-top: 6px; }
+#blockNote:not(:empty), #workNote:not(:empty), #blurNote:not(:empty), #resetNote:not(:empty), #privacyNote:not(:empty) { display: block; margin-top: 6px; }
 .ctxgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 @media (max-width: 640px) { .ctxgrid { grid-template-columns: 1fr; } }
 .ctxgrid div { border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; font-size: 12px; }

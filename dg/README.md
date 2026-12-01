@@ -1,4 +1,4 @@
-# 10x Blocker 1.3
+# 10x Blocker 1.5
 
 10x Blocker (formerly DriftGuard) notices when a page turns into an endless feed and you are scrolling on autopilot, and it steps in. It ships trained, so there is nothing to set up. When you tune a nudge out, the next one is different. It never interrupts a chat, it blurs the pictures on adult sites, and it learns from every tap you make on it and from everyone else using it, without anyone seeing what you browse.
 
@@ -9,6 +9,15 @@ It addresses the three things that make other blockers fail:
 | You have to list sites, then you drift to an unlisted one (news, image grids, shopping) | It watches the **shape** of the page and your behaviour: cards flowing past, mostly pictures, little to read, you scrolling on. That works on any site, including ones nobody listed. Your own block list is there for the few you never want. |
 | You have to switch it off for legitimate use | Each site is judged on its own page, so a feed open next to your document does not count against the document. Chats and anything you are typing are never nudged, and a resting site stays open on its messages. Work tools, references and AI assistants start out trusted. One tap on arrival says what the visit is for. On a site that is not a known feed, one “That’s wrong” is enough. Work that looks like a feed doesn't count: known work tools never fill the meter, and on a site nobody listed only things racing past do. Known feeds, autoplay chains, video after video and leisure videos count, judged by YouTube's category word. |
 | Bypassing is easier than complying | The healthy button is the biggest one and never waits. Ignoring a nudge, or tapping “Got it”, and then scrolling on counts as a “Keep going”, and after that the free dismiss is gone. Reloading the page brings a dimmed nudge back. A site you keep returning to rests for a while. Any setting that makes it laxer waits out a cooling-off (at least 10 minutes, and at least an hour when asked for right after a nudge), and deleting your data does not reset what you committed to for the hour. |
+
+## What is new in 1.5
+
+- **Days roll over at 4 AM, and overnight closures keep escalating.** Late-night sessions past midnight no longer refill your daily free time or quick pauses mid-scroll; the local day starts at 4 AM (with DST-safe calendar stepping and a clock-backward guard), while site closures (`10 → 20 → 30 min`) and out-of-free-time pause waits (`1h → 2h → 4h`) escalate across a rolling 12-hour window even across 4 AM.
+- **One shared currency, zero parallel passes.** Every temporary exception — `"Keep going"`, planned breaks, pauses, `"That's wrong"` quiet, `"Show pictures"`, revealing a marked NSFW post (1.5s press-and-hold), and opening a closed site early — draws from `"Keep going"` and your single daily free-time allowance. When `"Keep going"` runs out for the hour, disabled buttons and text boxes are omitted and replaced by `"No more 'Keep going' this hour, back at HH:MM"`.
+- **Self-learning picture shield & YouTube playlist continuity.** Generic `og:restrictions:age="18+"` tags (emitted by YouTube educational playlists) are ignored; CAPTCHA, payment, and sign-in iframes stay usable; `.nsfw` wrappers on text posts blur only the media inside; and on non-adult sites that emit a soft `rating="adult"` tag, tapping `"That's wrong"` on 2 separate days teaches your local learner to stop blurring that site (never overriding `RTA-5042`, adult domains, `blurList`, or adult searches, and never sent anywhere).
+- **Sites you use for work (`workSites`).** Up to 5 dual-use sites (waiting out the cooling-off to add, instant to remove; blocked, streaming, and adult sites refused) let page shape and `stillPage` judge non-feed pages and curated YouTube playlists (`list=PL...`) while home feeds and short-video paths still count.
+- **Cleaner dock, fullscreen & Windows Lock UX.** Non-modal prompts share one bottom-right Top-Layer dock (never covering top search bars, visible over fullscreen video while L2/blocks/adult-shield exit fullscreen & PiP); 60 continuous seconds of unmuted video past an unanswered L1 card counts as tuning out; the arrival bar offers 3 choices (`One specific thing · A break · Just browsing`); Settings uses a sticky bottom Save bar; and Windows Lock adds a `1 day` option plus non-destructive `Unlock` that keeps 10x Blocker and your data installed.
+- **Steadier learning on sparse server traffic.** Partial server rounds wait up to 7 days (`168h`) so early testers pool together, decay scales proportionally on partial rounds, and catalog evolution requires 30 parent showings before breeding new nudge variants.
 
 ## What is new in 1.2
 
@@ -157,7 +166,7 @@ It addresses the three things that make other blockers fail:
 
 ## Install the extension (developer mode)
 
-1. Unzip `10x-blocker-chrome-v1.4.0.zip`.
+1. Unzip `10x-blocker-chrome-v1.5.0.zip`.
 2. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
 3. Click **Load unpacked** and pick the unzipped folder (the one with `manifest.json`).
 4. The setup page opens. Press the start button. The rules are folded away and can be changed later.
@@ -187,7 +196,7 @@ The server's address is fixed in `extension/config.js` (`DEFAULT_SERVER`). No sc
 | `PORT`, `HOST` | 8787, 0.0.0.0 | |
 | `DATA_DIR` | `server/data` | where `state.json` and `backups/` live |
 | `MIN_REPORTS` | 10 | a round closes at this many reports… |
-| `MAX_ROUND_HOURS` | 24 | …or after this long |
+| `MAX_ROUND_HOURS` | 168 | …or after this long (7 days) |
 | `MIN_GRADIENTS` | 20 | model updates are first checked at this many (they carry over between rounds); a step still needs a clear signal |
 | `REPORTS_PER_DAY` | 10 | per network address (IPv6: per /64), counted in memory only |
 | `PER_ROUND_PER_ADDRESS` | 2 | no address gets more than this many reports into one round |
@@ -215,7 +224,7 @@ A report has:
 It contains only these fields:
 
 ```json
-{"schema":4,"client":"1.4.0","g":[0.41,-0.9,0.33,0.2,-0.6],"s":[[38,1],[4,0],[90,0],[121,2],[7,0]],"sv":2,"e":[[61,1,0,1],[187,2,1,0]],"c":[[0,0,3,2,0],[2,2,1,0,1]],"a":7}
+{"schema":4,"client":"1.5.0","g":[0.41,-0.9,0.33,0.2,-0.6],"s":[[38,1],[4,0],[90,0],[121,2],[7,0]],"sv":2,"e":[[61,1,0,1],[187,2,1,0]],"c":[[0,0,3,2,0],[2,2,1,0,1]],"a":7}
 ```
 
 A report is built once a day, with all its noise drawn once. If sending fails, the same bytes are tried again later, never a newly noised copy, because averaging many copies would wash the noise out. The answers it covers are taken out of the running total when it is built, so no answer is in two reports.
@@ -374,7 +383,7 @@ How to read this:
 ### Tests
 
 The tests run in Node and in real Chromium:
-- **`npm test`:** 72 unit tests (54 core, 10 server, 8 robustness). They cover:
+- **`npm test`:** 76 unit tests (57 core, 11 server, 8 robustness). They cover:
   - the core and the server;
   - the response map: consistency, classification, the rules and rest blocks;
   - the bypass paths: ignoring a nudge, “That's wrong” without a “Keep going”, the break budget, the typed sentence, a trailing dot on a blocked host, a hostile catalog;

@@ -2,10 +2,10 @@ const $ = (id) => document.getElementById(id);
 const ask = (msg) => new Promise((res) => chrome.runtime.sendMessage(msg, (r) => { void chrome.runtime.lastError; res(r || null); }));
 let tab = null, connected = false, connMsg = '', ping = null;
 let hoveringWeek = false, todayLineBase = '', lastWeekSig = '', lastPendSig = '';
-const fmtWaitPop = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); return m >= 120 ? Math.round(m / 60) + ' hours' : 'an hour'; };
+const fmtWaitPop = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >= 120 ? Math.ceil(m / 60) + ' hours' : 'an hour'; };
 const NAMES = { limitMin: 'Nudge after', strictness: 'Preset', snoozeMin: '“Keep going” length', overridesPerHour: '“Keep going” per hour',
   budgetMin: 'Daily feed budget', useWaits: 'Repeat “Got it” waits', askIntent: 'Ask what a visit is for', cooloffMin: 'Cooling-off', pause: 'Pause',
-  workSites: 'Work sites', shieldAllow: 'Unblurred sites', shieldAdult: 'Blur adult sites', reset: 'Reset what it learned' };
+  workSites: 'Work sites', shieldAdult: 'Blur adult sites', reset: 'Reset what it learned' };
 const PRESET_LABELS = { gentle: 'Gentle', standard: 'Standard', strict: 'Strict' };
 const fmtPopVal = (k, v) => k === 'strictness' ? (PRESET_LABELS[v] || v) : v === false ? 'off' : v === true ? 'on' : v;
 const HOT = 'You asked right after a nudge, so the cooling-off is an hour this time';
@@ -13,7 +13,8 @@ const bareHost = (u) => { try { return new URL(u).hostname.toLowerCase().replace
 
 const fmtTime = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const fmtShortDay = (key) => new Date(key + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
-const mins = (s) => Math.round(s / 60);
+const usedMins = (s) => Math.floor(s / 60);
+const limitMins = (s) => Math.round(s / 60);
 
 async function checkTab() {
   connected = false; connMsg = ''; ping = null;
@@ -38,20 +39,20 @@ function render(s) {
 
   const pct = Math.min(100, Math.round((s.meter.value / s.meter.limit) * 100));
   $('meterBar').style.width = pct + '%';
-  $('meterText').textContent = mins(s.meter.value) + ' of ' + mins(s.meter.limit) + ' min';
+  $('meterText').textContent = usedMins(s.meter.value) + ' of ' + limitMins(s.meter.limit) + ' min';
   $('pText').textContent = s.tab ? (s.tab.rest ? 'This site is closed until ' + fmtTime(s.tab.rest) :
     s.tab.blocked ? 'This site is on your block list' :
     s.tab.talk ? 'Chatting or writing: not counted' :
     'This page looks ' + (s.tab.still ? 'purposeful' : s.tab.p >= 0.7 ? 'like a feed' : s.tab.p >= 0.5 ? 'a bit feed-like' : 'purposeful')) : '';
   const it = s.intent;
-  $('intentText').textContent = it ? (it.kind === 'break' ? 'break until ' + fmtTime(it.until) : it.kind === 'task' ? 'here for one thing' : it.kind === 'work' ? 'working or studying until ' + fmtTime(it.until) : it.kind === 'browse' ? 'just browsing' : '') : '';
+  $('intentText').textContent = it ? (it.kind === 'break' ? 'break until ' + fmtTime(it.until) : it.kind === 'task' ? 'here for one thing' : it.kind === 'browse' ? 'just browsing' : '') : '';
 
   const t = s.today;
   const used = Math.min(100, Math.round((t.driftMin / t.budgetMin) * 100));
   $('budgetBar').style.width = used + '%';
   $('budgetWrap').classList.toggle('over', t.driftMin > t.budgetMin);
-  $('todayText').textContent = Math.round(t.driftMin) + ' of ' + t.budgetMin + ' min of feeds';
-  const parts = [Math.round(t.focusMin) + ' min focused'];
+  $('todayText').textContent = Math.floor(t.driftMin) + ' of ' + t.budgetMin + ' min of feeds';
+  const parts = [Math.floor(t.focusMin) + ' min focused'];
   if (s.easing) parts.push('easing off today: gentler nudges');
   // the day's free time: breaks, "Keep going", pauses and the like all come out of it
   const closed = !!(s.tab && (s.tab.rest || s.tab.blocked || s.tab.siteClosed));
@@ -103,7 +104,6 @@ function render(s) {
         : x.k === 'blockList' ? 'Unblock ' + [].concat(x.rm || x.v).join(', ') + ' at ' + fmtTime(x.at)
         : x.k === 'blurList' ? 'Stop blurring ' + [].concat(x.rm || x.v).join(', ') + ' at ' + fmtTime(x.at)
         : x.k === 'workSites' ? 'Add work site ' + [].concat(x.add || x.v).join(', ') + ' at ' + fmtTime(x.at)
-        : x.k === 'shieldAllow' ? 'Allow pictures on ' + [].concat(x.add || x.v).join(', ') + ' at ' + fmtTime(x.at)
         : x.k === 'reset' ? 'Reset what it learned at ' + fmtTime(x.at)
         : x.k === 'strictness' && s.strictness ? 'Preset: ' + fmtPopVal('strictness', s.strictness) + ' → ' + fmtPopVal('strictness', x.v) + ' at ' + fmtTime(x.at)
         : (NAMES[x.k] || x.k) + ' → ' + fmtPopVal(x.k, x.v) + ' at ' + fmtTime(x.at);

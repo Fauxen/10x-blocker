@@ -39,7 +39,7 @@ Open the graph view (colours by type) or the canvas **DriftGuard map** for the l
 
 ## Nudges and blocks
 
-- [[Check-in card]]: "Still with you?" with your minutes on the feed.
+- [[Check-in card]]: "9 minutes of scrolling" with your time on the feed.
 - [[Your numbers]]: "21 screens in 6 minutes": the scroll made visible.
 - [[What did you come for|What did you come for?]]: Three chips: got it, this is a break, nothing really.
 - [[One breath]]: A 5-second breathing circle before the other buttons work.

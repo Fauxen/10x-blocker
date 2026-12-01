@@ -58,9 +58,10 @@ const brand = (right) => `<header><a class="brand" href="/">${BRAND.LOGO}</a>${r
 
 // d: { ok, now, reports, rounds, inRound, minReports, maxRoundHours, opened, model, variants, lastRound, contact }
 function home(d) {
+  const span = d.maxRoundHours >= 48 && d.maxRoundHours % 24 === 0 ? num(d.maxRoundHours / 24) + ' days' : num(d.maxRoundHours) + ' hours';
   const round = d.inRound
-    ? `This round opened ${ago(d.now - d.opened)}. It closes at ${num(d.minReports)} reports, or ${num(d.maxRoundHours)} hours after it opened.`
-    : `Waiting for the next report. A round closes at ${num(d.minReports)} reports, or ${num(d.maxRoundHours)} hours after it opened.`;
+    ? `This round opened ${ago(d.now - d.opened)}. It closes at ${num(d.minReports)} reports, or ${span} after it opened.`
+    : `Waiting for the next report. A round closes at ${num(d.minReports)} reports, or ${span} after it opened.`;
   const last = d.lastRound && d.lastRound.closed ? ` The last round finished ${ago(d.now - d.lastRound.closed)} with ${num(d.lastRound.reports)} ${d.lastRound.reports === 1 ? 'report' : 'reports'}.` : '';
   const contact = d.contact ? ` or email <a href="mailto:${esc(d.contact)}">${esc(d.contact)}</a>` : '';
   return head('10x Blocker learning server', 'Where copies of the 10x Blocker browser extension learn from each other, anonymously.') +

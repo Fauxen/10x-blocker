@@ -46,18 +46,15 @@
     shieldAdult: { def: true, type: 'bool', laxer: 'off' },
     // sites whose pictures you always want blurred: adding one is instant, removing one waits out the cooling-off
     blurList: { def: [], type: 'list', max: 50, laxer: 'remove' },
-    // sites you use for real work/study (max 5): adding one waits out the cooling-off, removing one is instant; endless-feed paths stay guarded
-    workSites: { def: [], type: 'list', max: 5, laxer: 'add' },
-    // non-adult sites wrongly blurred by a soft rating tag: adding one waits out the cooling-off, removing one is instant (refused on hard adult sites)
-    shieldAllow: { def: [], type: 'list', max: 50, laxer: 'add' }
+    // sites you use for real work/study (max 5): adding one waits out the cooling-off, removing one is instant; feeds still get caught by flow
+    workSites: { def: [], type: 'list', max: 5, laxer: 'add' }
   };
   const HOT_MIN = 60;
   const QUICK_PAUSE = { maxMin: 15, perDay: 2 };
-  const WORK_PER_DAY = 3, WORK_TOTAL_PER_DAY = 5;
   // When the day's free time is used up, "Keep going" opens things for only this long (and always takes the typed
   // sentence), breaks are no longer offered, and a pause waits at least HOT_MIN.
   const OUT_KEEP_MIN = 2;
-  const INTENT_MIN = { task: 30, work: 45, browse: 30, dismiss: 30 };
+  const INTENT_MIN = { task: 30, browse: 30, dismiss: 30 };
   const BREAK_CHOICES = [5, 10, 15];
 
   function sanitize(key, v) {
@@ -87,9 +84,13 @@
   }
   function defaults() { const o = {}; for (const k in SPEC) o[k] = Array.isArray(SPEC[k].def) ? SPEC[k].def.slice() : SPEC[k].def; return o; }
   function clampSettings(s) { const o = defaults(); if (s) for (const k in SPEC) if (k in s) o[k] = sanitize(k, s[k]); return o; }
-  // Is this site on your block list? (matches the site and any of its subdomains)
+  // Is this site on your block list? (matches the site, its official rename alias, and any of its subdomains)
   const bareHost = (host) => String(host || '').toLowerCase().replace(/\.+$/, '').replace(/^www\./, ''); // "example.com." is the same site
-  function onList(list, host) { const h = bareHost(host); return (list || []).find((b) => h === b || h.endsWith('.' + b)) || ''; }
+  const canonHost = (h) => h.replace(/(^|\.)twitter\.com$/, '$1x.com').replace(/(^|\.)threads\.com$/, '$1threads.net');
+  function onList(list, host) {
+    const h = bareHost(host), hc = canonHost(h);
+    return (list || []).find((b) => { const bc = canonHost(b); return h === b || h.endsWith('.' + b) || hc === bc || hc.endsWith('.' + bc); }) || '';
+  }
   function blocked(C, host) { return onList(C.settings.blockList, host); }
   function blurred(C, host) { return onList(C.settings.blurList, host); }
   function activeAddList(C, key, now) {
@@ -99,7 +100,6 @@
     return due.length ? base.concat(due).slice(0, SPEC[key].max) : base;
   }
   function workSite(C, host, now) { return onList(activeAddList(C, 'workSites', now), host); }
-  function shieldAllowed(C, host, now) { return onList(activeAddList(C, 'shieldAllow', now), host); }
 
   function isLaxer(key, from, to) {
     const s = SPEC[key];
@@ -112,22 +112,23 @@
     return false;
   }
 
-  function newCommit() { return { settings: defaults(), pending: {}, pause: { until: 0, day: '', quick: 0, pending: null }, intents: {}, intentSkip: {}, workDay: { day: '', sites: {} }, workTotal: { day: '', n: 0 }, offers: [], free: { day: '', used: 0, log: [] } }; }
+  function newCommit() { return { settings: defaults(), pending: {}, pause: { until: 0, day: '', quick: 0, outTimes: [], pending: null }, intents: {}, intentSkip: {}, offers: [], free: { day: '', used: 0, log: [] } }; }
 
   // ------------------------------------------------------------------ the day's free time
   // Every minute handed out outside the rules comes out of ONE daily allowance: your daily feed budget. That covers a
   // "Keep going", a break (planned, from the arrival bar or from a nudge), a pause, the quiet after "That's wrong",
-  // "Show them", and opening a closed or blocked site. Each way out used to be limited on its own (two "Keep going"
+  // "Show pictures", and opening a closed or blocked site. Each way out used to be limited on its own (two "Keep going"
   // an hour, four arrival bars an hour, two quick pauses a day...) while nothing added them up, so cheap ways out
   // could be stacked into hours. Once it is used up: no more breaks, "Keep going" is 2 typed minutes, a pause waits an
-  // hour. It comes back at midnight. A grant that starts with any free time left is given in full.
+  // hour. It comes back at 4 AM. A grant that starts with any free time left is given in full.
   function freeOf(C, now) {
     const day = U.dayKey(now);
-    if (!C.free || C.free.day !== day) C.free = { day, used: 0, log: [] };
+    if (!C.free || !C.free.day || day > C.free.day) C.free = { day, used: 0, log: [] };
     return C.free;
   }
   function freeAllowance(C) { return C.settings.budgetMin; }
   function freeLeft(C, now) { return Math.max(0, freeAllowance(C) - freeOf(C, now).used); }
+  function presetBreakMin(C) { return C.settings.strictness === 'gentle' ? 10 : 5; }
   function spendFree(C, minutes, now, what) {
     const f = freeOf(C, now), m = Math.max(0, Math.round(Number(minutes) || 0));
     if (!m) return f.used;
@@ -365,11 +366,22 @@
 
   // minutes: 15, 60, 240 or 'tomorrow'. The two quick pauses a day stay instant even in the heat of the moment: they
   // are the small, bounded way out that keeps the bigger ones (disabling or removing the extension) unattractive.
+  function outPauseCount(C, now) {
+    const arr = U.pruneTimes((C.pause && C.pause.outTimes) || [], now - 12 * U.HOUR);
+    if (C.pause) C.pause.outTimes = arr;
+    const f = C.free && C.free.day >= U.dayKey(now) ? C.free.outPauses || 0 : 0;
+    return Math.max(arr.length, f);
+  }
   function requestPause(C, minutes, now, opts) {
     const day = U.dayKey(now);
-    if (C.pause.day !== day) { C.pause.day = day; C.pause.quick = 0; }
+    if (!C.pause.day || day > C.pause.day) { C.pause.day = day; C.pause.quick = 0; }
     let mins = minutes;
-    if (minutes === 'tomorrow') { const d = new Date(now); d.setHours(24, 0, 0, 0); mins = Math.ceil((d.getTime() - now) / U.MIN); }
+    if (minutes === 'tomorrow') {
+      const d = new Date(now);
+      if (d.getHours() >= U.DAY_START_HOUR) d.setDate(d.getDate() + 1);
+      d.setHours(U.DAY_START_HOUR, 0, 0, 0);
+      mins = Math.ceil((d.getTime() - now) / U.MIN);
+    }
     mins = U.clamp(Number(mins) || 15, 1, 24 * 60);
     const out = freeLeft(C, now) <= 0;
     if (!out && mins <= QUICK_PAUSE.maxMin && C.pause.quick < QUICK_PAUSE.perDay) {
@@ -377,8 +389,8 @@
       spendFree(C, mins, now, 'pause');
       return { now: true, until: C.pause.until, quickLeft: QUICK_PAUSE.perDay - C.pause.quick };
     }
-    // Out of free time: a pause waits an hour, then two, then four... Asking again every time the last one ended would
-    // otherwise still give 15 minutes in every 75, all day.
+    // Out of free time: a pause waits an hour, then two, then four (on a rolling 12-hour window so crossing 12 AM or 4 AM
+    // during an all-nighter does not reset it).
     const prev = C.pause.pending;
     if (prev) {
       const wait = opts && opts.hot && !prev.hot ? waitMs(C, opts) : 0;
@@ -388,7 +400,12 @@
       return { now: false, applyAt, minutes: prev.minutes, hot, out, alreadyPending: true };
     }
     let wait = waitMs(C, opts);
-    if (out) { const f = freeOf(C, now), k = f.outPauses || 0; f.outPauses = k + 1; wait = Math.max(wait, HOT_MIN * U.MIN * Math.pow(2, k)); }
+    if (out) {
+      const k = outPauseCount(C, now);
+      (C.pause.outTimes = C.pause.outTimes || []).push(now);
+      freeOf(C, now).outPauses = k + 1;
+      wait = Math.max(wait, HOT_MIN * U.MIN * Math.pow(2, k));
+    }
     if (wait <= 0) { C.pause.until = Math.max(C.pause.until, now + mins * U.MIN); return { now: true, until: C.pause.until, quickLeft: QUICK_PAUSE.perDay - C.pause.quick }; }
     const hot = !!(opts && opts.hot);
     C.pause.pending = { minutes: mins, applyAt: now + wait, hot };
@@ -396,7 +413,7 @@
   }
   function resume(C) { C.pause.until = 0; C.pause.pending = null; }
   function isPaused(C, now) { return now < C.pause.until; }
-  function quickPausesLeft(C, now) { return C.pause.day === U.dayKey(now) ? QUICK_PAUSE.perDay - C.pause.quick : QUICK_PAUSE.perDay; }
+  function quickPausesLeft(C, now) { return C.pause.day && C.pause.day >= U.dayKey(now) ? QUICK_PAUSE.perDay - C.pause.quick : QUICK_PAUSE.perDay; }
 
   // kind: 'task' (here for one thing), 'break' (minutes 5/10/15), 'browse' (just browsing), 'dismiss'
   function setIntent(C, site, kind, now, minutes) {
@@ -446,28 +463,7 @@
     sk[site] = next;
   }
 
-  function canStartWork(C, site, now) {
-    if (!site) return false;
-    const day = U.dayKey(now);
-    const total = C.workTotal && C.workTotal.day === day ? C.workTotal.n || 0 : 0;
-    const used = C.workDay && C.workDay.day === day ? (C.workDay.sites && C.workDay.sites[site]) || 0 : 0;
-    return total < WORK_TOTAL_PER_DAY && used < WORK_PER_DAY;
-  }
-  function startWork(C, site, now) {
-    if (!site) return { ok: false, reason: 'site' };
-    const day = U.dayKey(now);
-    if (!C.workDay || C.workDay.day !== day) C.workDay = { day, sites: {} };
-    if (!C.workTotal || C.workTotal.day !== day) C.workTotal = { day, n: 0 };
-    const used = C.workDay.sites[site] || 0;
-    if (used >= WORK_PER_DAY) return { ok: false, reason: 'siteCap', left: 0 };
-    if ((C.workTotal.n || 0) >= WORK_TOTAL_PER_DAY) return { ok: false, reason: 'dayCap', left: 0 };
-    C.workDay.sites[site] = used + 1;
-    C.workTotal.n = (C.workTotal.n || 0) + 1;
-    const it = setIntent(C, site, 'work', now);
-    return { ok: true, intent: it, left: Math.min(WORK_PER_DAY - (used + 1), WORK_TOTAL_PER_DAY - C.workTotal.n) };
-  }
-
-  return { PRESETS, SPEC, HOT_MIN, QUICK_PAUSE, WORK_PER_DAY, WORK_TOTAL_PER_DAY, OUT_KEEP_MIN, BREAK_CHOICES, sanitize, defaults, clampSettings, blocked, blurred, workSite, shieldAllowed, bareHost, isLaxer, newCommit, applyPreset, propose, proposeForget, proposeReset, cancel, tick,
-    freeLeft, freeAllowance, spendFree, startBreak, canStartWork, startWork,
+  return { PRESETS, SPEC, HOT_MIN, QUICK_PAUSE, OUT_KEEP_MIN, BREAK_CHOICES, sanitize, defaults, clampSettings, blocked, blurred, workSite, bareHost, isLaxer, newCommit, applyPreset, propose, proposeForget, proposeReset, cancel, tick,
+    freeLeft, freeAllowance, presetBreakMin, spendFree, startBreak, outPauseCount,
     requestPause, resume, isPaused, quickPausesLeft, setIntent, intentOf, breakOver, endBreak, shouldOfferIntent, recordOffer };
 });

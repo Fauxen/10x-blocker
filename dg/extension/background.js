@@ -14,8 +14,63 @@ const tipUrl = () => { const t = self.DG_TIP(CFG); return t.abroad || t.pkUrl ||
 // ------------------------------------------------------------------ state (in memory, saved to storage shortly after changes)
 const KEYS = ['meter', 'learner', 'bandit', 'commit', 'bundle', 'pend', 'hist', 'outbox', 'sync', 'stats', 'fx'];
 const fresh = () => ({ meter: MT.newMeter(), learner: L.newLearner(), bandit: B.newBandit(), commit: K.newCommit(), bundle: null,
-  pend: [], hist: [], outbox: [], sync: {}, stats: { reasons: {}, responses: {}, byContext: {} }, fx: { after: {}, allow: {}, shieldOff: {}, falseShieldOff: {} } });
+  pend: [], hist: [], outbox: [], sync: {}, stats: { reasons: {}, responses: {}, byContext: {} }, fx: { after: {}, allow: {}, shieldOff: {} } });
 let ST = null, loading = null;
+// One-time upgrade migration when a user updates between 00:00 and 03:59 local time: old builds treated midnight as a
+// new day, while 1.5+ starts the day at 04:00. Relabelling stored calendar-day keys back to dayKey(now) prevents a
+// double refill of allowances/pauses and ensures today's report is not skipped.
+function migrateDay4AM(s, now) {
+  if (s.sync.day4amMigrated) return;
+  s.sync.day4amMigrated = now;
+  const cal = U.calendarDayKey(now), cur = U.dayKey(now);
+  if (cal > cur) {
+    if (s.meter.day && s.meter.day.key === cal) {
+      s.meter.day.key = cur;
+      const idx = (s.hist || []).findIndex((h) => h && h.key === cur);
+      if (idx >= 0) {
+        const hi = s.hist[idx];
+        s.meter.day.driftSec += Math.round((hi.driftMin || 0) * 60);
+        s.meter.day.focusSec += Math.round((hi.focusMin || 0) * 60);
+        s.meter.day.breakSec += Math.round((hi.breakMin || 0) * 60);
+        s.meter.day.nudges += hi.nudges || 0;
+        s.meter.day.stops += hi.stops || 0;
+        s.meter.day.rests = (s.meter.day.rests || 0) + (hi.rests || 0);
+        const ds = s.meter.day.sites || (s.meter.day.sites = {});
+        for (const [k, v] of Object.entries(hi.sites || {})) {
+          if (!Array.isArray(v)) continue;
+          const x = ds[k] || (ds[k] = { d: 0, f: 0 });
+          x.d += v[0] || 0; x.f += v[1] || 0;
+        }
+        s.hist.splice(idx, 1);
+        touch('hist');
+      }
+      touch('meter');
+    }
+    if (s.commit.free && s.commit.free.day === cal) { s.commit.free.day = cur; touch('commit'); }
+    if (s.commit.pause && s.commit.pause.day === cal) { s.commit.pause.day = cur; touch('commit'); }
+    for (const k of Object.keys(s.meter.wrongDay || {})) if (s.meter.wrongDay[k].day === cal) { s.meter.wrongDay[k].day = cur; touch('meter'); }
+    for (const k of Object.keys(s.meter.sh || {})) if (s.meter.sh[k].soft === cal) { s.meter.sh[k].soft = cur; touch('meter'); }
+    if (s.meter.ease === cal) {
+      s.meter.ease = cur;
+      s.meter.easeDays = Array.from(new Set((s.meter.easeDays || []).map((x) => (x === cal ? cur : x))));
+      touch('meter');
+    }
+    if (s.learner.asks && s.learner.asks.day === cal) { s.learner.asks.day = cur; touch('learner'); }
+    if (s.learner.labels && s.learner.labels.day === cal) { s.learner.labels.day = cur; touch('learner'); }
+    const lw = s.learner.personal && s.learner.personal.wrongDay;
+    if (lw) for (const k of Object.keys(lw)) if (lw[k] === cal) { lw[k] = cur; touch('learner'); }
+    if (s.sync.reportedDay === cur) s.sync.reportedDay = U.shiftKey(cur, -1);
+    if (s.sync.pending && s.sync.pending.day === cur) s.sync.pending = null;
+  }
+  if (s.commit.pending && s.commit.pending.shieldAllow) { delete s.commit.pending.shieldAllow; touch('commit'); }
+  touch('sync');
+}
+function clockMovedBack(s, now) {
+  const prev = s.sync.lastSeen || 0;
+  if (prev && now < prev - 5 * U.MIN) return true;
+  if (now > prev) { s.sync.lastSeen = now; if (now - prev > 5 * U.MIN) touch('sync'); }
+  return false;
+}
 function state() {
   if (ST) return Promise.resolve(ST);
   if (!loading) loading = chrome.storage.local.get(KEYS.concat(['settings'])).then(async (d) => {
@@ -32,7 +87,8 @@ function state() {
     if (!s.stats.byContext) s.stats.byContext = {};
     if (!s.fx) s.fx = { after: {}, allow: {} };
     if (!s.fx.shieldOff) s.fx.shieldOff = {};
-    if (!s.fx.falseShieldOff) s.fx.falseShieldOff = {};
+    delete s.fx.falseShieldOff;
+    migrateDay4AM(s, Date.now());
     ST = s;
     try {
       const ss = await chrome.storage.session.get(['lastWork', 'priv']);
@@ -81,8 +137,8 @@ function saveLastWork(now, force) {
 // Shared with normal windows, as plain numbers and times that name no site: the meter's level, the hour's "Keep going"
 // count and breaks, a "Keep going" that is running, easing off, the day's free time, arrival-bar offers, the pause and
 // the settings. A private window is neither a fresh start nor a second supply of free minutes.
-const METER_SHARED = ['meter', 'lastTs', 'lastDriftTs', 'overrides', 'markedReveals', 'falseShield', 'snoozeUntil', 'breaks', 'pushes', 'ease', 'easeDays'];
-const COMMIT_SHARED = ['settings', 'pending', 'pause', 'free', 'offers', 'workTotal'];
+const METER_SHARED = ['meter', 'lastTs', 'lastDriftTs', 'overrides', 'restTimes', 'snoozeUntil', 'breaks', 'pushes', 'ease', 'easeDays'];
+const COMMIT_SHARED = ['settings', 'pending', 'pause', 'free', 'offers'];
 let PV = null, privTimer = null;
 // the shared fields read and write the normal state's own (whatever object ST holds at the time); JSON skips them
 function link(o, keys, src) {
@@ -90,7 +146,7 @@ function link(o, keys, src) {
   return o;
 }
 function newPriv() {
-  return { meter: link(MT.newMeter(), METER_SHARED, () => ST.meter), pend: [], fx: { after: {}, allow: {}, shieldOff: {}, falseShieldOff: {} },
+  return { meter: link(MT.newMeter(), METER_SHARED, () => ST.meter), pend: [], fx: { after: {}, allow: {}, shieldOff: {} },
     commit: link({ intents: {} }, COMMIT_SHARED, () => ST.commit), work: new Map(), tabs: new Set(), stats: { reasons: {}, responses: {}, byContext: {}, rests: 0 } };
 }
 function restorePriv(d) {
@@ -144,7 +200,7 @@ const privView = () => viewOf(ST, { incognito: true });
 function eachView(s, fn) { fn(s); if (PV) fn(privView()); }
 // today's plain numbers from the normal windows, for a private window's ladder and budget (MT.push ctx.other)
 function otherSide(now) {
-  const m = ST.meter, today = m.day && m.day.key === U.dayKey(now);
+  const m = ST.meter, today = m.day && m.day.key && m.day.key >= U.dayKey(now);
   const recent = (m.nudges || []).filter((n) => now - n.ts < U.HOUR);
   return { nudges: recent.length, high: recent.filter((n) => n.level >= 2).length, driftSec: today ? m.day.driftSec : 0, rests: today ? m.day.rests || 0 : 0 };
 }
@@ -158,12 +214,13 @@ function tickPriv(now) {
 // learned" is carried out here, and a change to the picture shield reaches the open tabs at once
 function tickCommit(s, now) {
   const applied = K.tick(s.commit, now);
+  let shieldChanged = applied.some((k) => k === 'shieldAdult' || k === 'blurList');
   for (const k of applied) {
-    if (k.startsWith('forget:')) { L.forgetSite(s.learner, k.slice(7)); touch('learner'); }
-    if (k === 'reset') { s.learner = L.newLearner(); s.bandit = B.newBandit(); touch('learner', 'bandit'); }
+    if (k.startsWith('forget:')) { L.forgetSite(s.learner, k.slice(7)); touch('learner'); shieldChanged = true; }
+    if (k === 'reset') { s.learner = L.newLearner(); s.bandit = B.newBandit(); touch('learner', 'bandit'); shieldChanged = true; }
   }
   if (applied.length) touch('commit');
-  if (applied.some((k) => k === 'shieldAdult' || k === 'blurList' || k === 'shieldAllow')) broadcastShield(s);
+  if (shieldChanged) broadcastShield(s);
 }
 
 // "In the heat of the moment": within 15 minutes of a nudge or with a site resting, or while the meter is past half
@@ -181,10 +238,17 @@ function hotNow(s, now) {
 }
 
 // ------------------------------------------------------------------ the day's free time (K.freeLeft, rule-free-time)
-const FREE_OUT = 'Today’s free time is used up, so there are no more breaks, and “Keep going” is 2 minutes with the typed sentence. It comes back at midnight.';
+const FREE_OUT = 'Today’s free time is used up, so there are no more breaks, and “Keep going” is 2 minutes with the typed sentence. It comes back at 4 AM.';
 function freeLine(s, now) { return K.freeLeft(s.commit, now) > 0 ? '' : ' That was the last of today’s free time.'; }
-// the break lengths still on offer: those that fit in what is left (the 5-minute one while any is left)
+// the break lengths still on offer in the popup: those that fit in what is left (the 5-minute one while any is left)
 function breakChoices(s, now) { const left = K.freeLeft(s.commit, now); return left <= 0 ? [] : K.BREAK_CHOICES.filter((m) => m <= Math.max(5, left)); }
+// the single break length offered on the arrival bar: the preset's break length (or 5 min while any free time remains)
+function arrivalBreakMin(s, now) {
+  const left = K.freeLeft(s.commit, now);
+  if (left <= 0) return 0;
+  const want = K.presetBreakMin(s.commit);
+  return want <= Math.max(5, left) ? want : 5;
+}
 
 // ------------------------------------------------------------------ easing off, and a toast on the tab in front
 const EASE_TOAST = 'Easing off for today: gentler nudges. A site can still close for a while.';
@@ -206,7 +270,7 @@ function pushback(s, now) {
 // paused, the icon shows "II", so a pause is never forgotten.
 const MENU = 'dg-pause';
 let menuShown = '';
-const nextOutHours = (s, now) => { const f = s.commit.free && s.commit.free.day === U.dayKey(now) ? s.commit.free : null; return Math.pow(2, (f && f.outPauses) || 0); };
+const nextOutHours = (s, now) => Math.pow(2, K.outPauseCount(s.commit, now));
 const fmtHours = (h) => h <= 1 ? 'an hour' : Math.round(h) + ' hours';
 const fmtWait = (ms) => { const m = Math.max(1, Math.round(ms / U.MIN)); return m >= 60 ? fmtHours(m / 60) : m + ' minutes'; };
 function refreshMenu(s, now) {
@@ -269,16 +333,9 @@ const ADULT_HOST_TOKENS = new Set(['porn', 'porno', 'pornhub', 'xxx', 'nsfw', 'h
   'erome', 'thothub', 'fapello', 'literotica', 'xvideos2', 'xhamsterlive']);
 const ADULT_SUBSTR = /porn|hentai|xvideos|xhamster|xnxx|onlyfans|chaturbate|stripchat|spankbang/;
 const isHardAdultHost = (host) => String(host || '').toLowerCase().split(/[.-]/).some((t) => ADULT_HOST_TOKENS.has(t) || ADULT_SUBSTR.test(t));
-const activeShieldAllow = (s, now) => {
-  const base = s.commit.settings.shieldAllow || [], pk = s.commit.pending && s.commit.pending.shieldAllow;
-  if (!pk || !Array.isArray(pk.add)) return base;
-  const by = pk.bySite || {}, due = pk.add.filter((x) => base.indexOf(x) < 0 && (by[x] || pk.applyAt) <= now);
-  return due.length ? base.concat(due) : base;
-};
 const shieldCfg = (s, host, tab) => ({ adult: !!s.commit.settings.shieldAdult, blurList: s.commit.settings.blurList || [],
-  shieldAllow: activeShieldAllow(s, Date.now()),
-  offUntil: ((tab && tab.incognito ? (PV ? PV.fx.shieldOff : {}) : s.fx.shieldOff) || {})[K.bareHost(host)] || 0,
-  falseOffUntil: ((tab && tab.incognito ? (PV ? PV.fx.falseShieldOff : {}) : s.fx.falseShieldOff) || {})[K.bareHost(host)] || 0 });
+  shieldLearned: L.shieldLearned(s.learner),
+  offUntil: ((tab && tab.incognito ? (PV ? PV.fx.shieldOff : {}) : s.fx.shieldOff) || {})[K.bareHost(host)] || 0 });
 const MULTI_TENANT_SITES = new Set(['tumblr.com', 'blogspot.com', 'wordpress.com', 'github.io', 'neocities.org',
   'pages.dev', 'vercel.app', 'netlify.app', 'substack.com', 'wixsite.com', 'sites.google.com']);
 function shieldAllowKey(host) {
@@ -287,15 +344,14 @@ function shieldAllowKey(host) {
 }
 async function shieldInfo(s, tab, now) {
   const back = await backTarget(tab, now), host = U.hostOf((tab && tab.url) || ''), aKey = host ? shieldAllowKey(host) : '';
-  const pk = ST.commit.pending && ST.commit.pending.shieldAllow;
-  const pendAt = aKey && pk && Array.isArray(pk.add) && pk.add.indexOf(aKey) >= 0 ? ((pk.bySite && pk.bySite[aKey]) || pk.applyAt) : 0;
-  const fsArr = U.pruneTimes(s.meter.falseShield || [], now - U.HOUR);
+  const sw = (ST.learner && ST.learner.personal && ST.learner.personal.shieldWrong) || {};
+  const wrongToday = !!(aKey && Array.isArray(sw[aKey]) && sw[aKey].some((d) => d >= U.dayKey(now)));
   return {
     backTitle: back ? back.title : '',
     snoozeMin: MT.keepMinutes(s.commit.settings, { freeOut: K.freeLeft(s.commit, now) <= 0 }),
     overridesLeft: MT.overridesLeft(s.meter, s.commit.settings),
-    allowPendingAt: !tab.incognito && pendAt > now ? pendAt : 0,
-    falseAlarmLeft: Math.max(0, 2 - fsArr.length)
+    nextOverrideAt: MT.nextOverrideAt(s.meter, s.commit.settings, now),
+    allowWrong: !!(tab && !tab.incognito && aKey && !isHardAdultHost(host) && !K.blurred(s.commit, host) && !wrongToday)
   };
 }
 async function broadcastShield(s) {
@@ -369,8 +425,9 @@ function risky(s, site, host) {
 
 // keep a short daily history; site totals only for sites on the public list, and only for the last 3 days
 function archiveDay(s, now) {
-  const d = s.meter.day;
-  if (!d || !d.key || d.key === U.dayKey(now)) return;
+  if (clockMovedBack(s, now)) return;
+  const d = s.meter.day, cur = U.dayKey(now);
+  if (!d || !d.key || cur <= d.key) return;
   if (s.hist.some((h) => h.key === d.key)) return;
   const sites = {};
   for (const site of Object.keys(d.sites || {})) if (S.idOf(site, site) >= 0) sites[site] = [Math.round(d.sites[site].d), Math.round(d.sites[site].f)];
@@ -378,7 +435,7 @@ function archiveDay(s, now) {
     nudges: d.nudges, stops: d.stops, rests: d.rests || 0, budget: s.commit.settings.budgetMin, sites });
   s.hist = s.hist.slice(-60);
   s.hist.forEach((h, i) => { if (i < s.hist.length - 3) delete h.sites; });
-  s.meter.day = MT.newDay(U.dayKey(now));
+  s.meter.day = MT.newDay(cur);
   touch('hist', 'meter');
 }
 
@@ -430,14 +487,11 @@ async function showBlock(s, tab, b, now, rules) {
   shownBlock.set(tab.id, b.site);
   const back = await backTarget(tab, now);
   return sendTab(tab.id, { type: 'block', block: b, planText: String(s.commit.settings.plan || '').slice(0, 140), backTitle: back ? back.title : '',
-    overridesLeft: MT.overridesLeft(s.meter, s.commit.settings), snoozeMin: MT.keepMinutes(s.commit.settings, { freeOut: K.freeLeft(s.commit, now) <= 0 }), rules: rules || [] });
+    overridesLeft: MT.overridesLeft(s.meter, s.commit.settings), nextOverrideAt: MT.nextOverrideAt(s.meter, s.commit.settings, now),
+    snoozeMin: MT.keepMinutes(s.commit.settings, { freeOut: K.freeLeft(s.commit, now) <= 0 }), rules: rules || [] });
 }
 
 const STREAMING_SITES = new Set(['netflix.com', 'twitch.tv', 'kick.com', 'primevideo.com', 'disneyplus.com', 'hulu.com', 'max.com', 'crunchyroll.com']);
-const DUAL_USE_WORK_SITES = new Set(['youtube.com', 'reddit.com', 'x.com', 'twitter.com', 'linkedin.com', 'pinterest.com',
-  'instagram.com', 'facebook.com', 'quora.com', 'ycombinator.com', 'threads.net', 'threads.com', 'bsky.app',
-  'mastodon.social', 'lemmy.world', 'medium.com', 'substack.com']);
-const isDualUseWorkSite = (site) => DUAL_USE_WORK_SITES.has(site) || /^pinterest\.[a-z.]+$/.test(site || '');
 const tabPlaylists = new Map();
 function ytCuratedListId(url, site) {
   if (site !== 'youtube.com') return '';
@@ -456,36 +510,10 @@ function ytPlaylistUrl(url, site) {
     return !!ytCuratedListId(url, site);
   } catch (e) { return false; }
 }
-// Dedicated algorithmic/home/listing feed surfaces: stay guarded even on a "work site" or during a "Work or study" intent
-function endlessFeedUrl(url, site) {
-  try {
-    const u = new URL(url), p = u.pathname;
-    const h = u.hostname.toLowerCase().replace(/^(www|m|mobile|old|new|np|web)\./, '');
-    if (h !== site && !(site === 'twitter.com' && h === 'x.com')) return false; // spares studio.youtube.com, foo.substack.com, business.facebook.com, ads.*, etc.
-    if (site === 'youtube.com') {
-      return p === '/' || /^\/(shorts|gaming|sports|news|podcasts|playables|hashtag)(\/|$)/.test(p) ||
-        /^\/feed\/(?!playlists(\/|$)|courses(\/|$)|history(\/|$)|library(\/|$)|you(\/|$)|downloads(\/|$))/.test(p) ||
-        /^\/(@[^/]+|channel\/[^/]+|c\/[^/]+|user\/[^/]+)\/(shorts|posts|community)(\/|$)/.test(p);
-    }
-    if (site === 'reddit.com') {
-      if (p === '/') return true;
-      return !/^\/(r\/[^/]+\/(comments|wiki|search|about|submit)|(?:u|user)\/[^/]+\/comments|comments|search|wiki|message|chat|submit|settings|prefs|mod|media|login|register|password|account|answers|notifications)(\/|$)/.test(p);
-    }
-    if (site === 'x.com' || site === 'twitter.com') {
-      if (p === '/') return true;
-      return !/^\/([^/]+\/(status\/\d+|articles)|search|messages|compose|settings|login|logout|signup|i\/(web\/status\/\d+|grok|flow|chat|bookmarks|settings|account_analytics|premium))(\/|$)/.test(p);
-    }
-    if (site === 'instagram.com') return p === '/' || !/^\/(direct|p|accounts|challenge|professional_dashboard|insights|ads|oauth|emails|session|legal)(\/|$)/.test(p);
-    if (site === 'tiktok.com') return p === '/' || !/^\/(@[^/]+\/(video|photo)\/\d+|messages|search|settings|login|signup|tiktokstudio|upload|creator-center|business|legal)(\/|$)/.test(p);
-    if (site === 'linkedin.com') return p === '/' || /^\/(feed|mynetwork|video|notifications)(\/|$)/.test(p);
-    if (site === 'facebook.com') return p === '/' || /^\/(watch|reels?|gaming|marketplace(?!\/(item|create|you|inbox)(\/|$))|stories|videos|groups\/feed)(\/|$)/.test(p);
-    if (/^pinterest\.[a-z.]+$/.test(site)) return p === '/' || /^\/(today|ideas|explore|videos)(\/|$)/.test(p);
-    if (site === 'threads.net' || site === 'threads.com') return p === '/' || !/^\/(@[^/]+\/post\/|search|settings|login)(\/|$)/.test(p);
-    if (site === 'bsky.app') return p === '/' || !/^\/(profile\/[^/]+\/post\/|messages|search|settings)(\/|$)/.test(p);
-    if (site === 'medium.com') return p === '/' || /^\/explore(\/|$)/.test(p);
-    if (site === 'substack.com') return p === '/' || /^\/notes(\/|$)/.test(p);
-  } catch (e) { /* ignore */ }
-  return false;
+// Site-agnostic feed root check: on a site with a feed leaning, "/" and dedicated short-video/home paths keep that leaning
+function feedRootUrl(url, pr0) {
+  if (!(pr0 >= 0.3)) return false;
+  try { const p = new URL(url).pathname; return p === '/' || /^\/(shorts|reels?|foryou|explore|home|popular|all)(\/|$)/i.test(p); } catch (e) { return false; }
 }
 
 function onWindow(rec, tab) {
@@ -510,14 +538,14 @@ function onWindow(rec, tab) {
     const curPl = ytCuratedListId(tab.url, rec.site), prevPl = tabPlaylists.get(tab.id) || '';
     if (curPl) tabPlaylists.set(tab.id, curPl); else tabPlaylists.delete(tab.id);
     const samePlaylist = !!(curPl && prevPl && curPl === prevPl);
-    const isEndless = endlessFeedUrl(tab.url, rec.site);
-    const onWorkMode = !imgFeed && !isEndless && (!!K.workSite(s.commit, rec.host, now) || !!(it && it.kind === 'work'));
+    const onWorkSite = !!K.workSite(s.commit, rec.host, now);
+    const onWorkMode = !imgFeed && !feedRootUrl(tab.url, pr0) && onWorkSite;
     const basePrior = imgFeed ? Math.max(IMG_PRIOR, pr0) : pr0;
     const effPrior = imgFeed ? basePrior : (onWorkMode || ytPl || rec.catPending) ? Math.min(0, pr0) : pr0;
     const learnSite = imgFeed ? 'img:' + rec.site : rec.site;
-    const ctx = { site: learnSite, hb: U.hourBucket(now), cat: st.youtubeHint ? rec.cat || '' : '', prior: effPrior, intent: intentLogit(it) };
+    const ctx = { site: learnSite, hb: U.hourBucket(now), cat: st.youtubeHint ? rec.cat || '' : '', prior: effPrior, intent: onWorkSite ? 0 : intentLogit(it) };
     const m = currentModel(s), per = s.learner.personal;
-    const res = MT.push(s.meter, rec, { settings: st, paused: false, intent: it, workMode: onWorkMode, samePlaylist,
+    const res = MT.push(s.meter, rec, { settings: st, paused: false, intent: it, workMode: onWorkMode || onWorkSite, samePlaylist,
       freeOut: K.freeLeft(s.commit, now) <= 0, other: s.priv ? otherSide(now) : null,
       score: (f, site) => M.score(f, Object.assign({}, ctx, { site: imgFeed ? learnSite : site }), m, per) });
     touch('meter');
@@ -528,7 +556,8 @@ function onWindow(rec, tab) {
     const snap = { ts: now, tabId: tab.id, url: tab.url || '', host: rec.host, site: rec.site, learnSite, basePrior, workMode: onWorkMode || ytPl,
       still: !!res.still, f: res.f, cat: ctx.cat, hb: ctx.hb, prior: ctx.prior, intent: ctx.intent, p: res.p, pOwn: res.pOwn, after: rec.after || 'none', talk: !!res.talk, priv: !!s.priv, labelled: prevSnap && prevSnap.url === (tab.url || '') ? prevSnap.labelled : 0 };
     snaps.set(tab.id, snap);
-    if (!res.ownDrift && (res.p < 0.4 || (res.still && !feedLike(s, tab.url))) && res.active && !rec.overlay && !rec.blocked) {
+    const openNudgeHere = s.pend.some((x) => !x.done && !x.action && !x.spent && x.tabId === tab.id && now - x.t < 5 * U.MIN);
+    if (!res.ownDrift && !openNudgeHere && (res.p < 0.4 || (res.still && !feedLike(s, tab.url))) && res.active && !rec.overlay && !rec.blocked) {
       const w = { tabId: tab.id, title: tab.title || rec.host, site: rec.site, ts: now };
       if (s.priv) priv().work.set(tab.windowId, w); else { lastWork.set(tab.windowId, w); saveLastWork(now); }
     }
@@ -567,13 +596,10 @@ function onWindow(rec, tab) {
     }
     if (res.nudge) return deliverNudge(s, res, rec, tab, now);
     if (res.talk) return; // writing a message or reading a chat: no question in the middle of it (rule-talk)
-    if (now - pr.since < 20000 && !MT.easing(s.meter, now) && K.shouldOfferIntent(s.commit, rec.site, risky(s, rec.site, rec.host), now)) {
+    if (!onWorkSite && !res.still && now - pr.since < 20000 && !MT.easing(s.meter, now) && K.shouldOfferIntent(s.commit, rec.site, risky(s, rec.site, rec.host), now)) {
       K.recordOffer(s.commit, rec.site, now); touch('commit');
-      const workBaseOk = isDualUseWorkSite(rec.site) && !imgFeed && !isHardAdultHost(rec.host) &&
-        PO.stateOf(s.meter.sh && s.meter.sh[rec.site], now) === 'fresh' && !MT.resting(s.meter, rec.site, now) &&
-        !K.workSite(s.commit, rec.host, now);
-      const canWork = workBaseOk && K.canStartWork(s.commit, rec.site, now);
-      sendTab(tab.id, { type: 'intentAsk', breaks: breakChoices(s, now), canWork, workUsedUp: workBaseOk && !canWork && !s.priv });
+      const bMin = arrivalBreakMin(s, now);
+      sendTab(tab.id, { type: 'intentAsk', breaks: bMin ? [bMin] : [] });
       return;
     }
     // the learning question: never in a private window, never while easing off, and not right after typing
@@ -641,7 +667,8 @@ async function deliverNudge(s, res, rec, tab, now) {
   if (s.pend.length > 40) s.pend.splice(0, s.pend.length - 40);
   touch('pend', 'meter');
   const msg = { type: 'nudge', id, level: n.level, spec, countdown: n.countdown, ackCountdown: n.ackCountdown, allowAck: n.allowAck,
-    overridesLeft: n.overridesLeft, typed: n.typed, snoozeMin: MT.keepMinutes(st, { freeOut: K.freeLeft(s.commit, now) <= 0 }), ctx: n.ctx.key, rules: pl.rules,
+    overridesLeft: n.overridesLeft, nextOverrideAt: n.nextOverrideAt || MT.nextOverrideAt(s.meter, st, now),
+    typed: n.typed, snoozeMin: MT.keepMinutes(st, { freeOut: K.freeLeft(s.commit, now) <= 0 }), ctx: n.ctx.key, rules: pl.rules,
     // on a video, "pictures or video" says nothing (it always is); the video's category is the reason worth naming
     allowWrong: !MT.wrongHidden(s.meter, rec.site, now) };
   const pp = s.pend.find((x) => x.id === id);
@@ -799,11 +826,8 @@ function onAction(msg, tab) {
       // and a way to say what it got wrong, in 10x Blocker's own little window (never typed on the website: it can
       // watch keys), when there is a server to send it to; never in a private window
       const offer = !s.priv && !!serverUrl(s);
-      const pendWork = (s.commit.pending.workSites && s.commit.pending.workSites.add) || [];
-      const basePr = p.snap && (p.snap.basePrior !== undefined ? p.snap.basePrior : p.snap.prior);
-      const canWorkSite = !s.priv && !!(basePr > 0) && !STREAMING_SITES.has(p.site) && !isHardAdultHost((p.snap && p.snap.host) || p.site) && !K.workSite(s.commit, p.site, now) && pendWork.indexOf(p.site) < 0;
-      if (!r.quiet) return { ok: true, offer: offer || canWorkSite, canWorkSite, toast: s.priv ? 'Noted.' : 'Thanks, noted.' };
-      return { ok: true, offer: offer || canWorkSite, canWorkSite, toast: (s.priv ? 'Noted.' : 'Thanks, noted.') + ' Quiet here for ' + r.minutes + ' minutes.' };
+      if (!r.quiet) return { ok: true, offer, toast: s.priv ? 'Noted.' : 'Thanks, noted.' };
+      return { ok: true, offer, toast: (s.priv ? 'Noted.' : 'Thanks, noted.') + ' Quiet here for ' + r.minutes + ' minutes.' };
     }
     if (action === 'keep') return { ok: true, toast: 'Going on for ' + r.minutes + ' minutes.' + freeLine(s, now) };
     return { ok: true };
@@ -900,7 +924,7 @@ function onNoAccess(msg, tab) {
     const u = String(msg.u || ''), site = /^https?:/.test(u) ? U.siteOf(U.hostOf(u)) : '';
     if (msg.choice === 'info') {
       const w = await backTarget(tab, now);
-      return { ok: true, site, backTitle: w ? w.title : '', overridesLeft: MT.overridesLeft(s.meter, st), snoozeMin: MT.keepMinutes(st, { freeOut: K.freeLeft(s.commit, now) <= 0 }), extId: chrome.runtime.id };
+      return { ok: true, site, backTitle: w ? w.title : '', overridesLeft: MT.overridesLeft(s.meter, st), nextOverrideAt: MT.nextOverrideAt(s.meter, st, now), snoozeMin: MT.keepMinutes(st, { freeOut: K.freeLeft(s.commit, now) <= 0 }), extId: chrome.runtime.id };
     }
     if (msg.choice === 'close') { setTimeout(() => closeTab(tab.id), 80); return { ok: true }; }
     if (msg.choice === 'back') {
@@ -933,16 +957,8 @@ function onIntent(msg, tab) {
     if (msg.choice === 'break') { // a break from the arrival bar is free time like any other
       const r = K.startBreak(s.commit, site, msg.minutes, now, 'break');
       touch('commit');
-      return r.ok ? { ok: true, line: freeLine(s, now) } : { ok: false, note: FREE_OUT };
-    }
-    if (msg.choice === 'work') {
-      const host = U.hostOf(tab.url || '');
-      if (!isDualUseWorkSite(site) || STREAMING_SITES.has(site) || isHardAdultHost(host) || imageSearch(tab.url || '')) return { ok: false, note: 'Not available on this page.' };
-      const r = K.startWork(s.commit, site, now);
-      touch('commit');
-      if (r.ok) return { ok: true, onFeed: endlessFeedUrl(tab.url || '', site) };
-      return { ok: false, note: r.reason === 'dayCap' ? 'Already used all 5 “Work or study” passes today. Add ' + site + ' under Work sites in Settings if you work here regularly.'
-        : 'Already used “Work or study” 3 times on ' + site + ' today. Add it under Work sites in Settings if you work here regularly.' };
+      const left = K.freeLeft(s.commit, now);
+      return r.ok ? { ok: true, line: freeLine(s, now) } : { ok: false, note: left > 0 ? 'Only ' + left + ' min of free time left today: pick a shorter break.' : FREE_OUT };
     }
     K.setIntent(s.commit, site, msg.choice, now, msg.minutes);
     touch('commit');
@@ -1013,7 +1029,7 @@ function onBreakOver(msg, tab) {
     if (msg.choice === 'close') { K.endBreak(s.commit, site, 'close', now); s.meter.day.stops++; touch('commit', 'meter'); setTimeout(() => closeTab(tab.id), 80); }
     else if (msg.choice === 'extend') {
       // no free time left, or a break that already ended (its card was left alone for 2 minutes): say which
-      if (K.freeLeft(s.commit, now) <= 0) return { ok: false, ended: true, note: 'Today’s free time is used up, so there are no extra minutes. It comes back at midnight.' };
+      if (K.freeLeft(s.commit, now) <= 0) return { ok: false, ended: true, note: 'Today’s free time is used up, so there are no extra minutes. It comes back at 4 AM.' };
       if (!K.endBreak(s.commit, site, 'extend', now)) return { ok: false, ended: true, note: 'That break has already ended, so there are no extra minutes to give.' };
       const it = s.commit.intents[site]; if (it) it.announced = 0; touch('commit');
       return { ok: true, toast: 'Two more minutes.' };
@@ -1038,6 +1054,7 @@ function onHello(msg, tab) {
       const freeOut = K.freeLeft(s.commit, now) <= 0;
       const msgOut = Object.assign({}, open.msg, {
         overridesLeft: MT.overridesLeft(s.meter, st),
+        nextOverrideAt: MT.nextOverrideAt(s.meter, st, now),
         typed: !!(open.msg.typed || open.level === 3 || freeOut),
         snoozeMin: MT.keepMinutes(st, { freeOut })
       });
@@ -1068,7 +1085,7 @@ function onShieldAction(msg, tab) {
       if (!host) return { ok: false };
       if (!(msg.reasonLen >= 8)) return { ok: false, note: 'Type “I choose to see this” first.' };
       s.meter.overrides = U.pruneTimes(s.meter.overrides || [], now - U.HOUR);
-      if (MT.overridesLeft(s.meter, st) <= 0) return { ok: false, note: 'No “Keep going” left this hour, so the pictures stay blurred.' };
+      if (MT.overridesLeft(s.meter, st) <= 0) return { ok: false, note: 'No more “Keep going” this hour, back at ' + fmtClock(MT.nextOverrideAt(s.meter, st, now)) + '.' };
       s.meter.overrides.push(now);
       const mins = MT.keepMinutes(st, { freeOut: K.freeLeft(s.commit, now) <= 0 });
       s.fx.shieldOff[K.bareHost(host)] = now + mins * U.MIN; // (a private tab's goes in PV)
@@ -1076,32 +1093,18 @@ function onShieldAction(msg, tab) {
       touch('meter', 'fx');
       return { ok: true, cfg: shieldCfg(s, host, tab), info: await shieldInfo(s, tab, now), toast: 'Shown for ' + mins + ' minutes.' + freeLine(s, now) };
     }
-    if (msg.choice === 'falseAlarm') {
-      // Bounded escape when overridesLeft === 0 on a non-hard-adult / non-strong-search false positive (after 15s wait + typed sentence on page)
-      if (!host || isHardAdultHost(host) || K.blurred(s.commit, host)) return { ok: false, note: 'Not available on this site.' };
-      if (!(msg.reasonLen >= 8)) return { ok: false, note: 'Type “I choose to see this” first.' };
-      const arr = U.pruneTimes(s.meter.falseShield || [], now - U.HOUR);
-      if (arr.length >= 2) { s.meter.falseShield = arr; return { ok: false, note: 'Already used twice this hour — wait a little.' }; }
-      arr.push(now); s.meter.falseShield = arr;
-      s.fx.falseShieldOff[K.bareHost(host)] = now + 5 * U.MIN;
-      touch('meter', 'fx');
-      return { ok: true, cfg: shieldCfg(s, host, tab), info: await shieldInfo(s, tab, now), toast: 'Unblurred for 5 minutes.' };
-    }
-    if (msg.choice === 'allowSite') {
-      if (tab.incognito) return { ok: false, note: 'Only in normal windows, so private sites are never saved.' };
+    if (msg.choice === 'wrong') {
+      // Soft-flag false alarm: recorded once a day per site on this device (even with 0 "Keep going" left); after 2
+      // different days, the personal learner stops soft-tag blurring on that site automatically.
+      if (tab.incognito) return { ok: false, note: 'Only noted in normal windows, so private sites are never saved.' };
       const aKey = shieldAllowKey(host);
-      if (!aKey || isHardAdultHost(host)) return { ok: false, note: 'Adult sites cannot be added to the unblurred list.' };
-      const cur = s0.commit.settings.shieldAllow || [], pk = s0.commit.pending.shieldAllow, pend = (pk && pk.add) || [];
-      if (cur.indexOf(aKey) >= 0) return { ok: true, delayed: 0, note: aKey + ' is already on your unblurred list.' };
-      if (pend.indexOf(aKey) >= 0) {
-        const at = (pk.bySite && pk.bySite[aKey]) || pk.applyAt;
-        return { ok: true, delayed: at, note: aKey + ' is already scheduled for ' + fmtClock(at) + ' (cancel in Settings).' };
-      }
-      if (cur.length + pend.length >= K.SPEC.shieldAllow.max) return { ok: false, note: 'You already have ' + K.SPEC.shieldAllow.max + ' unblurred sites in Settings.' };
-      const r = K.propose(s0.commit, { shieldAllow: cur.concat(pend, [aKey]) }, now, { hot: hotNow(s0, now) });
-      touch('commit');
-      const d = r.delayed && r.delayed[0];
-      return { ok: true, delayed: d ? d.applyAt : 0, note: d ? 'Unblurs ' + aKey + ' at ' + fmtClock(d.applyAt) + ' (cancel in Settings).' : 'Unblurred ' + aKey + '.' };
+      if (!aKey || isHardAdultHost(host) || K.blurred(s0.commit, host)) return { ok: false, note: 'Not available on this site.' };
+      const r = L.learnShieldWrong(s0.learner, aKey, now);
+      touch('learner');
+      if (r.learned) broadcastShield(s0);
+      return { ok: true, learned: !!r.learned, cfg: shieldCfg(s, host, tab), info: await shieldInfo(s, tab, now),
+        toast: r.learned ? 'Thanks — pictures on ' + aKey + ' won’t be blurred by age tags again.'
+          : r.alreadyToday ? 'Already noted for ' + aKey + ' today.' : 'Thanks, noted.' };
     }
     return { ok: false };
   });
@@ -1109,10 +1112,10 @@ function onShieldAction(msg, tab) {
 
 // ------------------------------------------------------------------ popup and settings
 function weekOf(s, now) {
-  const days = [];
+  const days = [], curKey = U.dayKey(now), liveKey = s.meter.day && s.meter.day.key >= curKey ? curKey : s.meter.day.key;
   for (let i = 6; i >= 0; i--) {
-    const key = U.dayKey(now - i * U.DAY);
-    const h = key === s.meter.day.key ? { driftMin: s.meter.day.driftSec / 60, focusMin: s.meter.day.focusSec / 60, budget: s.commit.settings.budgetMin } : s.hist.find((x) => x.key === key);
+    const key = U.shiftKey(curKey, -i);
+    const h = key === liveKey ? { driftMin: s.meter.day.driftSec / 60, focusMin: s.meter.day.focusSec / 60, budget: s.commit.settings.budgetMin } : s.hist.find((x) => x.key === key);
     days.push(h ? { key, used: h.driftMin + h.focusMin >= 1, under: h.driftMin <= h.budget, driftMin: U.round(h.driftMin, 1) } : { key, used: false });
   }
   return days;
@@ -1273,8 +1276,9 @@ async function syncTick(s, now, force) {
   if (!url || !s.sync.onboarded) return; // nothing leaves before Start, where setup says what is sent
   if (!force && s.sync.retryAt && now < s.sync.retryAt) return; // backing off after a failure
   if (force || s.sync.wantBundle || !s.sync.bundleAt || now - s.sync.bundleAt > 6 * U.HOUR) await fetchBundle(s, url, now);
-  const day = U.dayKey(now - U.DAY); // one report per day, about the answers since the last one, sent at a random time
-  if (s.sync.reportedDay === day) return;
+  if (clockMovedBack(s, now)) return;
+  const day = U.shiftKey(U.dayKey(now), -1); // one report per day, about the answers since the last one, sent at a random time
+  if (s.sync.reportedDay && day <= s.sync.reportedDay) return;
   if (s.sync.pending && s.sync.pending.day !== day) s.sync.pending = null; // an older day's report that never got through is dropped
   if (s.sync.nextFor !== day) { s.sync.nextFor = day; s.sync.nextAt = now + Math.floor(U.cryptoRandom() * 3 * U.HOUR); touch('sync'); }
   if (!force && now < s.sync.nextAt) return;
@@ -1343,26 +1347,17 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     case 'wrongSite': // one tap, by the person, right after "That's wrong": names that one site, and only then
       if (fromPage && !tab.incognito) p = run((s) => queueFeedback(s, 'That’s wrong on ' + U.siteOf(U.hostOf(tab.url))));
       break;
-    case 'workSiteAdd':
-      if (fromPage && !tab.incognito) p = run((s) => {
-        const now = Date.now(), host = U.hostOf(tab.url || ''), site = U.siteOf(host);
-        if (!site || STREAMING_SITES.has(site) || isHardAdultHost(host)) return { ok: false, note: 'Not available for this site.' };
-        const cur = s.commit.settings.workSites || [], pend = (s.commit.pending.workSites && s.commit.pending.workSites.add) || [];
-        if (cur.indexOf(site) >= 0 || pend.indexOf(site) >= 0) return { ok: true, note: site + ' is already scheduled in your work sites.' };
-        if (cur.length + pend.length >= K.SPEC.workSites.max) return { ok: false, note: 'You already have ' + K.SPEC.workSites.max + ' work sites in Settings.' };
-        const r = K.propose(s.commit, { workSites: cur.concat(pend, [site]) }, now, { hot: hotNow(s, now) });
-        touch('commit');
-        const d = r.delayed && r.delayed[0];
-        return { ok: true, note: d ? 'Adds ' + site + ' to work sites at ' + fmtClock(d.applyAt) + ' (cancel in Settings).' : 'Added ' + site + ' to work sites.' };
-      });
-      break;
     case 'revealMarked':
       if (fromPage) p = run((s0) => {
-        const s = viewOf(s0, tab), now = Date.now();
-        const arr = U.pruneTimes(s.meter.markedReveals || [], now - U.HOUR);
-        if (arr.length >= 3) { s.meter.markedReveals = arr; return { ok: false, note: '3 NSFW items revealed this hour — wait a little.' }; }
-        arr.push(now); s.meter.markedReveals = arr; touch('meter');
-        return { ok: true, left: 3 - arr.length };
+        const s = viewOf(s0, tab), now = Date.now(), st = s.commit.settings;
+        s.meter.overrides = U.pruneTimes(s.meter.overrides || [], now - U.HOUR);
+        if (MT.overridesLeft(s.meter, st) <= 0) {
+          return { ok: false, note: 'No more “Keep going” this hour, back at ' + fmtClock(MT.nextOverrideAt(s.meter, st, now)) + '.' };
+        }
+        s.meter.overrides.push(now);
+        K.spendFree(s.commit, 1, now, 'show');
+        touch('meter', 'commit');
+        return { ok: true, left: MT.overridesLeft(s.meter, st) };
       });
       break;
     case 'breakOver': if (fromPage) p = onBreakOver(msg, tab); break;
@@ -1403,16 +1398,26 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       case 'settings:get': p = settingsView(); break;
       case 'settings:set': p = run((s) => {
         const now = Date.now(), patch = Object.assign({}, msg.patch || {}), before = Object.assign({}, s.commit.settings);
-        if ('shieldAllow' in patch) patch.shieldAllow = K.sanitize('shieldAllow', patch.shieldAllow).filter((x) => !isHardAdultHost(x));
-        if ('workSites' in patch) patch.workSites = K.sanitize('workSites', patch.workSites).filter((x) => !isHardAdultHost(x) && !STREAMING_SITES.has(x));
+        const nextBlock = 'blockList' in patch ? K.sanitize('blockList', patch.blockList) : s.commit.settings.blockList;
+        const tmpBlock = { settings: { blockList: nextBlock || [] } };
+        if ('workSites' in patch) patch.workSites = K.sanitize('workSites', patch.workSites).filter((x) => !isHardAdultHost(x) && !STREAMING_SITES.has(x) && !K.blocked(tmpBlock, x));
+        if ('blurList' in patch) {
+          for (const x of K.sanitize('blurList', patch.blurList)) if ((before.blurList || []).indexOf(x) < 0) { L.clearShieldWrong(s.learner, x); touch('learner'); }
+        }
         const r = K.propose(s.commit, patch, now, { hot: hotNow(s, now) });
+        if ('blockList' in patch) {
+          if (Array.isArray(s.commit.settings.workSites)) s.commit.settings.workSites = s.commit.settings.workSites.filter((x) => !K.blocked(s.commit, x));
+          if (s.commit.pending.workSites && Array.isArray(s.commit.pending.workSites.add)) {
+            for (const x of s.commit.pending.workSites.add.slice()) if (K.blocked(s.commit, x)) K.cancel(s.commit, 'workSites', x);
+          }
+        }
         // loosening a rule within a few minutes of a nudge is pushback against it
         if (Object.keys(patch).some((k) => K.SPEC[k] && K.isLaxer(k, before[k], K.sanitize(k, patch[k])))) {
           const recent = recentPend(s, now);
           for (const x of recent) { x.loosened = true; touch('pend'); }
           if (recent.length) r.easing = pushback(s, now);
         }
-        if (r.applied.some((k) => k === 'shieldAdult' || k === 'blurList' || k === 'shieldAllow')) broadcastShield(s);
+        if (r.applied.some((k) => k === 'shieldAdult' || k === 'blurList')) broadcastShield(s);
         touch('commit', 'sync'); return r;
       }); break;
       case 'blurSite': p = run(async (s) => {
@@ -1421,6 +1426,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         if (t.incognito) return { ok: false, note: 'Only in normal windows, so private sites are never saved.' };
         const host = U.hostOf(t.url || ''), site = U.siteOf(host), now = Date.now();
         if (!site || !/^https?:/.test(t.url || '')) return { ok: false, note: 'This only works on web pages.' };
+        if (msg.on) { L.clearShieldWrong(s.learner, shieldAllowKey(host)); L.clearShieldWrong(s.learner, site); touch('learner'); }
         const list = s.commit.settings.blurList || [], on = K.blurred(s.commit, host);
         const removing = (s.commit.pending.blurList && s.commit.pending.blurList.remove) || [];
         const nextList = msg.on ? list.concat([site]) : list.filter((x) => x !== on && removing.indexOf(x) < 0);
@@ -1432,8 +1438,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       case 'settings:cancel': p = run((s) => { K.cancel(s.commit, msg.key, msg.site); touch('commit'); return { ok: true }; }); break;
       case 'onboard': p = run((s) => {
         const now = Date.now(), patch = Object.assign({}, msg.patch || {});
-        if ('shieldAllow' in patch) patch.shieldAllow = K.sanitize('shieldAllow', patch.shieldAllow).filter((x) => !isHardAdultHost(x));
-        if ('workSites' in patch) patch.workSites = K.sanitize('workSites', patch.workSites).filter((x) => !isHardAdultHost(x) && !STREAMING_SITES.has(x));
+        const nextBlock = 'blockList' in patch ? K.sanitize('blockList', patch.blockList) : s.commit.settings.blockList;
+        const tmpBlock = { settings: { blockList: nextBlock || [] } };
+        if ('workSites' in patch) patch.workSites = K.sanitize('workSites', patch.workSites).filter((x) => !isHardAdultHost(x) && !STREAMING_SITES.has(x) && !K.blocked(tmpBlock, x));
         // The setup page applies everything at once only the first time.
         // Opened again later, it would be a way round the cooling-off, so then it goes through it like Settings.
         if (s.sync.onboarded) {
@@ -1444,7 +1451,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
             for (const x of recent) { x.loosened = true; touch('pend'); }
             if (recent.length) r.easing = pushback(s, now);
           }
-          if (r.applied.some((k) => k === 'shieldAdult' || k === 'blurList' || k === 'shieldAllow')) broadcastShield(s);
+          if (r.applied.some((k) => k === 'shieldAdult' || k === 'blurList')) broadcastShield(s);
           s.sync.wantBundle = true; updateUninstall(s, now); touch('commit', 'sync');
           return { ok: true, again: true, applied: r.applied, delayed: r.delayed, easing: !!r.easing };
         }
@@ -1461,7 +1468,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         if (!snap || Date.now() - snap.ts > 3 * U.MIN) return { ok: false, note: 'Give it 5 seconds on this page, then tap it again: it learns from how the page looked just now.' };
         // One answer per look at the page, and a few a day: tapping "I'm focused" again and again on a feed used to
         // teach it, tap by tap, that feeds are fine (learner.js also limits excusing a known feed to once a day).
-        const now = Date.now(), day = U.dayKey(now), lim = s.learner.labels && s.learner.labels.day === day ? s.learner.labels : (s.learner.labels = { day, n: 0, site: {} });
+        const now = Date.now(), day = U.dayKey(now), lim = s.learner.labels && s.learner.labels.day >= day ? s.learner.labels : (s.learner.labels = { day, n: 0, site: {} });
         if (snap.labelled) return { ok: false, note: 'Already noted for this page. Give it a little while before telling it again.' };
         if (lim.n >= 8 || (lim.site[snap.site] || 0) >= 2) return { ok: false, note: 'That is enough answers about this for today. It keeps learning from what you do on the nudges.' };
         snap.labelled = now; lim.n++; lim.site[snap.site] = (lim.site[snap.site] || 0) + 1;
@@ -1482,7 +1489,18 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         const now = Date.now(), want = Number(msg.minutes) || 5;
         if (blockFor(s, site, host, now)) return { ok: false, note: 'This site is closed or blocked right now.' };
         if (breakChoices(s, now).indexOf(want) < 0) return { ok: false, note: K.freeLeft(s.commit, now) > 0 ? 'Only ' + K.freeLeft(s.commit, now) + ' min of free time left today: pick a shorter break.' : FREE_OUT };
-        const r = K.startBreak(s.commit, site, want, now, 'break'); touch('commit');
+        const r = K.startBreak(s.commit, site, want, now, 'break');
+        if (r.ok) {
+          if (s.meter.watch) delete s.meter.watch[site];
+          for (const p of s.pend) {
+            if (!p.done && !p.action && !p.spent && p.site === site && now - p.t < 10 * U.MIN) {
+              p.action = 'break'; p.actedAt = now; touch('pend');
+              sendTab(p.tabId, { type: 'hideNudge', id: p.id });
+            }
+          }
+          touch('meter');
+        }
+        touch('commit');
         return r.ok ? { ok: true, line: freeLine(s, now) } : { ok: false, note: FREE_OUT };
       }); break;
       case 'forgetSite': p = run((s) => {
@@ -1492,7 +1510,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
           touch('commit');
           if (at) return { ok: true, delayed: at };
         }
-        L.forgetSite(s.learner, site); touch('learner'); return { ok: true };
+        L.forgetSite(s.learner, site); touch('learner'); broadcastShield(s); return { ok: true };
       }); break;
       case 'feedback': p = run((s) => queueFeedback(s, String(msg.text || '').trim())); break;
       case 'fbSeen': p = run((s) => { s.sync.fbRefused = null; touch('sync'); return { ok: true }; }); break;
@@ -1505,11 +1523,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         if (!srcSt || typeof srcSt !== 'object') return { ok: false, note: 'No settings found in that backup file.' };
         // Anti-bypass: NEVER import meter, free, rest, lock, pending, or override counters; route every setting through K.propose
         const now = Date.now(), patch = {};
-        for (const k of ['strictness', 'plan', 'blockList', 'blurList', 'workSites', 'shieldAllow']) {
+        const nextBlock = 'blockList' in srcSt ? K.sanitize('blockList', srcSt.blockList) : s.commit.settings.blockList;
+        const tmpBlock = { settings: { blockList: nextBlock || [] } };
+        for (const k of ['strictness', 'plan', 'blockList', 'blurList', 'workSites']) {
           if (!(k in srcSt)) continue;
           let val = K.sanitize(k, srcSt[k]);
-          if (k === 'shieldAllow') val = val.filter((x) => !isHardAdultHost(x));
-          if (k === 'workSites') val = val.filter((x) => !isHardAdultHost(x) && !STREAMING_SITES.has(x));
+          if (k === 'workSites') val = val.filter((x) => !isHardAdultHost(x) && !STREAMING_SITES.has(x) && !K.blocked(tmpBlock, x));
           patch[k] = val;
         }
         const r = K.propose(s.commit, patch, now, { hot: hotNow(s, now) });
@@ -1530,7 +1549,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
           }
           if (learnedSites) touch('learner');
         }
-        if (r.applied.some((k) => k === 'shieldAdult' || k === 'blurList' || k === 'shieldAllow')) broadcastShield(s);
+        if (r.applied.some((k) => k === 'shieldAdult' || k === 'blurList')) broadcastShield(s);
         touch('commit');
         return { ok: true, applied: r.applied, delayed: r.delayed, learnedSites };
       }); break;
@@ -1540,19 +1559,18 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         const now = Date.now(), at = K.proposeReset(s.commit, now, { hot: hotNow(s, now) });
         touch('commit');
         if (at) return { ok: true, delayed: at };
-        s.learner = L.newLearner(); s.bandit = B.newBandit(); touch('learner', 'bandit'); return { ok: true };
+        s.learner = L.newLearner(); s.bandit = B.newBandit(); touch('learner', 'bandit'); broadcastShield(s); return { ok: true };
       }); break;
       case 'clearAll': p = run(async (s) => {
         // everything 10x Blocker learned or recorded goes; what you committed to for the next minutes stays (a rest
         // that is running, the "Keep going" and quick pauses already used, changes still waiting out their
         // cooling-off), so deleting your data is never a way around them
-        const keep = s.commit.settings, m = s.meter, c = s.commit;
+        const keep = s.commit.settings, m = s.meter, c = s.commit, now = Date.now();
         const carry = {
           meter: m.meter || 0,
           rest: m.rest || {},
           overrides: m.overrides || [],
-          markedReveals: m.markedReveals || [],
-          falseShield: m.falseShield || [],
+          restTimes: m.restTimes || [],
           wrongDay: m.wrongDay || {},
           breaks: m.breaks || [],
           snoozeUntil: m.snoozeUntil || 0,
@@ -1561,18 +1579,20 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
           easeDays: m.easeDays || [],
           pushes: m.pushes || []
         };
-        const dayCarry = m.day && m.day.key === U.dayKey(Date.now()) ? { driftSec: m.day.driftSec || 0, rests: m.day.rests || 0 } : null;
-        const pause = { until: c.pause.until, day: c.pause.day, quick: c.pause.quick, pending: c.pause.pending };
-        const pending = c.pending, allow = s.fx.allow, noAccess = s.fx.noAccess || {}, installedAt = s.sync.installedAt, onboarded = s.sync.onboarded || 0, free = c.free, lock = c.lock, workTotal = c.workTotal;
+        const dayCarry = m.day && m.day.key && m.day.key >= U.dayKey(now) ? { key: m.day.key, driftSec: m.day.driftSec || 0, rests: m.day.rests || 0 } : null;
+        const pause = { until: c.pause.until, day: c.pause.day, quick: c.pause.quick, outTimes: c.pause.outTimes || [], pending: c.pause.pending };
+        const pending = c.pending, allow = s.fx.allow, noAccess = s.fx.noAccess || {}, installedAt = s.sync.installedAt, onboarded = s.sync.onboarded || 0, lastSeen = s.sync.lastSeen || 0, free = c.free, lock = c.lock;
         await chrome.storage.local.clear();
         ST = fresh(); ST.commit.settings = keep; ST.commit.pause = pause; ST.commit.pending = pending; ST.fx.allow = allow; ST.fx.noAccess = noAccess;
         if (lock) ST.commit.lock = lock; // a lock date is a commitment too
         if (free) ST.commit.free = free; // the day's free time already used stays used
-        if (workTotal) ST.commit.workTotal = workTotal;
         if (installedAt) ST.sync.installedAt = installedAt;
+        if (lastSeen) ST.sync.lastSeen = lastSeen;
+        ST.sync.day4amMigrated = now;
         Object.assign(ST.meter, carry);
-        if (dayCarry) { ST.meter.day.driftSec = dayCarry.driftSec; ST.meter.day.rests = dayCarry.rests; }
-        ST.sync.onboarded = onboarded; ST.sync.migratedV0 = { at: Date.now(), n: 0, cleared: true };
+        if (dayCarry) { ST.meter.day.key = dayCarry.key; ST.meter.day.driftSec = dayCarry.driftSec; ST.meter.day.rests = dayCarry.rests; }
+        ST.sync.onboarded = onboarded; ST.sync.migratedV0 = { at: now, n: 0, cleared: true };
+        broadcastShield(ST);
         touch(...KEYS); return { ok: true };
       }); break;
     }

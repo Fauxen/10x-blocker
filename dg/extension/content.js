@@ -483,6 +483,8 @@
   const RULE_NOTE = {
     'rule-relapse': 'You left this site a little while ago.'
   };
+  const fmtClockLocal = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const noKeepLine = (at) => h('p', { class: 'why', 'data-no-keep': '1' }, 'No more “Keep going” this hour, back at ' + fmtClockLocal(at || (Date.now() + 3600000)) + '.');
 
   // ---------------------------------------------------------------- nudges
   let nudgeEl = null, nudgeLevel = 0, nudgeTimer = null, nudgeId = null;
@@ -497,10 +499,10 @@
     if (nudgeEl && m.id && nudgeId === m.id) return; // the same nudge again: keep what was typed and the countdown
     hideNudge(); hideBar(); hideAsk(); hideWrongOffer();
     nudgeId = m.id || null;
-    const r = ui(), s = m.spec;
+    const r = ui(), s = m.spec, hasKeep = (m.overridesLeft || 0) > 0;
     nudgeLevel = m.level;
     const note = h('p', { class: 'note', 'aria-live': 'polite' });
-    const typed = typedBox('Here for:');
+    const typed = hasKeep && m.typed ? typedBox('Here for:') : null;
     let backGone = false;
     const act = async (action, extra) => {
       if (action === 'back' && backGone) action = 'close';
@@ -512,27 +514,27 @@
       }
       const fromCenter = m.level >= 2;
       hideNudge();
-      if (res && res.toast && res.offer) showWrongOffer(res.toast, !!res.canWorkSite, fromCenter);
+      if (res && res.toast && res.offer) showWrongOffer(res.toast, fromCenter);
       else if (res && res.toast) toast(res.toast);
       return true;
     };
     const primary = h('button', { class: 'primary', 'data-action': s.primary, on: { click: () => act(backGone ? 'close' : s.primary) } },
       s.primary === 'back' && s.backTitle ? backTo(s.backTitle) : s.primaryLabel);
-    const bAck = m.allowAck !== false ? h('button', { class: 'ghost', 'data-action': 'ack', on: { click: () => act('ack') } }, 'Got it') : null;
+    // On an "intent" nudge, answering one of the chips IS the answer, so duplicate "Got it" is omitted.
+    const bAck = m.allowAck !== false && s.kind !== 'intent' ? h('button', { class: 'ghost', 'data-action': 'ack', on: { click: () => act('ack') } }, 'Got it') : null;
     const keepLabel = 'Keep going for ' + m.snoozeMin + ' min';
-    const bKeep = h('button', { class: 'ghost', 'data-action': 'keep', on: { click: () => {
-      if (m.typed) {
+    const bKeep = hasKeep ? h('button', { class: 'ghost', 'data-action': 'keep', on: { click: () => {
+      if (typed) {
         const v = typed.input.value;
         if (!phraseOk(v)) { note.textContent = 'Type “' + PHRASE + '” first.'; typed.input.focus(); return; }
         act('keep', { reasonLen: v.trim().length, reasonKind: typed.kind() });
       } else act('keep');
-    } } }, keepLabel);
-    submits.set(typed.input, () => { if (bKeep.disabled) note.textContent = bKeep.textContent + '.'; else bKeep.click(); });
+    } } }, keepLabel) : null;
+    if (typed && bKeep) submits.set(typed.input, () => { if (bKeep.disabled) note.textContent = bKeep.textContent + '.'; else bKeep.click(); });
     // gone after two taps on this site today (m.allowWrong false), so it is neither a loop nor a way out
     const bWrong = m.allowWrong === false ? null : h('button', { class: 'link', 'data-action': 'wrong', on: { click: () => act('wrong') } }, 'That’s wrong, this isn’t a feed for me');
     const chips = s.chips ? h('div', { class: 'chips' }, s.chips.map((c) => h('button', { class: 'chip', 'data-chip': c.id, on: { click: () => act(c.action, { chip: c.id }) } }, c.label))) : null;
     const breath = s.breathSec ? h('div', { class: 'breath', style: '--dur:' + s.breathSec + 's' }, h('span', {}, 'in'), h('span', {}, 'out')) : null;
-    if (!m.overridesLeft) { bKeep.disabled = true; bKeep.textContent = 'No “Keep going” left this hour'; }
     const ruleNote = (m.rules || []).map((x) => RULE_NOTE[x]).filter(Boolean)[0] || '';
 
     const card = h('div', { class: 'card', role: 'dialog', 'aria-modal': m.level >= 2 ? 'true' : 'false', 'aria-labelledby': 'dgt' },
@@ -543,8 +545,9 @@
       s.planText ? planLine(s.planText) : null,
       chips,
       primary,
-      m.typed ? typed.el : null,
-      h('div', { class: 'row' }, bAck, bKeep),
+      typed ? typed.el : null,
+      bAck || bKeep ? h('div', { class: 'row' }, bAck, bKeep) : null,
+      !hasKeep ? noKeepLine(m.nextOverrideAt) : null,
       s.afterLine ? h('p', { class: 'after' }, s.afterLine) : null,
       bWrong,
       ruleNote ? h('p', { class: 'why' }, ruleNote) : null,
@@ -555,13 +558,13 @@
     if (m.level >= 2) lock();
 
     // timers: the healthy button never waits; the others wait for the breath, the variant's delay, and the countdowns
-    let delay = Math.max(s.delay || 0, s.breathSec || 0), keepLeft = m.countdown || 0, ackLeft = m.ackCountdown || 0;
+    let delay = Math.max(s.delay || 0, s.breathSec || 0), keepLeft = hasKeep ? (m.countdown || 0) : 0, ackLeft = bAck ? (m.ackCountdown || 0) : 0;
     const paint = () => {
       const d = delay > 0;
       if (bAck) { bAck.disabled = d || ackLeft > 0; bAck.textContent = ackLeft > 0 ? 'Got it (' + ackLeft + 's)' : 'Got it'; }
       if (bWrong) bWrong.disabled = d;
       if (chips) chips.querySelectorAll('button').forEach((b) => { if (b.getAttribute('data-chip') !== 'done' && b.getAttribute('data-chip') !== 'nothing') b.disabled = d; });
-      if (m.overridesLeft) {
+      if (bKeep) {
         bKeep.disabled = d || keepLeft > 0;
         bKeep.textContent = keepLeft > 0 ? keepLabel + ' (' + keepLeft + 's)' : keepLabel;
       }
@@ -595,9 +598,9 @@
     const b = m.block;
     if (blockEl && blockEl.getAttribute('data-site') === b.site && blockEl.getAttribute('data-kind') === b.kind && !blockEl.hasAttribute('data-ended')) return;
     hideBlock(); hideNudge(); hideBar(); hideAsk();
-    const r = ui();
+    const r = ui(), hasKeep = (m.overridesLeft || 0) > 0;
     const note = h('p', { class: 'note', 'aria-live': 'polite' });
-    const typed = typedBox('Need it for:');
+    const typed = hasKeep ? typedBox('Need it for:') : null;
     let backGone = !m.backTitle;
     const go = async (choice, extra) => {
       if (choice === 'back' && backGone) choice = 'close';
@@ -613,13 +616,12 @@
     const primary = h('button', { class: 'primary', 'data-block': m.backTitle ? 'back' : 'close', on: { click: () => go(backGone ? 'close' : 'back') } },
       m.backTitle ? backTo(m.backTitle) : 'Close this tab');
     const second = m.backTitle ? h('button', { class: 'ghost', 'data-block': 'close', on: { click: () => go('close') } }, 'Close this tab') : null;
-    const bKeep = h('button', { class: 'ghost', 'data-block': 'keep', on: { click: () => {
+    const bKeep = hasKeep ? h('button', { class: 'ghost', 'data-block': 'keep', on: { click: () => {
       const v = typed.input.value;
       if (!phraseOk(v)) { note.textContent = 'Type “' + PHRASE + '” first.'; typed.input.focus(); return; }
       go('keep', { reasonLen: v.trim().length, reasonKind: typed.kind() });
-    } } }, 'Open it for ' + m.snoozeMin + ' min (' + m.overridesLeft + ' “Keep going” left)');
-    submits.set(typed.input, () => { if (bKeep.disabled) note.textContent = bKeep.textContent + '.'; else bKeep.click(); });
-    if (!m.overridesLeft) { bKeep.disabled = true; bKeep.textContent = 'No “Keep going” left this hour'; }
+    } } }, 'Open it for ' + m.snoozeMin + ' min (' + m.overridesLeft + ' “Keep going” left)') : null;
+    if (typed && bKeep) submits.set(typed.input, () => { if (bKeep.disabled) note.textContent = bKeep.textContent + '.'; else bKeep.click(); });
     // A site closed for a while (a "rest") says which rule closed it, and how long is left. When the time is up it does
     // not reappear by itself in front of someone who sat waiting for it: the screen asks, with the way out still first.
     const rest = b.kind === 'rest';
@@ -636,7 +638,8 @@
     const title = h('h2', { id: 'dgb' }, rest ? b.site + ' is closed for ' + b.minutes + ' minutes' : b.site + ' is on your block list');
     const body = h('p', { class: 'body' }, rest ? (WHY[b.why] || 'You came back to it, or kept scrolling past its nudges, a few times this hour.') : 'You chose to block it.');
     const caption = rest ? h('p', { class: 'after', style: 'margin:0' }, 'You can open it again in') : null;
-    const keepRow = h('div', { class: 'row' }, bKeep);
+    const keepRow = bKeep ? h('div', { class: 'row' }, bKeep) : null;
+    const noKeep = !hasKeep ? noKeepLine(m.nextOverrideAt) : null;
     const bOpen = rest ? h('button', { class: 'ghost', 'data-block': 'open', hidden: true, on: { click: () => go('open') } }, 'Open ' + b.site) : null;
     const card = h('div', { class: 'card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dgb' },
       h('div', { class: 'brand' }, '10x Blocker'),
@@ -644,7 +647,7 @@
       m.planText ? planLine(m.planText) : rest ? h('p', { class: 'idea' }, IDEA) : null,
       primary,
       second ? h('div', { class: 'row' }, second) : null,
-      typed.el, keepRow, bOpen ? h('div', { class: 'row' }, bOpen) : null,
+      typed ? typed.el : null, keepRow, noKeep, bOpen ? h('div', { class: 'row' }, bOpen) : null,
       note);
     blockEl = h('div', { class: 'wrap L3 block', 'data-site': b.site, 'data-kind': b.kind }, h('div', { class: 'wall' }), card);
     r.appendChild(blockEl);
@@ -655,7 +658,11 @@
         if (blockEl) blockEl.setAttribute('data-ended', '1'); // the background's "unblock" no longer takes it down: you choose
         title.textContent = b.site + ' is open again';
         body.textContent = 'Its ' + b.minutes + ' minutes are up. Open it if you need it, or leave it closed.';
-        caption.hidden = true; clock.hidden = true; typed.el.hidden = true; keepRow.hidden = true; note.textContent = '';
+        caption.hidden = true; clock.hidden = true;
+        if (typed) typed.el.hidden = true;
+        if (keepRow) keepRow.hidden = true;
+        if (noKeep) noKeep.hidden = true;
+        note.textContent = '';
         bOpen.hidden = false;
       };
       const tick = () => {
@@ -671,35 +678,36 @@
 
   // ---------------------------------------------------------------- the picture shield's card (shield.js does the blurring)
   // Not a block: the page stays usable, only its pictures and videos are blurred. The card says why, offers the way out
-  // first, and "Show them" costs what "Keep going" costs everywhere else: the typed sentence and one "Keep going".
-  let shieldEl = null, shieldPillEl = null, shieldTucked = false, shieldUrl = '', falseTimer = null;
-  let shieldInfo = { backTitle: '', snoozeMin: 5, overridesLeft: 1, allowPendingAt: 0, falseAlarmLeft: 0 };
+  // first, and "Show pictures" costs what "Keep going" costs everywhere else: the typed sentence and one "Keep going".
+  let shieldEl = null, shieldPillEl = null, shieldTucked = false, shieldDismissed = false, shieldUrl = '';
+  let shieldInfo = { backTitle: '', snoozeMin: 5, overridesLeft: 1, nextOverrideAt: 0, allowWrong: false };
   function hideShield() {
-    if (falseTimer) { clearInterval(falseTimer); falseTimer = null; }
     if (shieldEl) { shieldEl.remove(); shieldEl = null; }
   }
   function hideShieldPill() {
     if (shieldPillEl) { shieldPillEl.remove(); shieldPillEl = null; }
   }
   function showShieldPill() {
-    if (shieldPillEl || blockEl) return;
-    shieldPillEl = h('button', { class: 'shield-pill', 'data-shield': 'untuck', type: 'button',
-      'aria-label': 'Show blurred pictures options', on: { click: () => { shieldTucked = false; hideShieldPill(); paintShield(); } } },
-      'Pictures blurred · Options');
+    if (shieldPillEl || shieldDismissed || blockEl) return;
+    shieldPillEl = h('div', { class: 'shield-pill', role: 'region', 'aria-label': 'Pictures blurred' },
+      h('button', { class: 'pill-open', 'data-shield': 'untuck', type: 'button',
+        on: { click: () => { shieldTucked = false; hideShieldPill(); paintShield(); } } }, 'Pictures blurred'),
+      h('button', { class: 'pill-x', 'data-shield': 'dismissPill', type: 'button', 'aria-label': 'Dismiss notice',
+        on: { click: () => { shieldDismissed = true; hideShieldPill(); } } }, '×'));
     ui().appendChild(shieldPillEl);
   }
   function paintShield() {
     const sh = window.__dgShield;
-    if (location.href !== shieldUrl) { shieldUrl = location.href; shieldTucked = false; hideShieldPill(); }
-    if (!sh || sh.mode !== 'all') { hideShield(); hideShieldPill(); shieldTucked = false; return; }
+    if (location.href !== shieldUrl) { shieldUrl = location.href; shieldTucked = false; shieldDismissed = false; hideShieldPill(); }
+    if (!sh || sh.mode !== 'all') { hideShield(); hideShieldPill(); shieldTucked = false; shieldDismissed = false; return; }
     if (blockEl) { hideShield(); hideShieldPill(); return; }
     if (shieldStops()) { exitMediaModes(); pauseVideos(); }
     if (shieldTucked) { showShieldPill(); return; }
     if (shieldEl) return;
     hideShieldPill();
-    const r = ui(), site = sh.key();
+    const r = ui(), site = sh.key(), hasKeep = (shieldInfo.overridesLeft || 0) > 0;
     const note = h('p', { class: 'note', 'aria-live': 'polite' });
-    const typed = typedBox('', SEE_PHRASE);
+    const typed = hasKeep ? typedBox('', SEE_PHRASE) : null;
     let backGone = !shieldInfo.backTitle, closeRow = null;
     const go = async (choice, extra) => {
       if (choice === 'back' && backGone) choice = 'close';
@@ -709,7 +717,7 @@
         if (res.gone && choice === 'back') { backGone = true; toClose(primary, closeRow); }
         return;
       }
-      if (choice === 'show' || choice === 'falseAlarm') {
+      if (choice === 'show') {
         if (res && res.info) shieldInfo = res.info;
         hideShield();
         if (res && res.cfg) sh.update(res.cfg);
@@ -718,43 +726,22 @@
     };
     const primary = h('button', { class: 'primary', 'data-shield': shieldInfo.backTitle ? 'back' : 'close', on: { click: () => go(backGone ? 'close' : 'back') } },
       shieldInfo.backTitle ? backTo(shieldInfo.backTitle) : 'Close this tab');
-    const bShow = h('button', { class: 'ghost', 'data-shield': 'show', on: { click: () => {
+    const bShow = hasKeep ? h('button', { class: 'ghost', 'data-shield': 'show', on: { click: () => {
       if (!phraseOk(typed.input.value, SEE_PHRASE)) { note.textContent = 'Type “' + SEE_PHRASE + '” first.'; typed.input.focus(); return; }
       go('show', { reasonLen: typed.input.value.trim().length });
-    } } }, 'Show them for ' + shieldInfo.snoozeMin + ' min (uses a “Keep going”)');
-    if (!shieldInfo.overridesLeft) { bShow.disabled = true; bShow.textContent = 'No “Keep going” left this hour'; }
-    submits.set(typed.input, () => { if (bShow.disabled) note.textContent = bShow.textContent + '.'; else bShow.click(); });
+    } } }, 'Show pictures for ' + shieldInfo.snoozeMin + ' min (uses a “Keep going”)') : null;
+    if (typed && bShow) submits.set(typed.input, () => { if (bShow.disabled) note.textContent = bShow.textContent + '.'; else bShow.click(); });
     const adult = sh.reason === 'adult', search = sh.reason === 'search';
     const isHard = !!(sh.hardAdult && sh.hardAdult());
-    const canAllowSite = adult && !isHard;
-    const pendAt = shieldInfo.allowPendingAt || 0;
-    const fmtClockLocal = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const bAllow = canAllowSite ? h('button', { class: 'link', 'data-shield': 'allowSite', disabled: pendAt > Date.now(), on: { click: async () => {
-      const res = await send({ type: 'shieldAction', choice: 'allowSite' });
+    const bWrong = adult && !isHard && shieldInfo.allowWrong ? h('button', { class: 'link', 'data-shield': 'wrong', on: { click: async () => {
+      const res = await send({ type: 'shieldAction', choice: 'wrong' });
+      if (res && res.info) shieldInfo = res.info;
       if (res && res.ok) {
-        bAllow.disabled = true;
-        bAllow.textContent = res.delayed ? 'Scheduled for ' + fmtClockLocal(res.delayed) : 'Added to Settings';
-        note.textContent = res.note || 'Scheduled to unblur.';
-      } else note.textContent = (res && res.note) || 'Not available for this site.';
-    } } }, pendAt > Date.now() ? 'Scheduled to unblur at ' + fmtClockLocal(pendAt) : 'Wrongly blurred? Don’t blur this site') : null;
-    // Safety valve ONLY when overridesLeft === 0 on soft rating tags or weak/refused searches (never on hard adult or listed sites)
-    const canFalseEscape = !shieldInfo.overridesLeft && (shieldInfo.falseAlarmLeft || 0) > 0 && !isHard && sh.reason !== 'listed' && sh.searchKind !== 'strong';
-    let falseWait = 0;
-    const bFalse = canFalseEscape ? h('button', { class: 'link', 'data-shield': 'falseAlarm', on: { click: () => {
-      if (!phraseOk(typed.input.value, SEE_PHRASE)) { note.textContent = 'Type “' + SEE_PHRASE + '” first.'; typed.input.focus(); return; }
-      if (falseWait > 0) return;
-      if (!bFalse.dataset.ready) {
-        falseWait = 15; bFalse.disabled = true; bFalse.textContent = 'Wait ' + falseWait + 's…';
-        falseTimer = setInterval(() => {
-          falseWait--;
-          if (falseWait > 0) { bFalse.textContent = 'Wait ' + falseWait + 's…'; return; }
-          clearInterval(falseTimer); falseTimer = null;
-          bFalse.disabled = false; bFalse.dataset.ready = '1'; bFalse.textContent = 'Show for 5 min now';
-        }, 1000);
-        return;
-      }
-      go('falseAlarm', { reasonLen: typed.input.value.trim().length });
-    } } }, 'Wrongly flagged? Wait 15s to show') : null;
+        if (res.learned) { hideShield(); if (res.cfg) sh.update(res.cfg); }
+        else bWrong.remove();
+        if (res.toast) toast(res.toast);
+      } else note.textContent = (res && res.note) || 'Not available right now.';
+    } } }, 'That’s wrong') : null;
     const card = h('div', { class: 'card', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'dgs' },
       h('button', { class: 'x corner', 'data-shield': 'tuck', 'aria-label': 'Hide this card (the pictures stay blurred)', on: { click: () => { shieldTucked = true; hideShield(); showShieldPill(); } } }, '×'),
       h('div', { class: 'brand' }, '10x Blocker'),
@@ -765,7 +752,10 @@
         : 'You asked 10x Blocker to blur the pictures on this site.'),
       primary,
       (closeRow = shieldInfo.backTitle ? h('div', { class: 'row' }, h('button', { class: 'ghost', 'data-shield': 'close', on: { click: () => go('close') } }, 'Close this tab')) : null),
-      typed.el, h('div', { class: 'row' }, bShow), bAllow, bFalse, note);
+      typed ? typed.el : null,
+      bShow ? h('div', { class: 'row' }, bShow) : noKeepLine(shieldInfo.nextOverrideAt),
+      bWrong,
+      note);
     shieldEl = h('div', { class: 'wrap shield', 'data-reason': sh.reason }, card);
     r.appendChild(shieldEl);
     hideAsk();
@@ -826,8 +816,8 @@
       const res = await send({ type: 'revealMarked' });
       if (res && res.ok) {
         target.setAttribute('data-dg-revealed', '1');
-        toast('Unblurred (' + res.left + ' left this hour).');
-      } else toast((res && res.note) || 'No NSFW reveals left this hour.');
+        toast('Shown (' + res.left + ' “Keep going” left this hour).');
+      } else toast((res && res.note) || 'No more “Keep going” this hour.');
     }, 1500);
   }
   document.addEventListener('pointerdown', (e) => { if (e.button === 0) { const m = findMarkedBlurred(e.target); if (m) startHold(m, e.clientX, e.clientY); } }, true);
@@ -868,23 +858,15 @@
       const r = await send({ type: 'intent', choice, minutes });
       if (choice === 'dismiss' || !r) return;
       if (r.ok === false) { if (r.note) toast(r.note); return; }
-      toast(choice === 'break' ? minutes + '-minute break.' + (r.line || '') : choice === 'work' ? (r.onFeed ? 'Working here for 45 min — open your page or playlist (home feeds & Shorts still count).' : 'Working here for 45 min (Shorts, Reels & home feeds still count).') : 'Got it.');
+      toast(choice === 'break' ? minutes + '-minute break.' + (r.line || '') : choice === 'task' ? 'Got it — nudges come sooner if this turns into a feed.' : 'Got it.');
     };
-    const scheduleWorkSite = async () => {
-      hideBar();
-      const r = await send({ type: 'workSiteAdd' });
-      if (r && r.note) toast(r.note);
-    };
-    // only the break lengths that fit in today's free time are offered (none once it is used up)
-    const breaks = Array.isArray(m.breaks) ? m.breaks : [5, 10, 15];
+    // at most 3 choices plus ×: one thing, one preset break chip (only when free time fits it), just browsing
+    const breaks = Array.isArray(m.breaks) ? m.breaks.slice(0, 1) : [5];
     barEl = h('div', { class: 'bar', role: 'region', 'aria-label': '10x Blocker' },
       h('span', { class: 'tag' }, '10x Blocker'),
       h('span', { class: 'q' }, 'What’s this visit for?'),
-      h('button', { class: 'chip', 'data-intent': 'task', on: { click: () => pick('task') } }, 'Quick lookup'),
-      m.canWork !== false ? h('button', { class: 'chip', 'data-intent': 'work', on: { click: () => pick('work') } }, 'Work or study')
-        : m.workUsedUp ? h('button', { class: 'chip', 'data-intent': 'workAdd', on: { click: scheduleWorkSite } }, 'Schedule as work site') : null,
-      breaks.length ? h('span', { class: 'sep' }, 'A break:') : null,
-      breaks.map((n) => h('button', { class: 'chip', 'data-intent': 'break' + n, on: { click: () => pick('break', n) } }, n + ' min')),
+      h('button', { class: 'chip', 'data-intent': 'task', on: { click: () => pick('task') } }, 'One specific thing'),
+      breaks.map((n) => h('button', { class: 'chip', 'data-intent': 'break' + n, on: { click: () => pick('break', n) } }, 'A break: ' + n + ' min')),
       h('button', { class: 'chip', 'data-intent': 'browse', on: { click: () => pick('browse') } }, 'Just browsing'),
       h('button', { class: 'x', 'aria-label': 'Dismiss', on: { click: () => pick('dismiss') } }, '×'));
     r.appendChild(barEl);
@@ -906,9 +888,10 @@
     askEl = h('div', { class: 'ask', role: 'region', 'aria-label': '10x Blocker question' },
       h('span', { class: 'tag' }, '10x Blocker'),
       h('span', { class: 'q' }, 'Quick one: is this scrolling on purpose?'),
-      h('button', { class: 'chip', 'data-ask': 'yes', on: { click: () => answer('yes') } }, 'Yes'),
-      h('button', { class: 'chip', 'data-ask': 'no', on: { click: () => answer('no') } }, 'Not really'),
-      h('button', { class: 'x', 'aria-label': 'Dismiss', on: { click: () => answer('dismiss') } }, '×'));
+      h('span', { class: 'act-group' },
+        h('button', { class: 'chip', 'data-ask': 'yes', on: { click: () => answer('yes') } }, 'Yes'),
+        h('button', { class: 'chip', 'data-ask': 'no', on: { click: () => answer('no') } }, 'Not really'),
+        h('button', { class: 'x', 'aria-label': 'Dismiss', on: { click: () => answer('dismiss') } }, '×')));
     r.appendChild(askEl);
     askStop = autoDismiss(askEl, 20000, () => { if (askEl) answer('dismiss'); });
   }
@@ -929,22 +912,23 @@
     const tag = () => h('span', { class: 'tag' }, '10x Blocker');
     supEl = h('div', { class: 'ask sup', role: 'region', 'aria-label': '10x Blocker question' });
     fill(tag(), h('span', { class: 'q' }, 'You’ve stepped away from a feed ' + wins + ' times. Is it helping?'),
-      h('button', { class: 'chip', 'data-sup': 'yes', on: { click: () => {
-        say('yes');
-        // two ways to help: paying, and passing it on (free, for anyone who can't pay); each only if this copy has it
-        const tip = m.tip !== false, share = !!m.share;
-        fill(tag(), h('span', { class: 'q' }, 'Glad it is. It’s free, made by three students. If you’d like to help keep it going:'),
-          tip ? h('button', { class: 'chip love', 'data-sup': 'support', on: { click: () => { say('support'); hideSupport(); } } }, 'Support ♥') : null,
-          share ? h('button', { class: 'chip' + (tip ? '' : ' love'), 'data-sup': 'share', on: { click: () => { say('share'); hideSupport(); } } }, 'Tell a friend') : null,
-          // 10x Blocker can't see payments, so it takes their word: this is what stops the asks for good
-          tip ? h('button', { class: 'chip', 'data-sup': 'did', on: { click: () => { say('supported'); hideSupport(); toast('Thank you!'); } } }, 'Already supported') : null, x());
-        later(25000);
-      } } }, 'Yes'),
-      h('button', { class: 'chip', 'data-sup': 'no', on: { click: () => {
-        say('no'); hideSupport();
-        toast('Thanks for saying. You can make it gentler in Settings.');
-      } } }, 'Not really'),
-      x());
+      h('span', { class: 'act-group' },
+        h('button', { class: 'chip', 'data-sup': 'yes', on: { click: () => {
+          say('yes');
+          // two ways to help: paying, and passing it on (free, for anyone who can't pay); each only if this copy has it
+          const tip = m.tip !== false, share = !!m.share;
+          fill(tag(), h('span', { class: 'q' }, 'Glad it is. It’s free, made by three students. If you’d like to help keep it going:'),
+            tip ? h('button', { class: 'chip love', 'data-sup': 'support', on: { click: () => { say('support'); hideSupport(); } } }, 'Support ♥') : null,
+            share ? h('button', { class: 'chip' + (tip ? '' : ' love'), 'data-sup': 'share', on: { click: () => { say('share'); hideSupport(); } } }, 'Tell a friend') : null,
+            // 10x Blocker can't see payments, so it takes their word: this is what stops the asks for good
+            tip ? h('button', { class: 'chip', 'data-sup': 'did', on: { click: () => { say('supported'); hideSupport(); toast('Thank you!'); } } }, 'Already supported') : null, x());
+          later(25000);
+        } } }, 'Yes'),
+        h('button', { class: 'chip', 'data-sup': 'no', on: { click: () => {
+          say('no'); hideSupport();
+          toast('Thanks for saying. You can make it gentler in Settings.');
+        } } }, 'Not really'),
+        x()));
     ui().appendChild(supEl);
     later(20000);
     return true;
@@ -954,12 +938,11 @@
   // Appears in the exact spot you clicked (bottom-right after L1, centered after L2/L3) so your eye never jumps corners.
   let wrongEl = null, wrongStop = null;
   function hideWrongOffer() { if (wrongStop) { wrongStop(); wrongStop = null; } if (wrongEl) { wrongEl.remove(); wrongEl = null; } }
-  function showWrongOffer(text, canWorkSite, centered) {
+  function showWrongOffer(text, centered) {
     hideWrongOffer(); hideBar(); hideAsk(); hideSupport();
     wrongEl = h('div', { class: 'ask wrongnote' + (centered ? ' centered' : ''), role: 'status' },
       h('span', { class: 'tag' }, '10x Blocker'),
       h('span', { class: 'q' }, text),
-      canWorkSite ? h('button', { class: 'chip', 'data-wrong': 'work', on: { click: async () => { hideWrongOffer(); const r = await send({ type: 'workSiteAdd' }); toast((r && r.note) || 'Scheduled in Settings.'); } } }, 'I use this site for work') : null,
       h('button', { class: 'chip', 'data-wrong': 'site', on: { click: async () => { hideWrongOffer(); const r = await send({ type: 'wrongSite' }); toast(r && r.ok ? 'Sent. Thank you!' : 'Not sent.'); } } }, 'Send this site’s name'),
       h('button', { class: 'chip', 'data-wrong': 'tell', on: { click: () => { send({ type: 'wrongNote' }); hideWrongOffer(); } } }, 'Tell us what it got wrong'),
       h('button', { class: 'x', 'aria-label': 'Dismiss', on: { click: hideWrongOffer } }, '×'));
@@ -1068,9 +1051,12 @@
   .card:focus { outline: none; }
   .L1 .card { right: 16px; bottom: 16px; border-left: 3px solid #b197fc; }
   .shield .card { left: 16px; bottom: 16px; border-left: 3px solid #b197fc; }
-  .shield-pill { pointer-events: auto; position: fixed; left: 16px; bottom: 16px; padding: 8px 13px; border-radius: 999px; background: #211f29; color: #eeecf3;
-    border-left: 3px solid #b197fc; box-shadow: 0 12px 30px rgba(0,0,0,.62), 0 0 0 1px rgba(177,151,252,.28); font-size: 12.5px; font-weight: 600; animation: rise .18s ease-out; }
-  .shield-pill:hover { background: #2a2835; }
+  .shield-pill { pointer-events: auto; position: fixed; left: 16px; bottom: 16px; display: inline-flex; align-items: center; border-radius: 999px; background: #211f29; color: #eeecf3;
+    border-left: 3px solid #b197fc; box-shadow: 0 12px 30px rgba(0,0,0,.62), 0 0 0 1px rgba(177,151,252,.28); animation: rise .18s ease-out; }
+  .shield-pill .pill-open { background: none; color: #eeecf3; padding: 8px 6px 8px 13px; font-size: 12.5px; font-weight: 600; border-radius: 999px 0 0 999px; }
+  .shield-pill .pill-open:hover { color: #fff; }
+  .shield-pill .pill-x { background: none; color: #b8b3c6; padding: 6px 10px 6px 4px; font-size: 15px; line-height: 1; border-radius: 0 999px 999px 0; }
+  .shield-pill .pill-x:hover { color: #fff; }
   .card .x.corner { position: absolute; top: 8px; right: 8px; }
   .tag { font-size: 11px; font-weight: 800; letter-spacing: .03em; color: #b197fc; margin-right: 2px; white-space: nowrap; }
   .L2 .card, .L3 .card { left: 50%; top: 50%; transform: translate(-50%, -50%); animation: pop .3s ease-out; }
@@ -1111,7 +1097,9 @@
   .ask.sup { max-width: min(560px, calc(100vw - 32px)); }
   .ask.wrongnote .q { font-weight: 500; max-width: 420px; }
   .ask.wrongnote.centered { right: auto; bottom: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: min(440px, calc(100vw - 32px)); animation: pop .18s ease-out; }
-  .q { font-weight: 600; margin-right: 4px; }
+  .q { font-weight: 600; margin-right: 4px; flex: 1 1 180px; }
+  .act-group { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; margin-left: auto; }
+  .act-group .x { margin-left: 0; }
   .sep { color: #b8b3c6; margin-left: 4px; }
   .x { background: none; color: #b8b3c6; font-size: 18px; padding: 0 4px; line-height: 1; margin-left: auto; }
   .toast { pointer-events: none; position: fixed; right: 16px; bottom: 20px; background: #26242d; color: #fff; padding: 9px 14px; border-left: 3px solid #b197fc; border-radius: 10px; font-size: 13px; box-shadow: 0 10px 28px rgba(0,0,0,.6), 0 0 0 1px rgba(177,151,252,.28); animation: rise .18s ease-out; max-width: min(420px, calc(100vw - 32px)); }

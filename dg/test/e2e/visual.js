@@ -69,7 +69,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         self.__forced = { id: 'visual', g: o.g, explore: false };
         const plan = Object.assign({ excludeKinds: [], requireAfter: false, excludePrimary: [], noBreakChip: false, soften: false, rules: o.rules || [] }, o.plan || {});
         const res = { nudge: { level: o.level, site, host, ctx: { id: 0, key: 'feed/fresh' }, plan, countdown: o.countdown || 0, ackCountdown: o.ackCountdown || 0, allowAck: o.allowAck !== false,
-          overridesLeft: 2, typed: !!o.typed, mins: 47, scrollPx: 98000, overBudget: false }, score: { contrib: [1, 0.6, 0, 0], parts: { site: 0, prior: 0.5, hour: 0, cat: 0 } } };
+          overridesLeft: o.overridesLeft === undefined ? 2 : o.overridesLeft, typed: !!o.typed, mins: 47, scrollPx: 98000, overBudget: false }, score: { contrib: [1, 0.6, 0, 0], parts: { site: 0, prior: 0.5, hour: 0, cat: 0 } } };
         await deliverNudge(s, res, { site, vh: 800 }, tab, Date.now());
         self.__forced = null;
       });
@@ -97,13 +97,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const measure = (p) => p.evaluate(() => {
     const h = document.querySelector('driftguard-ui'); if (!h || !h.shadowRoot) return { ui: false };
     const out = { ui: true, offscreen: [], styled: null };
-    for (const el of h.shadowRoot.querySelectorAll('.card, .bar, .ask, .toast, button, input')) {
+    for (const el of h.shadowRoot.querySelectorAll('.card, .bar, .ask, .shield-pill, .toast, button, input')) {
       const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
       const card = el.closest && el.closest('.card');
       if (card && card !== el && card.scrollHeight > card.clientHeight) continue; // inside a card that scrolls: reachable by scrolling it
       if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.offscreen.push((el.className || el.tagName) + ' ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ' / ' + innerHeight);
     }
-    const c = h.shadowRoot.querySelector('.card, .bar, .ask');
+    const c = h.shadowRoot.querySelector('.card, .bar, .ask, .shield-pill');
     if (c) out.styled = getComputedStyle(c).position === 'absolute' || getComputedStyle(c).position === 'fixed';
     return out;
   });
@@ -121,9 +121,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ['nudge-L1-card', async (f) => S((o) => self.__deliver(o.t, o.n), { t: f.id, n: { level: 1, g: { kind: 'card', tone: 'warm', delay: 0, primary: 'close', after: 'blur' } } })],
     ['nudge-L2-breath-back', async (f) => S((o) => self.__deliver(o.t, o.n), { t: f.id, n: { level: 2, countdown: 20, g: { kind: 'breath', tone: 'warm', delay: 0, primary: 'back', after: 'grey' }, rules: ['rule-switch'] } })],
     ['nudge-L3-typed-intent-back', async (f) => S((o) => self.__deliver(o.t, o.n), { t: f.id, n: { level: 3, typed: true, countdown: 40, ackCountdown: 20, g: { kind: 'intent', tone: 'plain', delay: 0, primary: 'back', after: 'blur' }, rules: ['rule-typed'] } })],
+    ['nudge-L3-zero-keep', async (f) => S((o) => self.__deliver(o.t, o.n), { t: f.id, n: { level: 3, typed: true, overridesLeft: 0, g: { kind: 'card', tone: 'warm', delay: 0, primary: 'back', after: 'blur' } } })],
     ['nudge-L2-mirror-direct', async (f) => S((o) => self.__deliver(o.t, o.n), { t: f.id, n: { level: 2, g: { kind: 'mirror', tone: 'direct', delay: 6, primary: 'close', after: 'none' } } })],
     ['closed-site', async (f) => S((i) => run(async (s) => { const tab = await chrome.tabs.get(i), host = new URL(tab.url).hostname, site = U.siteOf(host);
       s.meter.rest[site] = { until: Date.now() + 20 * 60000, minutes: 20, since: Date.now(), why: 'back' }; touch('meter'); await showBlock(s, tab, blockFor(s, site, host, Date.now()), Date.now()); }), f.id)],
+    ['closed-site-zero-keep', async (f) => S((i) => run(async (s) => { const tab = await chrome.tabs.get(i), host = new URL(tab.url).hostname, site = U.siteOf(host);
+      const ov = s.meter.overrides.slice(); s.meter.overrides = [Date.now(), Date.now(), Date.now(), Date.now()];
+      s.meter.rest[site] = { until: Date.now() + 20 * 60000, minutes: 20, since: Date.now(), why: 'back' }; touch('meter');
+      await showBlock(s, tab, blockFor(s, site, host, Date.now()), Date.now()); s.meter.overrides = ov; }), f.id)],
     ['closed-site-ended', async (f) => { await S((i) => run(async (s) => { const tab = await chrome.tabs.get(i), host = new URL(tab.url).hostname, site = U.siteOf(host);
       s.meter.rest[site] = { until: Date.now() + 1200, minutes: 30, since: Date.now(), why: 'tuned' }; touch('meter'); await showBlock(s, tab, blockFor(s, site, host, Date.now()), Date.now()); }), f.id); await sleep(2200); }],
     // one-tap setup leaves the plan empty: the closed screen then offers something small to do
@@ -147,10 +152,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await clear(f.id).catch(() => {}); await f.p.close();
     }
   }
-  // the picture shield on an adult page
+  // the picture shield on an adult page, and tucked into its corner pill
   for (const v of VIEWS) {
     const f = await page('https://www.shield-visual.com:' + WEB + '/adult.html', v); await sleep(900);
-    await shoot('shield-card', v, f.p); await f.p.close();
+    await shoot('shield-card', v, f.p);
+    await f.p.locator('driftguard-ui [data-shield=tuck]').click(); await sleep(250);
+    await shoot('shield-pill', v, f.p);
+    await f.p.close();
   }
   // a page whose security policy forbids inline styles
   {
@@ -176,11 +184,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await pop.screenshot({ path: path.join(OUT, 'popup.png'), fullPage: true }); (shots.popup = []).push({ view: 'popup', file: 'popup.png', w: 360, h: 760 });
     await pop.close(); await f.p.close();
     await S(() => run((s) => { s.commit.pending = {}; s.commit.pause.pending = null; touch('commit'); }));
-    for (const [name, url] of [['settings', EXTURL + 'options.html'], ['setup', EXTURL + 'onboarding.html'], ['transparency', EXTURL + 'transparency.html'], ['support', EXTURL + 'support.html'], ['support-pk', EXTURL + 'support.html#pk'],['goodbye', 'http://127.0.0.1:' + LS + '/bye?v=1.2.0&d=7']]) {
+    for (const [name, url] of [['settings', EXTURL + 'options.html'], ['setup', EXTURL + 'onboarding.html'], ['feedback', EXTURL + 'feedback.html'], ['noaccess', EXTURL + 'noaccess.html?u=' + encodeURIComponent('https://' + LONG + '/feed')], ['transparency', EXTURL + 'transparency.html'], ['support', EXTURL + 'support.html'], ['support-pk', EXTURL + 'support.html#pk'],['goodbye', 'http://127.0.0.1:' + LS + '/bye?v=1.5.0&d=7']]) {
       const p = await ctx.newPage(); await p.setViewportSize({ width: 420, height: 800 }); await p.goto(url); await sleep(900);
       const wide = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
       report.push({ name, view: 'small', m: { horizontalScroll: wide.sw > wide.cw + 1, scrollWidth: wide.sw } });
       await p.screenshot({ path: path.join(OUT, name + '.png'), fullPage: true }); (shots[name] = []).push({ view: 'small', file: name + '.png', w: 420, h: 800 });
+      await p.close();
+    }
+    // settings with sticky Save bar active at narrow width
+    {
+      const p = await ctx.newPage(); await p.setViewportSize({ width: 420, height: 700 }); await p.goto(EXTURL + 'options.html'); await sleep(600);
+      await p.click('#strictness button[data-v=gentle]'); await sleep(200);
+      const wide = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+      report.push({ name: 'settings-dirty', view: 'small', m: { horizontalScroll: wide.sw > wide.cw + 1, scrollWidth: wide.sw } });
+      await p.screenshot({ path: path.join(OUT, 'settings-dirty.png') }); (shots['settings-dirty'] = []).push({ view: 'small', file: 'settings-dirty.png', w: 420, h: 700 });
       await p.close();
     }
     // the "All set" screen as someone setting up for the first time sees it, with the Support line
