@@ -32,7 +32,7 @@
   const CHAT = [
     [/(^|\.)instagram\.com$/, /^\/direct(\/|$)/], [/(^|\.)facebook\.com$/, /^\/(messages|e2ee)(\/|$)/], [/(^|\.)messenger\.com$/, null],
     [/(^|\.)(x|twitter)\.com$/, /^\/(messages|i\/chat)(\/|$)/], [/^chat\.(x|twitter)\.com$/, null],
-    [/(^|\.)reddit\.com$/, /^\/(chat|message)(\/|$)/], [/^chat\.reddit\.com$/, null],
+    [/(^|\.)reddit\.com$/, /^\/(chat|messages?|notifications)(\/|$)/], [/^chat\.reddit\.com$/, null],
     [/(^|\.)linkedin\.com$/, /^\/messaging(\/|$)/], [/(^|\.)tiktok\.com$/, /^\/messages(\/|$)/], [/(^|\.)snapchat\.com$/, /^\/web(\/|$)/],
     [/^web\.snapchat\.com$/, null], [/^web\.whatsapp\.com$/, null], [/^web[a-z]*\.telegram\.org$/, null], [/(^|\.)discord\.com$/, /^\/channels(\/|$)/],
     [/^app\.slack\.com$/, null], [/(^|\.)slack\.com$/, /^\/(client|messages|archives)(\/|$)/],

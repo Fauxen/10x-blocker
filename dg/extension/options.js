@@ -394,7 +394,7 @@ async function renderLock() {
   try { lockSelf = await chrome.management.getSelf(); } catch (e) { lockSelf = null; }
   const r = await ask({ type: 'lock:get' }) || {}, l = r.lock, now = r.now || Date.now();
   const type = lockSelf ? lockSelf.installType : '';
-  const relockPending = !!(lockSelf && lockSelf.mayDisable === true && l && l.relockAt);
+  const relockPending = !!(lockSelf && lockSelf.mayDisable === true && l && l.relockAt && l.until > now);
   const unlocked = !!(lockSelf && lockSelf.mayDisable === true && l && l.unlockAt && !l.relockAt);
   const show = (plans, undo) => { $('lockPlans').hidden = !plans; $('lockUndoRow').hidden = !undo; };
   if (!IS_WIN) { $('lockState').textContent = 'Windows only for now.'; show(false, false); return; }
@@ -413,7 +413,7 @@ async function renderLock() {
       $('lockPlansLabel').textContent = 'Lock for longer:'; show(true, false);
       if ($('lockUnlock')) $('lockUnlock').hidden = false;
     } else {
-      $('lockState').textContent = l ? 'Locked, and your date has passed. You can unlock it (keeping 10x Blocker and your data), extend it, or remove the policy completely.' : '10x Blocker is installed by a policy on this computer, maybe by your workplace or school. If you set it up yourself, you can unlock it after your cooling-off.';
+      $('lockState').textContent = l ? 'Locked, and your date has passed — leave this alone to stay locked on, extend the date below, or unlock it (keeping 10x Blocker and your data).' : '10x Blocker is installed by a policy on this computer, maybe by your workplace or school. If you set it up yourself, you can unlock it after your cooling-off.';
       $('lockPlansLabel').textContent = 'Lock for longer:'; show(true, true);
       if ($('lockUnlock')) $('lockUnlock').hidden = false;
     }
@@ -429,7 +429,8 @@ async function renderLock() {
   show(true, false);
 }
 document.querySelectorAll('#lockPlans [data-plan]').forEach((b) => b.addEventListener('click', async () => {
-  const r = await ask({ type: 'lock:start', plan: b.getAttribute('data-plan') });
+  const unapplied = !!(lockSelf && lockSelf.installType === 'normal');
+  const r = await ask({ type: 'lock:start', plan: b.getAttribute('data-plan'), unapplied });
   if (!r || !r.ok) { $('lockState').textContent = 'That didn’t work. Try again.'; return; }
   const needFile = !lockSelf || lockSelf.installType !== 'admin' || !!r.wasUnlocked || !!(lockSelf.mayDisable === true && r.lock && r.lock.relockAt);
   if (needFile) {
@@ -447,8 +448,9 @@ if ($('lockUnlock')) $('lockUnlock').addEventListener('click', async () => {
   if (r.until) { $('lockState').textContent = 'Not yet: unlocking is here from ' + fmtDay(r.until) + '.'; return; }
   if (!r.ok) { $('lockState').textContent = 'It waits out your cooling-off first: ready at ' + fmtTime(r.undoAt) + '. Come back then.'; return; }
   saveFile('10x-Blocker-unlock-' + BROWSER + '.reg', LF.unlockReg({ browser: BROWSER, id: chrome.runtime.id, updateUrl: lockSelf && lockSelf.updateUrl }));
+  await renderLock();
   steps(['Open the file you just downloaded. Windows asks for your admin password, then whether to add it: say Yes.',
-    'Restart ' + BNAME + '. 10x Blocker and all your data stay installed — its on/off switch and private windows unlock. (The “Managed by your organization” notice stays unless you use “Get the undo file”.)']);
+    'Restart ' + BNAME + '. 10x Blocker and all your data stay installed — its on/off switch and private windows unlock. If you lock 10x Blocker again later, delete that unlock file from Downloads first.']);
 });
 if ($('lockBackup')) $('lockBackup').addEventListener('click', downloadBackup);
 $('lockUndo').addEventListener('click', async () => {

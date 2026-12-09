@@ -90,7 +90,7 @@
   const inUI = (e) => !!(host && e && e.composedPath && e.composedPath().indexOf(host) >= 0);
 
   // ---------------------------------------------------------------- measuring (v0.4.3 definitions)
-  const SEARCH_HOSTS = /(^|\.)(google|bing|duckduckgo|brave|yahoo|ecosia|kagi|startpage|yandex|baidu)\./i;
+  const SEARCH_HOSTS = /(^|\.)(google|bing|duckduckgo|brave|yahoo|ecosia|kagi|startpage|yandex|baidu)\.|(^|\.)(perplexity\.ai|phind\.com|you\.com)$/i;
   const fresh = () => ({
     scrollPx: 0, scrollEvents: 0, dirChanges: 0, scrollSecs: 0, activeSecs: 0, focusSecs: 0,
     clicks: 0, keys: 0, editKeys: 0, moves: 0, copies: 0, grows: 0,
@@ -122,12 +122,12 @@
   function refCategory() {
     const r = document.referrer;
     if (!r) return 'none';
-    try { const h = new URL(r).hostname; if (SEARCH_HOSTS.test(h)) return 'search'; if (h === location.hostname) return 'same'; return 'other'; }
+    try { const h = new URL(r).hostname; if (!/^news\.google\./i.test(h) && SEARCH_HOSTS.test(h)) return 'search'; if (h === location.hostname) return 'same'; return 'other'; }
     catch (e) { return 'none'; }
   }
 
   function onScroll(e) {
-    const t = e.target;
+    const t = evTarget(e) || e.target;
     const isDoc = t === document || t === document.documentElement || t === document.body || t === window;
     const el = isDoc ? (document.scrollingElement || document.documentElement) : t;
     if (!el || isOurs(el)) return;
@@ -286,7 +286,22 @@
   // video in the address bar (YouTube changes videos without reloading) and only one of YouTube's fixed names.
   const YT_CATS = ['Film & Animation', 'Autos & Vehicles', 'Music', 'Pets & Animals', 'Sports', 'Travel & Events', 'Gaming', 'People & Blogs',
     'Comedy', 'Entertainment', 'News & Politics', 'Howto & Style', 'Education', 'Science & Technology', 'Nonprofits & Activism'];
-  let catCache = { vid: null, cat: null, tries: 0, asked: false };
+  let catCache = { vid: null, cat: null, tries: 0, asked: false, done: false };
+  function extractYtCat(text, vid) {
+    if (!text) return null;
+    let pos = 0;
+    while ((pos = text.indexOf('"playerMicroformatRenderer":{', pos)) >= 0) {
+      const slice = text.slice(pos, pos + 4500);
+      pos += 29;
+      if (vid && slice.indexOf(vid) < 0) continue;
+      const cm = slice.match(/"category":"([^"]+)"/);
+      if (cm) {
+        const c = cm[1].replace(/\\u0026/g, '&');
+        if (YT_CATS.indexOf(c) >= 0) return c;
+      }
+    }
+    return null;
+  }
   function currentYtVid() {
     if (!/(^|\.)youtube\.com$/i.test(location.hostname)) return '';
     if (location.pathname === '/watch') return new URLSearchParams(location.search).get('v') || '';
@@ -298,7 +313,7 @@
     if (!vid) return null;
     if (catCache.vid !== vid) {
       if (passive) return null;
-      catCache = { vid, cat: null, tries: 0, asked: false };
+      catCache = { vid, cat: null, tries: 0, asked: false, done: false };
     }
     if (passive || catCache.cat || catCache.tries >= 12) return catCache.cat;
     catCache.tries++;
@@ -315,8 +330,14 @@
           if (found) break;
         }
       }
+      if (!found && document.scripts) {
+        for (const s of document.scripts) {
+          const tx = s.textContent;
+          if (tx && tx.indexOf('playerMicroformatRenderer') >= 0) { found = extractYtCat(tx, vid); if (found) break; }
+        }
+      }
     } catch (e) { /* page structure can be odd; no category then */ }
-    if (typeof found === 'string' && YT_CATS.indexOf(found) >= 0) catCache.cat = found;
+    if (typeof found === 'string' && YT_CATS.indexOf(found) >= 0) { catCache.cat = found; catCache.done = true; }
     else if (!catCache.asked && document.visibilityState === 'visible') askYouTubeCat(vid);
     return catCache.cat;
   }
@@ -326,16 +347,9 @@
     catCache.asked = true;
     fetch('/watch?v=' + encodeURIComponent(vid), { credentials: 'same-origin' }).then((r) => r.text()).then((html) => {
       if (currentYtVid() !== vid) return;
-      const pm = html.match(/"playerMicroformatRenderer":\{[^{}]*"category":"([^"]+)"/);
-      if (pm) {
-        const pc = pm[1].replace(/\\u0026/g, '&');
-        if (YT_CATS.indexOf(pc) >= 0) { if (catCache.vid === vid) catCache.cat = pc; return; }
-      }
-      for (const m of html.matchAll(/"category":"([^"]+)"/g)) {
-        const c = m[1].replace(/\\u0026/g, '&');
-        if (YT_CATS.indexOf(c) >= 0) { if (catCache.vid === vid) catCache.cat = c; return; }
-      }
-    }).catch(() => { /* no category then */ });
+      const pc = extractYtCat(html, vid);
+      if (pc && catCache.vid === vid) catCache.cat = pc;
+    }).catch(() => { /* no category then */ }).finally(() => { if (catCache.vid === vid) catCache.done = true; });
   }
 
   // Messaging pages & in-page chat drawers: talking/reading a chat is not drifting, a resting site stays open on these,
@@ -343,7 +357,7 @@
   const CHAT = [
     [/(^|\.)instagram\.com$/, /^\/direct(\/|$)/], [/(^|\.)facebook\.com$/, /^\/(messages|e2ee)(\/|$)/], [/(^|\.)messenger\.com$/, null],
     [/(^|\.)(x|twitter)\.com$/, /^\/(messages|i\/chat)(\/|$)/], [/^chat\.(x|twitter)\.com$/, null],
-    [/(^|\.)reddit\.com$/, /^\/(chat|message)(\/|$)/], [/^chat\.reddit\.com$/, null],
+    [/(^|\.)reddit\.com$/, /^\/(chat|messages?|notifications)(\/|$)/], [/^chat\.reddit\.com$/, null],
     [/(^|\.)linkedin\.com$/, /^\/messaging(\/|$)/], [/(^|\.)tiktok\.com$/, /^\/messages(\/|$)/], [/(^|\.)snapchat\.com$/, /^\/web(\/|$)/],
     [/^web\.snapchat\.com$/, null], [/^web\.whatsapp\.com$/, null], [/^web[a-z]*\.telegram\.org$/, null], [/(^|\.)discord\.com$/, /^\/channels(\/|$)/],
     [/^app\.slack\.com$/, null], [/(^|\.)slack\.com$/, /^\/(client|messages|archives)(\/|$)/],
@@ -361,7 +375,38 @@
   const NOT_CHAT_INPUT_RE = /\b(comments?|replies|(?:live|stream)[-_\s]?chat|search|filter|find)\b/i;
   const MSG_INPUT_SEL = 'textarea, input[type="text"], input:not([type]), [contenteditable="true"], [role="textbox"]';
   const MSG_HINT_RE = /\b((?:send|write|add|type|start(?:\s+a)?(?:\s+new)?)\s+(?:a\s+)?message|reply\s+to\s+message)\b|^message([.…]{0,3}|\s+@?\S.*)?$|^aa[.…]{0,3}$/i;
-  const CHAT_HEADING_RE = /^(messages|inbox|chats|direct messages|conversations)$/i;
+  const CHAT_HEADING_RE = /^(messages|inbox|chats?|direct|threads|rooms|direct messages|conversations)$/i;
+  const CHAT_HOST_RE = /(^|[-_])(rs|chat|msg|message|dm|inbox|messenger|conversation)([-_]|$)/i;
+  const CHAT_CAND_SEL = 'aside,[role="dialog"],[role="complementary"],[role="region"][aria-label*="conversation" i],[role="region"][aria-label*="chat" i],[role="region"][aria-label*="message" i],[data-testid="DMDrawer"],[data-test-id*="inbox" i],[data-test-id*="conversation" i],[aria-label*="messages" i],[aria-label*="inbox" i],[aria-label*="conversation" i],[aria-label*="chat" i],textarea[placeholder*="message" i],input[placeholder*="message" i],[contenteditable="true"][aria-label*="message" i],[contenteditable="true"][aria-placeholder*="message" i],[contenteditable="true"][data-placeholder*="message" i],[role="textbox"][aria-label*="message" i],[role="textbox"][aria-placeholder*="message" i],rs-app,rs-room-overlay-manager,rs-room,iframe[src*="chat."],iframe[src*="messenger.com"],iframe[src*="teams."]';
+  function parentOrHost(el) {
+    if (!el) return null;
+    if (el.parentElement) return el.parentElement;
+    const r = el.getRootNode && el.getRootNode();
+    return (r && r.host) || null;
+  }
+  function deepActiveElement() {
+    let a = document.activeElement;
+    for (let d = 0; a && a.shadowRoot && a.shadowRoot.activeElement && d < 8; d++) a = a.shadowRoot.activeElement;
+    return a;
+  }
+  function queryInBox(box, sel, cap) {
+    const out = [];
+    const seenRoots = new Set();
+    const walk = (root, depth) => {
+      if (!root || out.length >= cap || depth > 4 || seenRoots.size >= 24 || seenRoots.has(root)) return;
+      seenRoots.add(root);
+      const list = root.querySelectorAll(sel);
+      for (let i = 0; i < list.length && out.length < cap; i++) out.push(list[i]);
+      if (out.length >= cap || depth === 4) return;
+      const all = root.querySelectorAll('*');
+      for (let i = 0, lim = Math.min(all.length, 160); i < lim && out.length < cap; i++) {
+        if (all[i].shadowRoot) walk(all[i].shadowRoot, depth + 1);
+      }
+    };
+    walk(box, 0);
+    if (box.shadowRoot) walk(box.shadowRoot, 1);
+    return out;
+  }
   function isChatIframe(el) {
     if (!el || el.nodeType !== 1 || el.tagName !== 'IFRAME') return false;
     const src = el.getAttribute('src') || el.src || '';
@@ -370,15 +415,17 @@
     return r.width >= 180 && r.height >= 160;
   }
   function hasFixedAncestor(el) {
-    let p = el && el.parentElement;
-    for (let i = 0; p && p !== document.body && p !== document.documentElement && i < 5; i++, p = p.parentElement) {
+    let p = parentOrHost(el);
+    for (let i = 0; p && p !== document.body && p !== document.documentElement && i < 8; i++, p = parentOrHost(p)) {
       try { if (getComputedStyle(p).position === 'fixed') return true; } catch (e) { /* ignore */ }
     }
     return false;
   }
   function markChatEl(el) {
+    const was = trackedChats.has(el);
     trackedChats.add(el);
     if (el.getAttribute('data-dg-chat') !== '1') el.setAttribute('data-dg-chat', '1');
+    if (!was && now() - lastClickKey < 4000 && acc.scrollPx < 240) drawerChatUntil = Math.max(drawerChatUntil, now() + 45000);
     return true;
   }
   function unmarkChatEl(el) {
@@ -398,7 +445,7 @@
     if (r.width > maxW) return unmarkChatEl(box);
     const cls = typeof box.className === 'string' ? box.className : '';
     const dt = (box.getAttribute('data-testid') || '') + ' ' + (box.getAttribute('data-test-id') || '') + ' ' + (box.id || '');
-    if (/msg-overlay-(list|conversation)-bubble|\bDMDrawer\b/i.test(cls + ' ' + dt)) return markChatEl(box);
+    if (/msg-overlay-(list|conversation)-bubble|\bDMDrawer\b/i.test(cls + ' ' + dt) || /^RS-(APP|ROOM-OVERLAY-MANAGER|ROOM|CHAT)$/i.test(tag)) return markChatEl(box);
     const role = box.getAttribute('role') || '';
     let pos = '';
     try { pos = getComputedStyle(box).position; } catch (e) { return unmarkChatEl(box); }
@@ -408,8 +455,8 @@
     const attrLabel = ((box.getAttribute('aria-label') || '') + ' ' + dt).trim();
     if (NOT_CHAT_BOX_RE.test(attrLabel)) return unmarkChatEl(box);
     if (CHAT_ATTR_RE.test(attrLabel) || CHAT_CLS_RE.test(cls)) return markChatEl(box);
-    const inputs = box.querySelectorAll(MSG_INPUT_SEL);
-    for (let i = 0; i < Math.min(inputs.length, 8); i++) {
+    const inputs = queryInBox(box, MSG_INPUT_SEL, 8);
+    for (let i = 0; i < inputs.length; i++) {
       const inp = inputs[i];
       const hints = [inp.getAttribute('placeholder'), inp.getAttribute('aria-placeholder'), inp.getAttribute('data-placeholder'), inp.getAttribute('aria-label')];
       for (let j = 0; j < hints.length; j++) {
@@ -417,17 +464,17 @@
         if (s && !NOT_CHAT_INPUT_RE.test(s) && MSG_HINT_RE.test(s)) return markChatEl(box);
       }
     }
-    const heads = box.querySelectorAll('h1, h2, h3, [role="heading"]');
-    for (let i = 0; i < Math.min(heads.length, 6); i++) {
+    const heads = queryInBox(box, 'h1, h2, h3, [role="heading"]', 6);
+    for (let i = 0; i < heads.length; i++) {
       const ht = (heads[i].textContent || '').trim();
       if (ht && ht.length <= 24 && CHAT_HEADING_RE.test(ht)) return markChatEl(box);
     }
-    if (box.querySelector('[data-test-id*="inbox" i], [data-test-id*="conversation" i], [data-testid*="conversation" i], [data-testid="DMDrawer"]')) return markChatEl(box);
+    if (queryInBox(box, '[data-test-id*="inbox" i], [data-test-id*="conversation" i], [data-testid*="conversation" i], [data-testid="DMDrawer"]', 1).length) return markChatEl(box);
     return unmarkChatEl(box);
   }
   function inChatDrawer(el) {
-    let cur = el && el.nodeType === 1 ? el : el && el.parentElement;
-    for (let d = 0; cur && cur !== document.body && cur !== document.documentElement && d < 16; d++, cur = cur.parentElement) {
+    let cur = el && el.nodeType === 1 ? el : parentOrHost(el);
+    for (let d = 0; cur && cur !== document.body && cur !== document.documentElement && d < 24; d++, cur = parentOrHost(cur)) {
       if (isChatPanel(cur)) { unblurInChat(cur); return true; }
     }
     return false;
@@ -446,20 +493,49 @@
       const spoofed = document.querySelectorAll('[data-dg-chat]');
       for (let i = 0; i < spoofed.length; i++) if (!trackedChats.has(spoofed[i])) spoofed[i].removeAttribute('data-dg-chat');
       trackedChats.forEach((el) => { if (!el.isConnected || !isChatPanel(el)) unmarkChatEl(el); });
-      const cand = document.querySelectorAll('aside,[role="dialog"],[role="complementary"],[role="region"][aria-label*="conversation" i],[role="region"][aria-label*="chat" i],[role="region"][aria-label*="message" i],[data-testid="DMDrawer"],[data-test-id*="inbox" i],[data-test-id*="conversation" i],[aria-label*="messages" i],[aria-label*="inbox" i],[aria-label*="conversation" i],textarea[placeholder*="message" i],input[placeholder*="message" i],[contenteditable="true"][aria-label*="message" i],[contenteditable="true"][aria-placeholder*="message" i],[contenteditable="true"][data-placeholder*="message" i],[role="textbox"][aria-label*="message" i],[role="textbox"][aria-placeholder*="message" i],iframe[src*="chat."],iframe[src*="messenger.com"],iframe[src*="teams."]');
-      for (let i = cand.length - 1, seen = 0; i >= 0 && seen < 60; i--, seen++) inChatDrawer(cand[i]);
+      const roots = [document];
+      const collectShadows = (node, depth) => {
+        if (!node || depth > 5 || roots.length >= 50) return;
+        const children = node.children;
+        if (!children) return;
+        for (let i = 0; i < children.length && roots.length < 50; i++) {
+          const ch = children[i];
+          if (isOurs(ch)) continue;
+          const tag = ch.tagName || '';
+          const isMain = tag === 'MAIN' || ch.getAttribute('role') === 'main';
+          const chatNamed = CHAT_HOST_RE.test(tag + ' ' + (ch.id || '') + ' ' + (ch.getAttribute('bundlename') || ''));
+          if (ch.shadowRoot && (!isMain || chatNamed)) {
+            roots.push(ch.shadowRoot);
+            collectShadows(ch.shadowRoot, depth + 1);
+          }
+          if (!isMain && depth < 4) collectShadows(ch, depth + 1);
+        }
+      };
+      if (document.body) collectShadows(document.body, 0);
+      let seen = 0;
+      for (let r = 0; r < roots.length && seen < 80; r++) {
+        const cand = roots[r].querySelectorAll(CHAT_CAND_SEL);
+        for (let i = cand.length - 1; i >= 0 && seen < 80; i--, seen++) inChatDrawer(cand[i]);
+      }
     } catch (e) { /* ignore */ }
   }
   function activeChatOpen() {
     if (acc.scrollPx >= 240) return false;
     if (now() < drawerChatUntil) return true;
-    const ae = document.activeElement;
+    const ae = deepActiveElement();
     if (ae && ae !== document.body && ae !== document.documentElement && inChatDrawer(ae)) return true;
     let hovered = false;
     trackedChats.forEach((el) => {
       if (hovered) return;
       if (!el.isConnected) { unmarkChatEl(el); return; }
-      try { if (el.matches(':hover') && isChatPanel(el)) hovered = true; } catch (e) { /* ignore */ }
+      try {
+        let h = el.matches(':hover');
+        if (!h) {
+          const rn = el.getRootNode && el.getRootNode();
+          if (rn && rn.host && rn.host.matches && rn.host.matches(':hover') && el.getBoundingClientRect().width >= 200) h = true;
+        }
+        if (h && isChatPanel(el)) hovered = true;
+      } catch (e) { /* ignore */ }
     });
     return hovered;
   }
@@ -490,7 +566,7 @@
     try {
       const cat = ytCategory(false);
       if (cat) rec.cat = cat;
-      else if (currentYtVid() && catCache.tries <= 2) rec.catPending = 1;
+      else if (currentYtVid() && !catCache.done && catCache.tries <= 5) rec.catPending = 1;
     } catch (e) { /* ignore */ }
     delete rec.itemsInViewSum; delete rec.mediaSum; delete rec.textSum; delete rec.shapeMsSum;
     rec.audibleVideo = audibleSecs >= 3 ? 1 : 0;

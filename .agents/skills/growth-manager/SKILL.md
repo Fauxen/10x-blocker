@@ -20,15 +20,20 @@ Every code change, store update, video, post, and reply MUST pass the 4-pillar c
 
 ---
 
-## 2. Voice & Formatting Rules (Human, Never AI-Ad)
+## 2. Voice & Formatting Rules (Absorbed from Founder's `I am...` Gem & Reddit Archive)
 
 When drafting posts or replies for the founder:
-- **Sound like a real CS student in Lahore talking to peers, not a SaaS founder:**
-  - Short 1–3 sentence paragraphs separated by blank lines.
-  - Natural shorthand in comments (`u`, `ur`, `cuz`, `->`, parentheses); clean casual English in main posts.
-  - **NEVER** use em-dashes (`—`) or bold `**10x Blocker**` pitch blocks — Redditors and AutoMod treat `—` + bold product names as ChatGPT ad spam. Use commas, parentheses, or `->`.
-  - Lead with the lived frustration (*opening YouTube for one uni lecture or checking group-project DMs, turning a site blocker off "for 5 minutes", and losing 2 hours to Shorts*), then explain plainly how page-shape + scroll rhythm fixes it.
-  - Disarming, non-defensive replies to skeptics: invite people to break it and report false positives; use at most one light sign-off emoji where natural (`✌️`, `🕊️`, `😭`, `😋`), never emoji soup.
+- **Grounded, pragmatic, modern conversational voice & STRUCTURE (Lahore CS/AI student talking peer-to-peer):**
+  - **STRUCTURE FIRST — ZERO FEATURE-CRAMMING, ZERO ESSAY COMMENTS:**
+    - **Comments & replies MUST be 1–3 short lines (`15–45` words max, 1–2 short sentences per block).** Say **ONE** human thought or answer **ONE** specific thing they asked, then stop. NEVER cram 5 product specs (`page layout + scroll rhythm + nudges first + dims + 1-click button + 30m budget + zero URLs`) into a paragraph or parenthetical dump — that screams ad/bot even with `u`/`ur`/`lol` sprinkled on top! Leave curiosity open so people reply.
+    - **Posts:** Short, breezy, 1 idea per short 1–2 sentence paragraph, lots of breathing room. Pick ONE hook for that post instead of explaining the entire README.
+  - Natural conversational openers where fitting: `"First off"`, `"Honestly"`, `"HEAR ME OUT:"`, `"And"`, `"Also"`, `"Hmmm..."`, `"Well,"`.
+  - Natural shorthand where casual (`cuz`, `u`, `ur`, `ig`, `tbh`, `lol`) without forcing it.
+  - **NEVER** use em-dashes (`—`), `"no [X], just [Y]"` AI sentence structures, parenthetical feature brochures, or bold `**10x Blocker**` SaaS pitch blocks.
+  - **Target mainstream high-traffic communities people actually live in — skip niche dead subs:**
+    - Focus on big active subs with real daily human traffic: **Study & Productivity** (`r/productivity`, `r/GetStudying`, `r/studytips`, `r/college`, `r/csMajors`, `r/EngineeringStudents`, `r/ADHD`), **AI & Tech** (`r/ChatGPT`, `r/ClaudeAI`, `r/SideProject`, `r/ArtificialIntelligence`), and **Pakistani communities** (`r/pakistan`, `r/lahore`, `r/FASTNU`, `r/NUST`, `r/LUMS`, `r/PakStartups`, `r/PakistaniTwenties`).
+    - Skip tiny/obscure niche subs nobody normal uses (like `r/browsers`), and never waste steps agonizing over flairs — **click the first relevant flair immediately and submit**.
+  - Signature sign-off reserved for the very end (`✌️`, `🕊️`, `💙`, `🙈`), never sprinkled every line.
 
 ---
 
@@ -53,3 +58,14 @@ When drafting posts or replies for the founder:
 1. Pull `/v1/stats`, `/v1/admin/feedback`, `/v1/admin/goodbyes`, and `/v1/admin/usage` without ever printing `ADMIN_TOKEN`.
 2. Separate real signal bugs (e.g. false nudges on `video:feed` or `other:feed`, chat drawers, study tools) from noise, fix root causes in `src/core/` / `content.js` / `shield.js`, and verify with `node --test test/unit/core.test.js` + targeted `audit.js --only "<section>"`.
 3. Check active Reddit / YouTube / CWS comments and draft concise, human replies for user approval before posting.
+
+---
+
+## 5. Quota-Lean Media & Distribution Workflow (No Pendulum Swinging)
+
+1. **Critique on `pro`, plumbing on `flash`, zero main-thread image bloat:**
+   - Every visual asset (PNG, looping GIF/MP4, `invideo` contact sheet) and post draft MUST pass `.agents/agents/marketing-critic.md` invoked with `Model: "pro"` (never `flash_lite`) before showing the user. Keep image reads inside that isolated subagent so main-thread context stays tiny.
+2. **Edit existing scripts/timelines — never regenerate 500-line video engines from scratch:**
+   - Assert DOM states numerically in Playwright (`blurredInsideChat === 0`, `blurredPins > 0`) before capturing frames. For 60-second visual tweaks (caption nudges, trims), prefer surgical `invideo edit change` ops or direct tweaks in the live `invideo` web timeline (`https://invideo.io/@faizan-891450/10x-blocker-launch/tree/main/seq-1.1`).
+3. **Prioritize desktop-install channels first ($0 ad spend):**
+   - Desktop Reddit posts (`820x580` tight loop `marketing/wanna-save-your-week.mp4` / `.gif`, zero poster text) + high-intent comment replies on "block Shorts without blocking lectures" threads + Microsoft Edge Add-ons + Chrome Web Store Featured nomination convert directly on laptops, while YouTube Shorts (`@faz852-c2e`) builds top-of-funnel proof.

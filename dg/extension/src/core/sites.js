@@ -98,7 +98,7 @@
   };
   // Local-only patterns (never reported): course sites, university sites, cloud consoles, localhost/LAN, documentation.
   const PATTERNS = [
-    [/(^|\.)(lms|moodle|canvas|blackboard|elearning|learn|portal|classroom|courses?)\./, -1.5],
+    [/(^|\.)(lms|moodle|canvas|blackboard|elearning|learn|portal|classroom|courses?|panopto|echo360|kaltura|mediasite|yuja)\./, -1.5],
     [/\.(edu|ac)(\.[a-z]{2})?$/, -1.5],
     [/(^|\.)(aws|console\.aws)\.amazon\.com$/, -1.5],
     [/^localhost$|\.(local|localhost|internal|lan)$/, -1.5],

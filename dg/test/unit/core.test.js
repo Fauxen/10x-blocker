@@ -758,6 +758,15 @@ test('work that looks like a feed is not one; known feeds, racing past, autoplay
   assert.ok(r.last.still && !r.nudged, 'reading down a document does not');
   r = watch('www.reddit.com', 'reddit.com', { prior: 0.8 });
   assert.ok(!r.last.still && r.nudged, 'a pause on a feed site is still the feed');
+  // opening a feed site without ever scrolling or playing video (e.g. checking top-bar chats/notifications) stays still
+  const S0 = MT.newMeter(); S0.meter = 90; S0.lastTs = T;
+  let pre = null;
+  for (let i = 1; i <= 40; i++) {
+    pre = MT.push(S0, Object.assign({ ts: T + i * 5000, host: 'www.reddit.com', site: 'reddit.com' }, shape), Object.assign(ctxFor({ prior: 0.8 }), { unengaged: true }));
+  }
+  assert.ok(pre.still && !pre.ownDrift && !pre.nudge && S0.meter === 90, 'before any feed scroll or video, a feed site neither fills nor launders the meter');
+  const post = MT.push(S0, Object.assign({ ts: T + 41 * 5000, host: 'www.reddit.com', site: 'reddit.com' }, shape, { scrollPx: 240, scrollEvents: 3 }), Object.assign(ctxFor({ prior: 0.8 }), { unengaged: false }));
+  assert.ok(!post.still && post.ownDrift && S0.meter > 90, 'once feed scrolling begins, the meter engages immediately');
   // the cases people asked about: scrolling a panel of templates on a known tool, and paging through pictures at a person's pace
   const paging = (i) => ({ itemsSeen: i % 3 === 0 ? 2 : 0, itemsInView: 4, scrollPx: i % 3 === 0 ? 500 : 0, scrollEvents: i % 3 === 0 ? 4 : 0 });
   r = watch('www.canva.com', 'canva.com', { prior: -1.5 }, () => ({ itemsSeen: 3, itemsInView: 6, scrollPx: 900, scrollEvents: 10 }));
@@ -1423,4 +1432,20 @@ test('04:00 day boundary, DST-safe shiftKey, forward-only upgrade/clock guards, 
   assert.deepEqual(L.shieldLearned(Lw), ['alice.tumblr.com']);
   L.clearShieldWrong(Lw, 'tumblr.com');
   assert.deepEqual(L.shieldLearned(Lw), [], 'clearing tumblr.com also clears subdomain shieldWrong entries');
+
+  // 8. Natural search lookup on a text forum thread stays still while reading, but counts immediately on card feeds or fast scroll
+  const Sl = MT.newMeter();
+  const rlThread = MT.push(Sl, { ts: t330, dur: 5, host: 'www.reddit.com', site: 'reddit.com', itemsInView: 1, mediaShare: 0, textShare: 0.55, itemsSeen: 0, shapeSamples: 5, activeSecs: 5, videoSecs: 0, scrollPx: 120 },
+    { settings: K.PRESETS.standard, lookup: true, score: (ff) => M.score(ff, { site: 'reddit.com', prior: 0.8 }, M.SEED) });
+  assert.equal(rlThread.still, true, 'text-heavy forum thread opened from search stays still at reading speed');
+  assert.equal(rlThread.ownDrift, false);
+  const Sl2 = MT.newMeter();
+  const rlCards = MT.push(Sl2, { ts: t330, dur: 5, host: 'www.reddit.com', site: 'reddit.com', itemsInView: 5, mediaShare: 0.65, textShare: 0.05, itemsSeen: 2, shapeSamples: 5, activeSecs: 5, videoSecs: 0, scrollPx: 200 },
+    { settings: K.PRESETS.standard, lookup: true, score: (ff) => M.score(ff, { site: 'reddit.com', prior: 0.8 }, M.SEED) });
+  assert.equal(rlCards.still, false, 'subreddit card/meme feed still counts even when arrived from search');
+  assert.equal(rlCards.ownDrift, true);
+  const Sl3 = MT.newMeter();
+  const rlFast = MT.push(Sl3, { ts: t330, dur: 5, host: 'www.reddit.com', site: 'reddit.com', itemsInView: 1, mediaShare: 0, textShare: 0.55, itemsSeen: 0, shapeSamples: 5, activeSecs: 5, videoSecs: 0, scrollPx: 1200 },
+    { settings: K.PRESETS.standard, lookup: true, score: (ff) => M.score(ff, { site: 'reddit.com', prior: 0.8 }, M.SEED) });
+  assert.equal(rlFast.still, false, 'fast feed-rate scrolling (>= 3000 px/min) clears stillPage even on a text thread');
 });

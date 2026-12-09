@@ -103,7 +103,8 @@
   function stillPage(S, mine, rec, site, ts, s, ctx) {
     if (rec.isPdfPage) return true;
     if (!S.hops) S.hops = {}; if (!S.chain) S.chain = {};
-    const workMode = !!(ctx && ctx.workMode), samePl = !!(ctx && ctx.samePlaylist);
+    const workMode = !!(ctx && ctx.workMode), samePl = !!(ctx && ctx.samePlaylist), lookup = !!(ctx && ctx.lookup), unengaged = !!(ctx && ctx.unengaged);
+    if (unengaged && (rec.videoSecs || 0) === 0) return true;
     const sitePart = workMode ? Math.min(0, s.parts.site) : s.parts.site;
     const priorPart = workMode ? Math.min(0, s.parts.prior) : s.parts.prior;
     const lean = s.parts.cat + sitePart + priorPart;
@@ -115,7 +116,8 @@
     }
     for (const k of Object.keys(S.hops)) { S.hops[k] = S.hops[k].filter((t) => ts - t <= HOP_SECS * 1000); if (!S.hops[k].length) delete S.hops[k]; }
     for (const k of Object.keys(S.chain)) if (ts - S.chain[k] > CHAIN_SECS * 1000) delete S.chain[k];
-    if (lean >= LEISURE) return false;
+    const textThread = lookup && (rec.shapeSamples || 0) > 0 && (rec.textShare || 0) >= 0.22 && (rec.mediaShare || 0) < 0.2 && s.parts.global < 0 && !s.parts.cat && (rec.videoSecs || 0) === 0;
+    if (lean >= LEISURE && !textThread) return false;
     if (!s.parts.cat && lean <= WORK) return true;
     let items = 0, urls = 0, px = 0;
     for (const w of mine) { items += w.items; urls += w.urls; px += w.px; }
@@ -210,7 +212,7 @@
       if (!se || ts - se.last > SESSION_GAP * 1000) se = S.sess[ds] = { start: ts, driftSec: 0, scrollPx: 0, last: ts };
       se.driftSec += dt; se.last = ts;
       if (!other) se.scrollPx += rec.scrollPx || 0;
-    } else if (active) {
+    } else if (active && !(ctx.unengaged && !talk && s.p >= 0.5)) {
       const otherWinDrift = !!(S.lastDriftTs && ts - S.lastDriftTs <= 7000 && !(S.lastDrift && S.lastDrift.ts === S.lastDriftTs && S.lastDrift.host === rec.host));
       if (!otherWinDrift) S.meter = Math.max(0, S.meter - dt * 0.5);
       S.day.focusSec += dt;

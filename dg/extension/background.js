@@ -120,6 +120,18 @@ const presence = new Map(); // tabId -> { site, since }
 const lastWork = new Map(); // windowId -> { tabId, title, ts }: where "Back to ..." goes
 const askFor = new Map();   // tabId -> snapshot the open learning question is about
 const shownBlock = new Map(); // tabId -> site whose block is on screen
+const tabNav = new Map();   // tabId -> { url, site, prevUrl, prevSite, prevTs, ts, incog } (memory-only arrival context)
+const linkOpenedTabs = new Set(); // tabIds created directly onto an http(s) link (not Ctrl+T newtab)
+chrome.tabs.onCreated.addListener((t) => {
+  if (t && t.id !== undefined && t.openerTabId !== undefined && /^https?:/.test(t.pendingUrl || t.url || '')) linkOpenedTabs.add(t.id);
+});
+function noteTabUrl(tabId, url, now, incog) {
+  if (tabId === undefined || !url || !/^https?:/.test(url)) return;
+  const site = U.siteOf(U.hostOf(url)), cur = tabNav.get(tabId);
+  if (cur && cur.site === site) { cur.url = url; cur.ts = now; return; }
+  tabNav.set(tabId, cur ? { url, site, prevUrl: cur.url, prevSite: cur.site, prevTs: cur.ts, ts: now, incog: !!incog }
+    : { url, site, prevUrl: '', prevSite: '', prevTs: 0, ts: now, incog: !!incog });
+}
 // "Back to ..." must survive the service worker being stopped and restarted, so lastWork is mirrored to session
 // storage (kept in memory by the browser, never written to disk, gone when the browser closes)
 let lastWorkSaved = 0;
@@ -169,6 +181,7 @@ function savePriv() {
 }
 function wipePriv() {
   PV = null; clearTimeout(privTimer); privTimer = null;
+  for (const [k, v] of tabNav) if (v.incog) tabNav.delete(k);
   chrome.storage.session.remove('priv').catch(() => {});
 }
 // The last private window closed: everything about them goes. Two signs, since the browser documents neither as
@@ -510,10 +523,27 @@ function ytPlaylistUrl(url, site) {
     return !!ytCuratedListId(url, site);
   } catch (e) { return false; }
 }
+function ytSingleWatch(url, site) {
+  if (site !== 'youtube.com') return false;
+  try { return /^\/(watch|live)(\/|$)/.test(new URL(url).pathname); } catch (e) { return false; }
+}
 // Site-agnostic feed root check: on a site with a feed leaning, "/" and dedicated short-video/home paths keep that leaning
 function feedRootUrl(url, pr0) {
   if (!(pr0 >= 0.3)) return false;
   try { const p = new URL(url).pathname; return p === '/' || /^\/(shorts|reels?|foryou|explore|home|popular|all)(\/|$)/i.test(p); } catch (e) { return false; }
+}
+function arrivedFromLookup(s, rec, tab, prevSnap, now) {
+  if (rec.ref === 'search') return true;
+  const incog = !!tab.incognito, nav = tabNav.get(tab.id);
+  if (nav && nav.site === rec.site && nav.prevUrl && nav.prevSite !== rec.site && now - nav.prevTs < 5 * U.MIN && !feedLike(s, nav.prevUrl)) return true;
+  if (prevSnap && prevSnap.site !== rec.site && now - prevSnap.ts < 5 * U.MIN && !feedLike(s, prevSnap.url)) return true;
+  if (tab.openerTabId !== undefined && (linkOpenedTabs.has(tab.id) || rec.ref === 'other')) {
+    const op = tabNav.get(tab.openerTabId), opSnap = snaps.get(tab.openerTabId);
+    const opUrl = (op && !!op.incog === incog && op.url) || (opSnap && !!opSnap.priv === incog && opSnap.url) || '';
+    const opTs = (op && op.ts) || (opSnap && opSnap.ts) || 0, opSite = opUrl ? U.siteOf(U.hostOf(opUrl)) : '';
+    if (opUrl && opSite && opSite !== rec.site && now - opTs < 30 * U.MIN && !feedLike(s, opUrl)) return true;
+  }
+  return false;
 }
 
 function onWindow(rec, tab) {
@@ -539,20 +569,40 @@ function onWindow(rec, tab) {
     if (curPl) tabPlaylists.set(tab.id, curPl); else tabPlaylists.delete(tab.id);
     const samePlaylist = !!(curPl && prevPl && curPl === prevPl);
     const onWorkSite = !!K.workSite(s.commit, rec.host, now);
+    const isFeedRoot = imgFeed || feedRootUrl(tab.url, Math.max(0.3, pr0));
     const onWorkMode = !imgFeed && !feedRootUrl(tab.url, pr0) && onWorkSite;
+    noteTabUrl(tab.id, tab.url, now, tab.incognito);
+    const onChatUrl = chatUrl(tab.url || '');
+    const prevSnap = snaps.get(tab.id);
+    let pr = presence.get(tab.id);
+    if (!pr || pr.site !== rec.site) {
+      pr = { site: rec.site, since: now, lookup: !isFeedRoot && arrivedFromLookup(s, rec, tab, prevSnap, now), scrollPx: 0, navs: 0, engaged: false, engagedAt: 0 };
+      presence.set(tab.id, pr);
+    } else if (isFeedRoot) {
+      pr.lookup = false;
+    } else if (!pr.engaged && (rec.chat || onChatUrl || (prevSnap && (prevSnap.talk || chatUrl(prevSnap.url || ''))))) {
+      pr.lookup = true;
+    }
+    if (!rec.chat && !onChatUrl) {
+      pr.scrollPx = (pr.scrollPx || 0) + (rec.scrollPx || 0);
+      const userNavs = Math.max(0, (rec.urlChanges || 0) - (rec.urlAutoChanges || 0));
+      pr.navs = (pr.navs || 0) + userNavs;
+      if (!pr.engaged && (pr.scrollPx >= 140 || (rec.videoSecs || 0) > 0 || pr.navs >= 3)) {
+        pr.engaged = true;
+        pr.engagedAt = now;
+      }
+    }
     const basePrior = imgFeed ? Math.max(IMG_PRIOR, pr0) : pr0;
-    const effPrior = imgFeed ? basePrior : (onWorkMode || ytPl || rec.catPending) ? Math.min(0, pr0) : pr0;
+    const ytUncatWatch = !rec.cat && ytSingleWatch(tab.url, rec.site);
+    const effPrior = imgFeed ? basePrior : (onWorkMode || ytPl || rec.catPending) ? Math.min(0, pr0) : ytUncatWatch ? Math.min(0.15, pr0) : pr0;
     const learnSite = imgFeed ? 'img:' + rec.site : rec.site;
     const ctx = { site: learnSite, hb: U.hourBucket(now), cat: st.youtubeHint ? rec.cat || '' : '', prior: effPrior, intent: onWorkSite ? 0 : intentLogit(it) };
     const m = currentModel(s), per = s.learner.personal;
-    const res = MT.push(s.meter, rec, { settings: st, paused: false, intent: it, workMode: onWorkMode, skipTaskMult: onWorkSite, samePlaylist,
+    const res = MT.push(s.meter, rec, { settings: st, paused: false, intent: it, workMode: onWorkMode, skipTaskMult: onWorkSite, samePlaylist, lookup: !!pr.lookup, unengaged: !pr.engaged,
       freeOut: K.freeLeft(s.commit, now) <= 0, other: s.priv ? otherSide(now) : null,
       score: (f, site) => M.score(f, Object.assign({}, ctx, { site: imgFeed ? learnSite : site }), m, per) });
     touch('meter');
 
-    let pr = presence.get(tab.id);
-    if (!pr || pr.site !== rec.site) { pr = { site: rec.site, since: now }; presence.set(tab.id, pr); }
-    const prevSnap = snaps.get(tab.id);
     const snap = { ts: now, tabId: tab.id, url: tab.url || '', host: rec.host, site: rec.site, learnSite, basePrior, workMode: onWorkMode || ytPl,
       still: !!res.still, f: res.f, cat: ctx.cat, hb: ctx.hb, prior: ctx.prior, intent: ctx.intent, p: res.p, pOwn: res.pOwn, after: rec.after || 'none', talk: !!res.talk, priv: !!s.priv, labelled: prevSnap && prevSnap.url === (tab.url || '') ? prevSnap.labelled : 0 };
     snaps.set(tab.id, snap);
@@ -575,7 +625,7 @@ function onWindow(rec, tab) {
       sendTab(tab.id, { type: 'toast', text: res.spent.unanswered ? 'No answer, so that counted as a “Keep going”.' : 'That used a “Keep going”.' });
     }
     // the after-effect of a nudge you stayed through (colour off, or new posts blurred) — never on dedicated chat pages
-    const fx = s.fx.after[rec.site], onChatUrl = chatUrl(tab.url || '');
+    const fx = s.fx.after[rec.site];
     if (fx && !onChatUrl) fx.seen = now; // the after-effect ends once you have been away from the site for 5 minutes
     if (onChatUrl) {
       if (rec.after && rec.after !== 'none') sendTab(tab.id, { type: 'after', mode: 'none' });
@@ -598,7 +648,8 @@ function onWindow(rec, tab) {
     }
     if (res.nudge) return deliverNudge(s, res, rec, tab, now);
     if (res.talk) return; // writing a message or reading a chat: no question in the middle of it (rule-talk)
-    if (!onWorkSite && !res.still && now - pr.since < 20000 && !MT.easing(s.meter, now) && K.shouldOfferIntent(s.commit, rec.site, risky(s, rec.site, rec.host), now)) {
+    const textArrival = !isFeedRoot && (rec.shapeSamples || 0) > 0 && (rec.textShare || 0) >= 0.22 && (rec.mediaShare || 0) < 0.2 && (rec.itemsInView || 0) <= 2 && !res.score.parts.cat && (rec.videoSecs || 0) === 0;
+    if (!onWorkSite && !pr.lookup && !textArrival && pr.engaged && !res.still && now - (pr.engagedAt || pr.since) < 20000 && !MT.easing(s.meter, now) && K.shouldOfferIntent(s.commit, rec.site, risky(s, rec.site, rec.host), now)) {
       K.recordOffer(s.commit, rec.site, now); touch('commit');
       const bMin = arrivalBreakMin(s, now);
       sendTab(tab.id, { type: 'intentAsk', breaks: bMin ? [bMin] : [] });
@@ -712,7 +763,7 @@ function markLeft(match, now) {
 }
 chrome.tabs.onRemoved.addListener((tabId) => {
   const now = Date.now();
-  presence.delete(tabId); snaps.delete(tabId); askFor.delete(tabId); shownBlock.delete(tabId);
+  presence.delete(tabId); snaps.delete(tabId); askFor.delete(tabId); shownBlock.delete(tabId); tabNav.delete(tabId); linkOpenedTabs.delete(tabId);
   let gone = false; // a closed tab is never offered as "Back to …"
   tabPlaylists.delete(tabId);
   for (const [k, w] of lastWork) if (w.tabId === tabId) { lastWork.delete(k); gone = true; }
@@ -882,7 +933,7 @@ const NOACCESS = chrome.runtime.getURL('noaccess.html');
 const CHAT = [
     [/(^|\.)instagram\.com$/, /^\/direct(\/|$)/], [/(^|\.)facebook\.com$/, /^\/(messages|e2ee)(\/|$)/], [/(^|\.)messenger\.com$/, null],
     [/(^|\.)(x|twitter)\.com$/, /^\/(messages|i\/chat)(\/|$)/], [/^chat\.(x|twitter)\.com$/, null],
-    [/(^|\.)reddit\.com$/, /^\/(chat|message)(\/|$)/], [/^chat\.reddit\.com$/, null],
+    [/(^|\.)reddit\.com$/, /^\/(chat|messages?|notifications)(\/|$)/], [/^chat\.reddit\.com$/, null],
     [/(^|\.)linkedin\.com$/, /^\/messaging(\/|$)/], [/(^|\.)tiktok\.com$/, /^\/messages(\/|$)/], [/(^|\.)snapchat\.com$/, /^\/web(\/|$)/],
     [/^web\.snapchat\.com$/, null], [/^web\.whatsapp\.com$/, null], [/^web[a-z]*\.telegram\.org$/, null], [/(^|\.)discord\.com$/, /^\/channels(\/|$)/],
     [/^app\.slack\.com$/, null], [/(^|\.)slack\.com$/, /^\/(client|messages|archives)(\/|$)/],
@@ -909,7 +960,7 @@ async function checkAccess(tab) {
     await chrome.tabs.update(tab.id, { url: NOACCESS + '?u=' + encodeURIComponent(tab.url) }).catch(() => {});
   });
 }
-chrome.tabs.onUpdated.addListener((tabId, info, tab) => { if (info.url || info.status === 'loading') checkAccess(tab); });
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => { if (tab && tab.url) noteTabUrl(tabId, tab.url, Date.now(), tab.incognito); if (info.url || info.status === 'loading') checkAccess(tab); });
 async function recheckAccess() { // access just taken away, or an open-for-a-while that ended: every tab, now
   const tabs = await chrome.tabs.query({}).catch(() => []);
   for (const t of tabs) checkAccess(t);
@@ -1376,27 +1427,45 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       // "Lock it on" (src/core/lockfile.js): the date is a commitment like the others. Longer is instant, it is never
       // shortened, and the undo file is given only after the date and then the cooling-off. Running the files is the
       // person's own step, with the Windows admin password.
-      case 'lock:get': p = run((s) => ({ ok: true, lock: s.commit.lock || null, now: Date.now(), cooloffMin: s.commit.settings.cooloffMin })); break;
+      case 'lock:get': p = run((s) => {
+        const now = Date.now(), l = s.commit.lock || null;
+        if (l && l.until > now + 31 * U.DAY) { l.until = now + 31 * U.DAY; touch('commit'); }
+        return { ok: true, lock: l, now, cooloffMin: s.commit.settings.cooloffMin };
+      }); break;
       case 'lock:start': p = run((s) => {
         const days = LF.PLANS[msg.plan], now = Date.now(), l = s.commit.lock || {}, wasUnlocked = !!l.unlockAt || !!l.relockAt;
         if (!days) return { ok: false };
-        const wantUntil = now + days * U.DAY, kept = !!(l.until && l.until >= wantUntil && !wasUnlocked);
-        s.commit.lock = { at: l.at || now, until: Math.max(wasUnlocked ? 0 : l.until || 0, wantUntil), plan: msg.plan, undoAt: 0, relockAt: wasUnlocked ? now : 0 };
+        const prevUntil = l.until ? Math.min(l.until, now + 31 * U.DAY) : 0;
+        const canReplace = wasUnlocked || !!msg.unapplied;
+        const wantUntil = now + days * U.DAY, kept = !!(prevUntil && prevUntil >= wantUntil && !canReplace);
+        s.commit.lock = { at: l.at || now, until: canReplace ? wantUntil : Math.max(prevUntil, wantUntil), plan: msg.plan, undoAt: 0, relockAt: wasUnlocked ? now : 0 };
         touch('commit'); return { ok: true, lock: s.commit.lock, kept, wasUnlocked };
       }); break;
       case 'lock:unlock': p = run((s) => {
         const now = Date.now(), l = s.commit.lock || { at: 0, until: 0 };
-        if ((l.until || 0) > now) return { ok: false, until: l.until };
-        if (!l.undoAt) { l.undoAt = now + Math.max(1, s.commit.settings.cooloffMin || 10) * U.MIN; s.commit.lock = l; touch('commit'); }
+        const effUntil = l.until ? Math.min(l.until, now + 31 * U.DAY) : 0;
+        if (effUntil > now) return { ok: false, until: effUntil };
+        if (l.undoAt && now - l.undoAt > 2 * U.HOUR) l.undoAt = 0;
+        if (!l.undoAt) {
+          const waitMin = hotNow(s, now) ? K.HOT_MIN : Math.max(1, s.commit.settings.cooloffMin || 10);
+          l.undoAt = now + waitMin * U.MIN; s.commit.lock = l; touch('commit');
+        }
         if (l.undoAt > now) return { ok: false, undoAt: l.undoAt };
-        l.unlockAt = now; s.commit.lock = l; touch('commit');
+        l.unlockAt = now; l.undoAt = 0; s.commit.lock = l; touch('commit');
         return { ok: true };
       }); break;
       case 'lock:undo': p = run((s) => {
         const now = Date.now(), l = s.commit.lock || { at: 0, until: 0 };
-        if ((l.until || 0) > now) return { ok: false, until: l.until };
-        if (!l.undoAt) { l.undoAt = now + Math.max(1, s.commit.settings.cooloffMin || 10) * U.MIN; s.commit.lock = l; touch('commit'); }
-        return { ok: l.undoAt <= now, undoAt: l.undoAt };
+        const effUntil = l.until ? Math.min(l.until, now + 31 * U.DAY) : 0;
+        if (effUntil > now) return { ok: false, until: effUntil };
+        if (l.undoAt && now - l.undoAt > 2 * U.HOUR) l.undoAt = 0;
+        if (!l.undoAt) {
+          const waitMin = hotNow(s, now) ? K.HOT_MIN : Math.max(1, s.commit.settings.cooloffMin || 10);
+          l.undoAt = now + waitMin * U.MIN; s.commit.lock = l; touch('commit');
+        }
+        if (l.undoAt > now) return { ok: false, undoAt: l.undoAt };
+        l.undoAt = 0; s.commit.lock = l; touch('commit');
+        return { ok: true };
       }); break;
       case 'supported': p = run((s) => { const a = s.sync.supportAsk || (s.sync.supportAsk = {}); a.supported = Date.now(); touch('sync'); return { ok: true }; }); break; // "Don't ask me again" on the Support page
       case 'status': p = status(msg.tabId); break;

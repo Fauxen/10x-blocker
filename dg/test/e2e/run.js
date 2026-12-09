@@ -77,6 +77,7 @@ const check = (name, ok, extra) => { res.push(!!ok); console.log((ok ? 'PASS ' :
     await feed.goto('https://www.reddit.com:' + WEB + '/feed.html');
     await feed.bringToFront();
     await feed.mouse.move(500, 380);
+    await feed.mouse.wheel(0, 240);
     const host = feed.locator('driftguard-ui');
     let barSeen = false;
     for (let i = 0; i < 14 && !barSeen; i++) { await sleep(1000); barSeen = await feed.evaluate(() => { const h = document.querySelector('driftguard-ui'); return !!h; }); }
