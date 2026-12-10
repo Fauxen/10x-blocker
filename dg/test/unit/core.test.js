@@ -1449,3 +1449,52 @@ test('04:00 day boundary, DST-safe shiftKey, forward-only upgrade/clock guards, 
     { settings: K.PRESETS.standard, lookup: true, score: (ff) => M.score(ff, { site: 'reddit.com', prior: 0.8 }, M.SEED) });
   assert.equal(rlFast.still, false, 'fast feed-rate scrolling (>= 3000 px/min) clears stillPage even on a text thread');
 });
+
+test('policy, learner, meter & extension guards: freeOut disables allowAck, leisure categories take 3 days to disarm, spent.used is honest', () => {
+  const t0 = new Date(2026, 10, 12, 14, 0, 0).getTime(), st = K.PRESETS.standard, h0 = PO.newSiteHist();
+  // 1. freeOut disables instant free "Got it" both on a fresh site and when combined with easing off
+  const pFreshOut = PO.plan({ level: 1, typed: false, breaks: 0, freeOut: true }, { state: 'fresh', medium: 'feed' }, h0, st, t0, U.dayKey(t0));
+  assert.equal(pFreshOut.typed, true);
+  assert.equal(pFreshOut.allowAck, false, 'freeOut must not offer free Got it beside typed Keep going');
+  const pEaseOut = PO.plan({ level: 2, typed: false, breaks: 0, ease: true, freeOut: true }, { state: 'habituated', medium: 'feed' }, h0, st, t0, U.dayKey(t0));
+  assert.equal(pEaseOut.typed, true);
+  assert.equal(pEaseOut.allowAck, false, 'easing + freeOut must not allow free 5-min Got it bypass');
+
+  // 2. One tap of "That's wrong" / "I'm focused" on a 0.4 leisure category does not drop lean below LEISURE (0.2); 3 different days can
+  const lr = L.newLearner();
+  const vf = { itemsInView: 1, mediaShare: 0.7, textShare: 0.05, itemsSeen: 0 };
+  const vz = M.standardize(M.inputs(vf), M.SEED);
+  const ex = { z: vz, site: 'youtube.com', hb: 2, cat: 'Gaming', prior: 0.3, intent: 0, global: M.globalLogit(vz, M.SEED) };
+  L.learn(lr, ex, 'focused', t0, 1);
+  const s1 = M.score(vf, { site: 'youtube.com', cat: 'Gaming', prior: 0.3 }, M.SEED, lr.personal);
+  assert.ok(s1.parts.cat >= 0.2, 'day 1 tap must keep Gaming at/above LEISURE (0.2), got ' + s1.parts.cat);
+  L.learn(lr, ex, 'wrong', t0 + U.DAY, 1);
+  const s2 = M.score(vf, { site: 'youtube.com', cat: 'Gaming', prior: 0.3 }, M.SEED, lr.personal);
+  assert.ok(s2.parts.cat >= 0.2, 'day 2 tap still keeps Gaming at/above LEISURE (0.2), got ' + s2.parts.cat);
+  L.learn(lr, ex, 'wrong', t0 + 2 * U.DAY, 1);
+  const s3 = M.score(vf, { site: 'youtube.com', cat: 'Gaming', prior: 0.3 }, M.SEED, lr.personal);
+  assert.ok(s3.parts.cat < 0.2, '3 separate days of correction legitimately teach Gaming below LEISURE (0.2), got ' + s3.parts.cat);
+
+  // 3. Scrolling past a nudge accurately sets spent.used=true when an override was available and spent.used=false when 0 were left
+  const ctxS = ctxOf(st);
+  const sm1 = MT.newMeter();
+  MT.watchNudge(sm1, 'reddit.com', 'p1', t0);
+  let sp1 = null;
+  for (let i = 1; i <= 3; i++) sp1 = MT.push(sm1, feedWin(t0 + i * 5000), ctxS).spent || sp1;
+  assert.ok(sp1 && sp1.used === true && sp1.left === 1);
+
+  const sm0 = MT.newMeter();
+  sm0.overrides = [t0 - 1000, t0 - 500];
+  MT.watchNudge(sm0, 'reddit.com', 'p2', t0);
+  let sp0 = null;
+  for (let i = 1; i <= 3; i++) sp0 = MT.push(sm0, feedWin(t0 + i * 5000), ctxS).spent || sp0;
+  assert.ok(sp0 && sp0.used === false && sp0.left === 0, 'when 0 Keep going remain, spent.used must be false');
+
+  // 4. Shield incognito guard and YouTube microformat slice
+  const fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..', '..');
+  const shSrc = fs.readFileSync(path.join(root, 'extension', 'shield.js'), 'utf8');
+  assert.ok(/inIncognitoContext/.test(shSrc), 'shield.js guards shared shieldOff in incognito windows');
+  const csSrc = fs.readFileSync(path.join(root, 'extension', 'content.js'), 'utf8');
+  assert.ok(/text\.slice\(pos, pos \+ 16000\)/.test(csSrc), 'extractYtCat reads past long YouTube descriptions');
+  assert.ok(!/lastHoverCheck/.test(csSrc), 'passive mousemove no longer grants 45s drawerChatUntil immunity');
+});

@@ -102,7 +102,8 @@
     }
     if (ex.cat && !catFrozen) {
       const nc = P.nCat[ex.cat] || 0;
-      P.cat[ex.cat] = U.round(U.clamp((P.cat[ex.cat] || 0) - (0.3 / Math.sqrt(1 + nc)) * err, -CAPS.cat, CAPS.cat), 4);
+      const catStep = wrongOnFeed && (M.CATEGORY_PRIOR[ex.cat] || 0) > 0 ? 0.12 : 0.3;
+      P.cat[ex.cat] = U.round(U.clamp((P.cat[ex.cat] || 0) - (catStep / Math.sqrt(1 + nc)) * err, -CAPS.cat, CAPS.cat), 4);
       P.nCat[ex.cat] = nc + 1;
     }
     P.n += w;

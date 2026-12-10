@@ -100,7 +100,7 @@
   });
   let acc = fresh();
   let lastGesture = 0, lastClickKey = 0, lastScrollIn = 0, lastDir = 0, secScroll = false, secInput = false;
-  let lastHref = location.href, secsInWindow = 0, editTimes = [], talkBurst = false, drawerChatUntil = 0, lastDrawerScroll = 0, lastHoverCheck = 0;
+  let lastHref = location.href, secsInWindow = 0, editTimes = [], talkBurst = false, drawerChatUntil = 0, lastDrawerScroll = 0;
   const lastTop = new WeakMap(), lastHeight = new WeakMap();
   const now = () => Date.now();
   const evTarget = (e) => (e && e.composedPath && e.composedPath()[0]) || (e && e.target) || null;
@@ -177,7 +177,6 @@
     const t = now();
     if (t - lastMove > 150) {
       lastMove = t; acc.moves++; secInput = true;
-      if (t - lastHoverCheck > 800) { lastHoverCheck = t; if (inChatDrawer(evTarget(e))) drawerChatUntil = t + 45000; }
     }
   }, { capture: true, passive: true });
   document.addEventListener('play', (e) => {
@@ -291,7 +290,7 @@
     if (!text) return null;
     let pos = 0;
     while ((pos = text.indexOf('"playerMicroformatRenderer":{', pos)) >= 0) {
-      const slice = text.slice(pos, pos + 4500);
+      const slice = text.slice(pos, pos + 16000);
       pos += 29;
       if (vid && slice.indexOf(vid) < 0) continue;
       const cm = slice.match(/"category":"([^"]+)"/);
@@ -524,6 +523,7 @@
     if (now() < drawerChatUntil) return true;
     const ae = deepActiveElement();
     if (ae && ae !== document.body && ae !== document.documentElement && inChatDrawer(ae)) return true;
+    if (visibleVideoPlaying()) return false;
     let hovered = false;
     trackedChats.forEach((el) => {
       if (hovered) return;
@@ -773,8 +773,10 @@
     r.appendChild(wrap);
     if (m.level >= 2) lock();
 
-    // timers: the healthy button never waits; the others wait for the breath, the variant's delay, and the countdowns
-    let delay = Math.max(s.delay || 0, s.breathSec || 0), keepLeft = hasKeep ? (m.countdown || 0) : 0, ackLeft = bAck ? (m.ackCountdown || 0) : 0;
+    // timers: the healthy button never waits; the others run their delay/breath and countdown in parallel so timers never appear frozen
+    let delay = Math.max(s.delay || 0, s.breathSec || 0);
+    let keepLeft = hasKeep && (m.countdown || 0) > 0 ? Math.max(delay, m.countdown) : 0;
+    let ackLeft = bAck && (m.ackCountdown || 0) > 0 ? Math.max(delay, m.ackCountdown) : 0;
     const paint = () => {
       const d = delay > 0;
       if (bAck) { bAck.disabled = d || ackLeft > 0; bAck.textContent = ackLeft > 0 ? 'Got it (' + ackLeft + 's)' : 'Got it'; }
@@ -788,13 +790,15 @@
     paint();
     if (delay || keepLeft || ackLeft) {
       nudgeTimer = setInterval(() => {
-        if (delay > 0) delay--; else { if (keepLeft > 0) keepLeft--; if (ackLeft > 0) ackLeft--; }
+        if (delay > 0) delay--;
+        if (keepLeft > 0) keepLeft--;
+        if (ackLeft > 0) ackLeft--;
         paint();
         if (!delay && !keepLeft && !ackLeft) { clearInterval(nudgeTimer); nudgeTimer = null; }
       }, 1000);
     }
     // never the work tab's title here: this note is page text the website can read
-    if (bAck && m.ackCountdown) note.textContent = 'It waits ' + m.ackCountdown + ' seconds this time.';
+    if (bAck && ackLeft) note.textContent = 'It waits ' + ackLeft + ' seconds this time.';
     if (m.level >= 2) setTimeout(() => {
       const ae = document.activeElement;
       const inInput = !!ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.tagName === 'IFRAME' || ae.isContentEditable);

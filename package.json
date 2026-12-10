@@ -1,0 +1,17 @@
+{
+  "name": "10x-blocker",
+  "version": "1.5.0",
+  "private": true,
+  "description": "Behaviour-based feed detection that learns from you and from everyone, with local differential privacy.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "PORT=3000 HOST=0.0.0.0 ALLOW_FRAME=1 node dg/server/server.js",
+    "start": "PORT=${PORT:-3000} HOST=0.0.0.0 ALLOW_FRAME=1 node dg/server/server.js",
+    "build": "node --check dg/server/server.js && node --check dg/server/core.js && node --check dg/server/net.js && node --check dg/server/pages.js && node --check dg/server/brand.js",
+    "lint": "node --check dg/server/server.js && node --check dg/server/core.js && node --check dg/server/net.js && node --check dg/server/pages.js && node --check dg/server/brand.js",
+    "test": "node --test dg/test/unit/*.test.js"
+  }
+}

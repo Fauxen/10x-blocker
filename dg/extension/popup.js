@@ -56,12 +56,13 @@ function render(s) {
   if (s.easing) parts.push('easing off today: gentler nudges');
   // the day's free time: breaks, "Keep going", pauses and the like all come out of it
   const closed = !!(s.tab && (s.tab.rest || s.tab.blocked || s.tab.siteClosed));
+  const nudgeLocked = !!(s.tab && s.tab.nudgeLocked);
   if (s.free) {
     if (s.free.left <= 0) parts.push('today’s free time is used up');
     document.querySelectorAll('[data-break]').forEach((b) => {
       const m = Number(b.getAttribute('data-break')), noFree = s.free.breaks.indexOf(m) < 0;
-      b.disabled = !onWeb || closed || noFree;
-      b.title = !onWeb ? 'Open a web page first' : closed ? 'Not available while this site is closed or blocked' : noFree ? 'Not enough free time left today' : '';
+      b.disabled = !onWeb || closed || nudgeLocked || noFree;
+      b.title = !onWeb ? 'Open a web page first' : closed ? 'Not available while this site is closed or blocked' : nudgeLocked ? 'Answer the nudge on this page first' : noFree ? 'Not enough free time left today' : '';
     });
   }
   todayLineBase = parts.join(' · ');

@@ -292,10 +292,13 @@ async function addToLaxList(key, inputId, noteId, refusedMsg) {
   const space = max - cur.length - adding.length, toAdd = valid.slice(0, space), dropped = valid.slice(space);
   const r = await ask({ type: 'settings:set', patch: { [key]: cur.concat(toAdd) } });
   const d = r && r.delayed && r.delayed.find((x) => x.key === key);
+  const accepted = d && Array.isArray(d.value) ? toAdd.filter((x) => d.value.indexOf(x) >= 0) : toAdd;
+  const refused = d && Array.isArray(d.value) ? toAdd.filter((x) => d.value.indexOf(x) < 0) : [];
   const parts = [];
-  if (d) parts.push(toAdd.join(', ') + ' activates at ' + fmtTime(d.applyAt) + (d.hot ? HOT_NOTE : '') + '.');
+  if (d && accepted.length) parts.push(accepted.join(', ') + ' activates at ' + fmtTime(d.applyAt) + (d.hot ? HOT_NOTE : '') + '.');
   else if (r && r.applied && r.applied.indexOf(key) >= 0) parts.push('Added ' + toAdd.join(', ') + '.');
-  else parts.push(refusedMsg);
+  else if (!refused.length) parts.push(refusedMsg);
+  if (refused.length) parts.push(refused.join(', ') + ': ' + refusedMsg);
   if (dup.length) parts.push('Already listed: ' + dup.join(', ') + '.');
   if (dropped.length) parts.push('List full (' + max + ' max): skipped ' + dropped.join(', ') + '.');
   if (bad.length) parts.push('Ignored invalid: ' + bad.join(', ') + '.');

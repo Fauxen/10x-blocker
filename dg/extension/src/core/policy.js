@@ -142,9 +142,9 @@
       p.soften = true; p.typed = false; p.allowAck = true; p.level = Math.min(p.level, 2);
       p.rules = p.rules.filter((r) => r !== 'rule-typed' && r !== 'rule-no-free-dismiss').concat(['rule-ease']);
     }
-    // The day's free time used up (rule-free-time): no break as a way out, and "Keep going" takes the typed sentence.
+    // The day's free time used up (rule-free-time): no break as a way out, no free "Got it", and "Keep going" takes the typed sentence.
     if (base.freeOut) {
-      p.typed = true; p.noBreakChip = true;
+      p.typed = true; p.allowAck = false; p.noBreakChip = true;
       if (p.excludePrimary.indexOf('break') < 0) p.excludePrimary.push('break');
       p.rules.push('rule-free-time');
     }

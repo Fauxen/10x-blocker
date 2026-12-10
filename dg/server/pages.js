@@ -310,14 +310,16 @@ const ADMIN_JS = `'use strict';
 
 const ROBOTS = 'User-agent: *\nDisallow: /admin\nDisallow: /bye\nDisallow: /v1/\n';
 
-const BASE = { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' };
+const ALLOW_FRAME = process.env.ALLOW_FRAME === '1';
+const BASE = ALLOW_FRAME ? { 'Referrer-Policy': 'no-referrer' } : { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' };
+const FRAME_CSP = ALLOW_FRAME ? '' : "; frame-ancestors 'none'";
 const HTML = 'text/html; charset=utf-8';
 const PAGE_HEADERS = Object.assign({ 'Content-Type': HTML,
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }, BASE);
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'" + FRAME_CSP }, BASE);
 const ADMIN_HEADERS = Object.assign({ 'Content-Type': HTML, 'X-Robots-Tag': 'noindex, nofollow',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" }, BASE);
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'" + FRAME_CSP }, BASE);
 const JS_HEADERS = Object.assign({ 'Content-Type': 'text/javascript; charset=utf-8', 'X-Robots-Tag': 'noindex' }, BASE);
 const BYE_HEADERS = Object.assign({ 'Content-Type': HTML, 'X-Robots-Tag': 'noindex',
-  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" }, BASE);
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'self'" + FRAME_CSP }, BASE);
 
 module.exports = { home, admin, bye, ADMIN_JS, ROBOTS, PAGE_HEADERS, ADMIN_HEADERS, JS_HEADERS, BYE_HEADERS, REASONS, REASON_LABEL, esc };

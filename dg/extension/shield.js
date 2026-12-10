@@ -251,7 +251,8 @@
     const st = (o.commit && o.commit.settings) || {}, off = (o.fx && o.fx.shieldOff) || {};
     const sw = (o.learner && o.learner.personal && o.learner.personal.shieldWrong) || {};
     const learned = Object.keys(sw).filter((k) => Array.isArray(sw[k]) && sw[k].length >= 2);
-    update({ adult: st.shieldAdult !== false, blurList: Array.isArray(st.blurList) ? st.blurList : [], shieldLearned: learned, offUntil: off[bare()] || 0 });
+    const incog = !!(chrome && chrome.extension && chrome.extension.inIncognitoContext);
+    update({ adult: st.shieldAdult !== false, blurList: Array.isArray(st.blurList) ? st.blurList : [], shieldLearned: learned, offUntil: incog ? 0 : (off[bare()] || 0) });
   }).catch(() => update({ adult: true, blurList: [], shieldLearned: [], offUntil: 0 }));
   let mutTimer = 0;
   function startMarkedObserver() {

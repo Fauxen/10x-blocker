@@ -194,8 +194,8 @@
         const hh = siteHist(S, site);
         hh.tuned.push(ts);
         const left = overridesLeft(S, st);
-        if (left > 0) { S.overrides.push(ts); out.spent = { site, left: left - 1, pid: w.pid, unanswered: passiveVideoTune && !activeTune }; }
-        else out.spent = { site, left: 0, pid: w.pid, unanswered: passiveVideoTune && !activeTune };
+        if (left > 0) { S.overrides.push(ts); out.spent = { site, left: left - 1, used: true, pid: w.pid, unanswered: passiveVideoTune && !activeTune }; }
+        else out.spent = { site, left: 0, used: false, pid: w.pid, unanswered: passiveVideoTune && !activeTune };
       }
     }
 

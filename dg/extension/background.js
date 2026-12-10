@@ -330,6 +330,8 @@ async function pauseNow(s, minutes, now) {
   touch('commit', 'pend');
   if (recent.length) r.easing = pushback(s, now);
   if (K.isPaused(s.commit, now)) { // take down what is on screen now, not on the next reload
+    s.meter.watch = {};
+    touch('meter');
     const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] }).catch(() => []);
     for (const t of tabs) sendTab(t.id, { type: 'clear' });
     shownBlock.clear();
@@ -622,7 +624,10 @@ function onWindow(rec, tab) {
     if (res.spent) {
       const p = res.spent.pid && s.pend.find((x) => x.id === res.spent.pid);
       if (p) { p.spent = true; p.keptScrolling = true; touch('pend'); sendTab(tab.id, { type: 'hideNudge', id: p.id }); }
-      sendTab(tab.id, { type: 'toast', text: res.spent.unanswered ? 'No answer, so that counted as a “Keep going”.' : 'That used a “Keep going”.' });
+      const spentMsg = res.spent.used === false
+        ? (res.spent.unanswered ? 'No answer — counted toward resting this site.' : 'Kept scrolling past the nudge — counted toward resting this site.')
+        : (res.spent.unanswered ? 'No answer, so that counted as a “Keep going”.' : 'That used a “Keep going”.');
+      sendTab(tab.id, { type: 'toast', text: spentMsg });
     }
     // the after-effect of a nudge you stayed through (colour off, or new posts blurred) — never on dedicated chat pages
     const fx = s.fx.after[rec.site];
@@ -635,16 +640,31 @@ function onWindow(rec, tab) {
     } else if (rec.after && rec.after !== 'none') sendTab(tab.id, { type: 'after', mode: 'none' });
 
     const talkHold = ((s.meter.talkSites && s.meter.talkSites[rec.site]) || 0) > now;
-    // a planned break that has ended: say so once, then stop holding the meter if it is ignored for 2 minutes while scrolling
+    // a planned break that has ended: say so once; if you left for over a minute end it cleanly, else stop holding the meter after 2 min of scrolling past it
     if (it && it.kind === 'break' && K.breakOver(s.commit, rec.site, now)) {
       if (!it.announced && !rec.chat && !res.talk && !talkHold) {
-        it.announced = now; touch('commit');
+        it.announced = now; it.seenAt = now; it.overSec = 0; touch('commit');
         sendTab(tab.id, { type: 'breakOver', mins: it.mins, canExtend: !it.extended && K.freeLeft(s.commit, now) > 0, planText: String(st.plan || '').slice(0, 140) });
-      } else if (it.announced && res.ownDrift && now - it.announced > 2 * U.MIN) {
-        K.spendFree(s.commit, 2, now, 'break'); K.endBreak(s.commit, rec.site, 'ignored', now); touch('commit');
-        sendTab(tab.id, { type: 'hideBreakOver' });
+        return;
       }
-      return;
+      if (it.announced) {
+        if (now - (it.seenAt || it.announced) > 60 * 1000) {
+          K.endBreak(s.commit, rec.site, 'left', now); touch('commit');
+          sendTab(tab.id, { type: 'hideBreakOver' });
+        } else {
+          it.seenAt = now;
+          if (res.ownDrift) it.overSec = (it.overSec || 0) + (rec.dur || 5);
+          if ((it.overSec || 0) >= 2 * 60) {
+            K.spendFree(s.commit, 2, now, 'break'); K.endBreak(s.commit, rec.site, 'ignored', now);
+            s.meter.meter = Math.max(s.meter.meter, st.limitMin * 60 * 0.5);
+            touch('commit', 'meter');
+            sendTab(tab.id, { type: 'hideBreakOver' });
+          }
+          return;
+        }
+      } else {
+        return;
+      }
     }
     if (res.nudge) return deliverNudge(s, res, rec, tab, now);
     if (res.talk) return; // writing a message or reading a chat: no question in the middle of it (rule-talk)
@@ -744,7 +764,7 @@ function trackOutcomes(s, rec, tab, now, res) {
   for (const p of s.pend) {
     if (p.done) continue;
     // back on the site before the leave was confirmed: it was a glance away, not leaving
-    if (!p.leftAt && p.awayAt && rec.site === p.site) { p.awayAt = 0; touch('pend'); }
+    if (!p.leftAt && p.awayAt && rec.site === p.site) { p.awayAt = 0; p.closed = false; touch('pend'); }
     if (p.leftAt && rec.site === p.site && now - p.leftAt >= 6 * 1000 && now - p.leftAt < 10 * U.MIN && !p.back10) { p.back10 = true; touch('pend'); }
     if (p.leftAt && rec.site !== p.site && res.ownDrift && now - p.leftAt < 5 * U.MIN) { p.movedN++; touch('pend'); }
     if (!p.leftAt && !p.awayAt && !p.spent && (!p.action || p.action === 'ack') && p.tabId === tab.id && rec.site !== p.site && now - p.t < 11 * U.MIN) { p.awayAt = now; touch('pend'); }
@@ -763,6 +783,7 @@ function markLeft(match, now) {
 }
 chrome.tabs.onRemoved.addListener((tabId) => {
   const now = Date.now();
+  const closedSite = (snaps.get(tabId) && snaps.get(tabId).site) || (tabNav.get(tabId) && tabNav.get(tabId).site) || '';
   presence.delete(tabId); snaps.delete(tabId); askFor.delete(tabId); shownBlock.delete(tabId); tabNav.delete(tabId); linkOpenedTabs.delete(tabId);
   let gone = false; // a closed tab is never offered as "Back to …"
   tabPlaylists.delete(tabId);
@@ -772,7 +793,13 @@ chrome.tabs.onRemoved.addListener((tabId) => {
     for (const [k, w] of PV.work) if (w.tabId === tabId) PV.work.delete(k);
     if (PV.tabs.delete(tabId) && !PV.tabs.size) checkPrivWindows(); // the last private tab it knew of
   }
-  run((s0) => eachView(s0, (s) => { for (const p of s.pend) if (!p.done && p.tabId === tabId && !p.leftAt && !p.spent && (!p.action || p.action === 'ack') && now - p.t < 11 * U.MIN) { p.closed = true; p.leftAt = now; MT.markLeft(s.meter, p.site, now); touch('pend', 'meter'); } }));
+  run((s0) => eachView(s0, (s) => {
+    for (const p of s.pend) if (!p.done && p.tabId === tabId && !p.leftAt && !p.spent && (!p.action || p.action === 'ack') && now - p.t < 11 * U.MIN) { p.closed = true; p.awayAt = p.awayAt || now; touch('pend'); }
+    if (closedSite) {
+      const bi = K.intentOf(s.commit, closedSite, now);
+      if (bi && bi.kind === 'break' && bi.announced && K.breakOver(s.commit, closedSite, now)) { K.endBreak(s.commit, closedSite, 'close', now); touch('commit'); }
+    }
+  }));
 });
 chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
   let site = '';
@@ -1105,21 +1132,37 @@ function onHello(msg, tab) {
     if (K.isPaused(s.commit, now)) return { ok: true, shield };
     const b = blockFor(s, site, host, now);
     if (b && !(b.kind === 'rest' && msg.chat)) { showBlock(s, tab, b, now); return { ok: true, blocked: true, shield }; } // a resting site's messages stay open
-    const open = s.pend.find((p) => !p.done && !p.action && !p.spent && p.msg && p.tabId === tab.id && p.site === site && now - p.t < 10 * U.MIN);
+    const wPid = s.meter.watch && s.meter.watch[site] ? s.meter.watch[site].pid : '';
+    const open = s.pend.find((p) => !p.done && !p.action && !p.spent && !p.leftAt && !p.paused && p.msg && p.site === site && now - p.t < 10 * U.MIN &&
+      ((p.tabId === tab.id && (!wPid || wPid === p.id)) || (p.level >= 2 && wPid === p.id && now - p.t < 2 * U.MIN)));
     if (open && !msg.chat) {
+      if (open.tabId !== tab.id) {
+        sendTab(open.tabId, { type: 'hideNudge', id: open.id });
+        open.tabId = tab.id; open.closed = false; open.awayAt = 0; touch('pend');
+      }
       const freeOut = K.freeLeft(s.commit, now) <= 0;
       const msgOut = Object.assign({}, open.msg, {
         overridesLeft: MT.overridesLeft(s.meter, st),
         nextOverrideAt: MT.nextOverrideAt(s.meter, st, now),
         typed: !!(open.msg.typed || open.level === 3 || freeOut),
+        allowAck: !freeOut && open.msg.allowAck,
         snoozeMin: MT.keepMinutes(st, { freeOut })
       });
       open.msg = msgOut;
-      setTimeout(() => sendTab(tab.id, msgOut), 300); // reloading is not a way past a dimmed nudge
+      setTimeout(() => {
+        if (open.done || open.action || open.spent || open.leftAt || open.paused || open.tabId !== tab.id) return;
+        if (K.isPaused(s.commit, Date.now())) return;
+        if (!s.meter.watch || !s.meter.watch[site] || s.meter.watch[site].pid !== open.id) return;
+        sendTab(tab.id, msgOut);
+      }, 300); // reloading or reopening is not a way past a dimmed nudge
     }
     const it = K.intentOf(s.commit, site, now);
     if (it && it.kind === 'break' && K.breakOver(s.commit, site, now) && !msg.chat) {
-      setTimeout(() => sendTab(tab.id, { type: 'breakOver', mins: it.mins, canExtend: !it.extended && K.freeLeft(s.commit, now) > 0, planText: String(st.plan || '').slice(0, 140) }), 300);
+      if (it.announced && now - (it.seenAt || it.announced) > 60 * 1000) {
+        K.endBreak(s.commit, site, 'left', now); touch('commit');
+      } else {
+        setTimeout(() => sendTab(tab.id, { type: 'breakOver', mins: it.mins, canExtend: !it.extended && K.freeLeft(s.commit, now) > 0, planText: String(st.plan || '').slice(0, 140) }), 300);
+      }
     }
     const fx = s.fx.after[site];
     return { ok: true, after: !msg.chat && fx && fx.until > now ? { mode: fx.mode, until: fx.until, site } : null, shield };
@@ -1201,13 +1244,15 @@ async function status(tabId) {
     const rest = rawRest && !isChat ? rawRest : null;
     const rawBlk = site ? blockFor(v, site, host, now) : null;
     const blk = rawBlk && !(rawBlk.kind === 'rest' && isChat) ? rawBlk : null;
+    const wPid = site && (!isPriv || PV) && v.meter.watch && v.meter.watch[site] ? v.meter.watch[site].pid : '';
+    const nudgeLocked = !!(wPid && tabId !== undefined && v.pend.some((p) => p.id === wPid && !p.done && !p.action && !p.spent && !p.leftAt && !p.paused && p.level >= 2 && p.site === site && p.tabId === tabId && now - p.t < 10 * U.MIN));
     return {
       version: VERSION, onboarded: !!s.sync.onboarded, strictness: st.strictness,
       paused: K.isPaused(s.commit, now), pauseUntil: s.commit.pause.until, pausePending: s.commit.pause.pending, quickLeft: K.quickPausesLeft(s.commit, now),
       outPauseHours: nextOutHours(s, now),
       pending: s.commit.pending,
       meter: { value: Math.round(s.meter.meter), limit: st.limitMin * 60 },
-      tab: snap || site ? { site, still: !!(snap && snap.still), p: snap ? U.round(snap.p, 2) : 0, ago: snap ? Math.round((now - snap.ts) / 1000) : 0, state, rest: rest ? rest.until : 0, blocked: !!blk, siteClosed: !!rawBlk, talk: !!(snap && snap.talk), priv: isPriv,
+      tab: snap || site ? { site, still: !!(snap && snap.still), p: snap ? U.round(snap.p, 2) : 0, ago: snap ? Math.round((now - snap.ts) / 1000) : 0, state, rest: rest ? rest.until : 0, blocked: !!blk, siteClosed: !!rawBlk, nudgeLocked, talk: !!(snap && snap.talk), priv: isPriv,
         blurListed: K.blurred(s.commit, host) || '', blurPending: !!(s.commit.pending.blurList && (s.commit.pending.blurList.remove || []).indexOf(K.blurred(s.commit, host)) >= 0) } : null,
       intent: it ? { kind: it.kind, until: it.until, mins: it.mins } : null,
       today: { driftMin: U.round(d.driftSec / 60, 1), focusMin: U.round(d.focusSec / 60, 1), breakMin: U.round(d.breakSec / 60, 1), budgetMin: st.budgetMin, nudges: d.nudges, stops: d.stops, rests: d.rests || 0 },
@@ -1562,12 +1607,16 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         // free time like any other way out: this button used to be pressable again and again with no limit at all
         const now = Date.now(), want = Number(msg.minutes) || 5;
         if (blockFor(s, site, host, now)) return { ok: false, note: 'This site is closed or blocked right now.' };
+        const wPid = s.meter.watch && s.meter.watch[site] ? s.meter.watch[site].pid : '';
+        if (wPid && s.pend.some((p) => p.id === wPid && !p.done && !p.action && !p.spent && !p.leftAt && !p.paused && p.level >= 2 && p.site === site && p.tabId === msg.tabId && now - p.t < 10 * U.MIN)) {
+          return { ok: false, note: 'Answer the nudge on this page first.' };
+        }
         if (breakChoices(s, now).indexOf(want) < 0) return { ok: false, note: K.freeLeft(s.commit, now) > 0 ? 'Only ' + K.freeLeft(s.commit, now) + ' min of free time left today: pick a shorter break.' : FREE_OUT };
         const r = K.startBreak(s.commit, site, want, now, 'break');
         if (r.ok) {
           if (s.meter.watch) delete s.meter.watch[site];
           for (const p of s.pend) {
-            if (!p.done && !p.action && !p.spent && p.site === site && now - p.t < 10 * U.MIN) {
+            if (!p.done && !p.action && !p.spent && !p.leftAt && p.site === site && now - p.t < 10 * U.MIN) {
               p.action = 'break'; p.actedAt = now; touch('pend');
               sendTab(p.tabId, { type: 'hideNudge', id: p.id });
             }

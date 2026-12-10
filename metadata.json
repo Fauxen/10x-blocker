@@ -1,0 +1,5 @@
+{
+  "name": "10x Blocker",
+  "description": "Behaviour-based feed detection that learns from you and from everyone, with local differential privacy.",
+  "requestFramePermissions": []
+}
