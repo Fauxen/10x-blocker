@@ -1498,3 +1498,148 @@ test('policy, learner, meter & extension guards: freeOut disables allowAck, leis
   assert.ok(/text\.slice\(pos, pos \+ 16000\)/.test(csSrc), 'extractYtCat reads past long YouTube descriptions');
   assert.ok(!/lastHoverCheck/.test(csSrc), 'passive mousemove no longer grants 45s drawerChatUntil immunity');
 });
+
+test('dual-use sites: closing Shorts/feed and returning to a lecture or thread never triggers false relapse, while reopening feeds still relapses', () => {
+  const st = K.PRESETS.standard, P = L.newLearner().personal;
+  const ytShortsScore = (ff, site) => M.score(ff, { site, hb: 2, cat: '', prior: 0.3, intent: 0 }, M.SEED, P);
+  const ytEduScore = (ff, site) => M.score(ff, { site, hb: 2, cat: 'Education', prior: 0, intent: 0 }, M.SEED, P);
+  const ytGameScore = (ff, site) => M.score(ff, { site, hb: 2, cat: 'Gaming', prior: 0.3, intent: 0 }, M.SEED, P);
+  const ytBlogScore = (ff, site) => M.score(ff, { site, hb: 2, cat: 'People & Blogs', prior: 0, intent: 0 }, M.SEED, P);
+  const redditScore = (ff, site) => M.score(ff, { site, hb: 2, cat: '', prior: 0.8, intent: 0 }, M.SEED, P);
+
+  // 1. YouTube Shorts (tab 2) -> nudge -> Close -> immediately return to Education lecture (tab 1, same www.youtube.com host)
+  const S = MT.newMeter();
+  let t = new Date(2026, 10, 12, 15, 0, 0).getTime();
+  let nudged = false;
+  for (let i = 0; i < 70 && !nudged; i++) {
+    t += 5000;
+    const r = MT.push(S, {
+      ts: t, dur: 5, tabId: 2, host: 'www.youtube.com', site: 'youtube.com',
+      shapeSamples: 2, itemsInView: 2.5, mediaShare: 0.85, textShare: 0.03, itemsSeen: 2,
+      activeSecs: 5, videoSecs: 5, scrollPx: 400, scrollEvents: 2, urlChanges: i % 2 === 0 ? 1 : 0, urlAutoChanges: 0
+    }, { settings: st, feedRoot: true, score: ytShortsScore });
+    if (r.nudge) {
+      nudged = true;
+      assert.equal((S.hops && S.hops['youtube.com']) ? S.hops['youtube.com'].length : 0, 0, 'Shorts feedRoot never pollutes /watch video hops');
+      MT.applyAction(S, 'close', t, 'youtube.com', st, { latencySec: 2 });
+    }
+  }
+  assert.ok(nudged, 'Shorts still nudges on schedule');
+  for (let j = 1; j <= 40; j++) {
+    t += 5000;
+    const r = MT.push(S, {
+      ts: t, dur: 5, tabId: 1, host: 'www.youtube.com', site: 'youtube.com',
+      shapeSamples: 2, itemsInView: 5, mediaShare: 0.45, textShare: 0.12, itemsSeen: 0,
+      activeSecs: 5, videoSecs: 5, scrollPx: 0, scrollEvents: 0, urlChanges: 0, urlAutoChanges: 0
+    }, { settings: st, samePlaylist: true, score: ytEduScore });
+    assert.equal(r.still, true, 'Education lecture stays still immediately after closing Shorts (tick ' + j + ')');
+    assert.equal(r.ownDrift, false);
+    assert.equal(r.ret, false, 'returning to Education lecture must never fire rule-relapse');
+    assert.equal(r.meter, 0, 'meter stays 0 on the lecture');
+    assert.equal(r.nudge, null, 'no follow-up nudge on the lecture');
+  }
+  assert.equal((S.sh['youtube.com'].backs || []).length, 0, 'zero return strikes from returning to lecture');
+
+  // 2. Anti-bypass: closing Shorts (tab 2) and opening a brand-new Shorts tab (tab 3) or Gaming video (tab 4) immediately relapses
+  const S2 = MT.newMeter();
+  let t2 = t;
+  for (let i = 0; i < 70; i++) {
+    t2 += 5000;
+    const r = MT.push(S2, {
+      ts: t2, dur: 5, tabId: 2, host: 'www.youtube.com', site: 'youtube.com',
+      shapeSamples: 2, itemsInView: 2.5, mediaShare: 0.85, textShare: 0.03, itemsSeen: 2,
+      activeSecs: 5, videoSecs: 5, scrollPx: 400, scrollEvents: 2, urlChanges: 1, urlAutoChanges: 0
+    }, { settings: st, feedRoot: true, score: ytShortsScore });
+    if (r.nudge) { MT.applyAction(S2, 'close', t2, 'youtube.com', st, { latencySec: 2 }); break; }
+  }
+  t2 += 15000;
+  const rBackShorts = MT.push(S2, {
+    ts: t2, dur: 5, tabId: 3, host: 'www.youtube.com', site: 'youtube.com',
+    shapeSamples: 2, itemsInView: 2.5, mediaShare: 0.85, textShare: 0.03, itemsSeen: 2,
+    activeSecs: 5, videoSecs: 5, scrollPx: 300, scrollEvents: 1, urlChanges: 0, urlAutoChanges: 0
+  }, { settings: st, feedRoot: true, score: ytShortsScore });
+  assert.equal(rBackShorts.ownDrift, true, 'new Shorts tab drifts on its very first window');
+  assert.equal(rBackShorts.ret, true, 'reopening Shorts in a new tab immediately triggers rule-relapse');
+  assert.ok(rBackShorts.meter >= st.limitMin * 30, 'meter jumps to at least half full');
+  assert.equal(S2.sh['youtube.com'].backs.length, 1);
+
+  // Gaming video after closing Shorts also relapses immediately
+  const S2g = MT.newMeter();
+  S2g.sh['youtube.com'] = Object.assign(PO.newSiteHist(), { left: t2 - 15000 });
+  const rBackGame = MT.push(S2g, {
+    ts: t2, dur: 5, tabId: 4, host: 'www.youtube.com', site: 'youtube.com',
+    shapeSamples: 2, itemsInView: 4, mediaShare: 0.6, textShare: 0.08, itemsSeen: 0,
+    activeSecs: 5, videoSecs: 5, scrollPx: 0, scrollEvents: 0, urlChanges: 0, urlAutoChanges: 0
+  }, { settings: st, score: ytGameScore });
+  assert.equal(rBackGame.ownDrift, true);
+  assert.equal(rBackGame.ret, true, 'opening a leisure Gaming video after closing Shorts still triggers relapse');
+
+  // 3. Active curated Education playlist (tab 1) stays still even if unrelated /watch hops happened on tab 2; People & Blogs playlist still counts hops
+  const S3 = MT.newMeter();
+  let t3 = t;
+  for (let i = 0; i < 4; i++) {
+    t3 += 15000;
+    MT.push(S3, {
+      ts: t3, dur: 5, tabId: 2, host: 'www.youtube.com', site: 'youtube.com',
+      shapeSamples: 2, itemsInView: 4, mediaShare: 0.5, textShare: 0.1, itemsSeen: 0,
+      activeSecs: 5, videoSecs: 5, scrollPx: 0, scrollEvents: 0, urlChanges: 1, urlAutoChanges: 1
+    }, { settings: st, score: ytBlogScore });
+  }
+  assert.ok((S3.hops['youtube.com'] || []).length >= 3 && S3.chain['youtube.com'], 'unrelated /watch hops and autoplay recorded');
+  t3 += 5000;
+  const rPlEdu = MT.push(S3, {
+    ts: t3, dur: 5, tabId: 1, host: 'www.youtube.com', site: 'youtube.com',
+    shapeSamples: 2, itemsInView: 5, mediaShare: 0.45, textShare: 0.12, itemsSeen: 0,
+    activeSecs: 5, videoSecs: 5, scrollPx: 0, scrollEvents: 0, urlChanges: 0, urlAutoChanges: 0
+  }, { settings: st, samePlaylist: true, score: ytEduScore });
+  assert.equal(rPlEdu.still, true, 'curated Education playlist is not invalidated by unrelated /watch hops on another tab');
+  const rPlBlog = MT.push(S3, {
+    ts: t3 + 5000, dur: 5, tabId: 5, host: 'www.youtube.com', site: 'youtube.com',
+    shapeSamples: 2, itemsInView: 5, mediaShare: 0.45, textShare: 0.12, itemsSeen: 0,
+    activeSecs: 5, videoSecs: 5, scrollPx: 0, scrollEvents: 0, urlChanges: 0, urlAutoChanges: 0
+  }, { settings: st, samePlaylist: true, score: ytBlogScore });
+  assert.equal(rPlBlog.still, false, 'People & Blogs playlist still respects hop limit (no vlog-playlist loophole)');
+
+  // 4. Dual-monitor same-host check: visible lecture (tab 1) alongside active Shorts (tab 2) must NOT drain the meter
+  const S4 = MT.newMeter();
+  let t4 = t;
+  S4.meter = 100;
+  MT.push(S4, {
+    ts: t4, dur: 5, tabId: 2, host: 'www.youtube.com', site: 'youtube.com',
+    shapeSamples: 2, itemsInView: 2.5, mediaShare: 0.85, textShare: 0.03, itemsSeen: 2,
+    activeSecs: 5, videoSecs: 5, scrollPx: 400, scrollEvents: 2, urlChanges: 0, urlAutoChanges: 0
+  }, { settings: st, feedRoot: true, score: ytShortsScore });
+  const mAfterShorts = S4.meter;
+  const rSideLecture = MT.push(S4, {
+    ts: t4 + 3000, dur: 5, tabId: 1, host: 'www.youtube.com', site: 'youtube.com',
+    shapeSamples: 2, itemsInView: 5, mediaShare: 0.45, textShare: 0.12, itemsSeen: 0,
+    activeSecs: 5, videoSecs: 5, scrollPx: 0, scrollEvents: 0, urlChanges: 0, urlAutoChanges: 0
+  }, { settings: st, samePlaylist: true, score: ytEduScore });
+  assert.equal(rSideLecture.ownDrift, false, 'lecture itself is not drifting');
+  assert.ok(S4.meter >= mAfterShorts, 'side-by-side lecture on same host does not drain meter while Shorts is actively drifting');
+
+  // 5. Reddit Home feed (tab 10) -> nudge -> Close -> return to Reddit search text thread (tab 11, same www.reddit.com host)
+  const S5 = MT.newMeter();
+  let t5 = t;
+  for (let i = 0; i < 70; i++) {
+    t5 += 5000;
+    const r = MT.push(S5, {
+      ts: t5, dur: 5, tabId: 10, host: 'www.reddit.com', site: 'reddit.com',
+      shapeSamples: 5, itemsInView: 6, mediaShare: 0.8, textShare: 0.05, itemsSeen: 2,
+      activeSecs: 5, videoSecs: 0, scrollPx: 900, scrollEvents: 10, urlChanges: 0, urlAutoChanges: 0
+    }, { settings: st, feedRoot: true, score: redditScore });
+    if (r.nudge) { MT.applyAction(S5, 'close', t5, 'reddit.com', st, { latencySec: 2 }); break; }
+  }
+  for (let j = 1; j <= 6; j++) {
+    t5 += 5000;
+    const r = MT.push(S5, {
+      ts: t5, dur: 5, tabId: 11, host: 'www.reddit.com', site: 'reddit.com',
+      shapeSamples: 5, itemsInView: 1, mediaShare: 0, textShare: 0.55, itemsSeen: 0,
+      activeSecs: 5, videoSecs: 0, scrollPx: 100, scrollEvents: 1, urlChanges: 0, urlAutoChanges: 0
+    }, { settings: st, lookup: true, score: redditScore });
+    assert.equal(r.still, true, 'Reddit search text thread stays still immediately after closing Reddit home feed (tick ' + j + ')');
+    assert.equal(r.ownDrift, false);
+    assert.equal(r.ret, false);
+    assert.equal(r.meter, 0);
+  }
+});

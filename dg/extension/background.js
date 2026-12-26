@@ -89,12 +89,13 @@ function state() {
     if (!s.fx.shieldOff) s.fx.shieldOff = {};
     delete s.fx.falseShieldOff;
     migrateDay4AM(s, Date.now());
+    let ss = null;
+    try { ss = await chrome.storage.session.get(['lastWork', 'priv']); } catch (e) { /* not fatal */ }
     ST = s;
-    try {
-      const ss = await chrome.storage.session.get(['lastWork', 'priv']);
+    if (ss) {
       for (const [k, v] of Object.entries(ss.lastWork || {})) lastWork.set(Number(k), v);
       if (ss.priv && !PV) { PV = restorePriv(ss.priv); checkPrivWindows(); } // the worker was stopped while private windows were open
-    } catch (e) { /* not fatal */ }
+    }
     try { await migrateV0(s); } catch (e) { console.warn('10x Blocker: could not bring in v0.4 history', e); }
     return s;
   });
@@ -553,6 +554,7 @@ function onWindow(rec, tab) {
     const now = Date.now(), s = viewOf(s0, tab); // a private tab works on PV (see viewOf)
     rec.ts = now;
     rec.site = U.siteOf(rec.host);
+    rec.tabId = tab.id;
     archiveDay(s0, now);
     tickCommit(s0, now);
     const st = s.commit.settings;
@@ -600,7 +602,7 @@ function onWindow(rec, tab) {
     const learnSite = imgFeed ? 'img:' + rec.site : rec.site;
     const ctx = { site: learnSite, hb: U.hourBucket(now), cat: st.youtubeHint ? rec.cat || '' : '', prior: effPrior, intent: onWorkSite ? 0 : intentLogit(it) };
     const m = currentModel(s), per = s.learner.personal;
-    const res = MT.push(s.meter, rec, { settings: st, paused: false, intent: it, workMode: onWorkMode, skipTaskMult: onWorkSite, samePlaylist, lookup: !!pr.lookup, unengaged: !pr.engaged,
+    const res = MT.push(s.meter, rec, { settings: st, paused: false, intent: it, workMode: onWorkMode, skipTaskMult: onWorkSite, samePlaylist, feedRoot: isFeedRoot, lookup: !!pr.lookup, unengaged: !pr.engaged,
       freeOut: K.freeLeft(s.commit, now) <= 0, other: s.priv ? otherSide(now) : null,
       score: (f, site) => M.score(f, Object.assign({}, ctx, { site: imgFeed ? learnSite : site }), m, per) });
     touch('meter');
@@ -611,7 +613,13 @@ function onWindow(rec, tab) {
     const openNudgeHere = s.pend.some((x) => !x.done && !x.action && !x.spent && x.tabId === tab.id && now - x.t < 5 * U.MIN);
     if (!res.ownDrift && !openNudgeHere && (res.p < 0.4 || (res.still && !feedLike(s, tab.url))) && res.active && !rec.overlay && !rec.blocked) {
       const w = { tabId: tab.id, title: tab.title || rec.host, site: rec.site, ts: now };
-      if (s.priv) priv().work.set(tab.windowId, w); else { lastWork.set(tab.windowId, w); saveLastWork(now); }
+      if (s.priv) priv().work.set(tab.windowId, w);
+      else {
+        const prevW = lastWork.get(tab.windowId);
+        const switched = !prevW || prevW.tabId !== w.tabId || prevW.site !== w.site;
+        lastWork.set(tab.windowId, w);
+        saveLastWork(now, switched);
+      }
     }
     trackOutcomes(s, rec, tab, now, res);
 
@@ -763,9 +771,9 @@ function trackOutcomes(s, rec, tab, now, res) {
   confirmLeaves(s, now);
   for (const p of s.pend) {
     if (p.done) continue;
-    // back on the site before the leave was confirmed: it was a glance away, not leaving
-    if (!p.leftAt && p.awayAt && rec.site === p.site) { p.awayAt = 0; p.closed = false; touch('pend'); }
-    if (p.leftAt && rec.site === p.site && now - p.leftAt >= 6 * 1000 && now - p.leftAt < 10 * U.MIN && !p.back10) { p.back10 = true; touch('pend'); }
+    // back on the site before the leave was confirmed: it was a glance away, not leaving (unless landed on a still tab like a lecture or DM)
+    if (!p.leftAt && p.awayAt && rec.site === p.site && (res.ownDrift || p.tabId === tab.id)) { p.awayAt = 0; p.closed = false; touch('pend'); }
+    if (p.leftAt && rec.site === p.site && res.ownDrift && now - p.leftAt >= 6 * 1000 && now - p.leftAt < 10 * U.MIN && !p.back10) { p.back10 = true; touch('pend'); }
     if (p.leftAt && rec.site !== p.site && res.ownDrift && now - p.leftAt < 5 * U.MIN) { p.movedN++; touch('pend'); }
     if (!p.leftAt && !p.awayAt && !p.spent && (!p.action || p.action === 'ack') && p.tabId === tab.id && rec.site !== p.site && now - p.t < 11 * U.MIN) { p.awayAt = now; touch('pend'); }
     // still on the page after answering (or not answering): did it settle, or did the feed go on?
@@ -794,6 +802,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
     if (PV.tabs.delete(tabId) && !PV.tabs.size) checkPrivWindows(); // the last private tab it knew of
   }
   run((s0) => eachView(s0, (s) => {
+    if (s.meter.lastDrift && s.meter.lastDrift.tabId === tabId) { s.meter.lastDrift = null; s.meter.lastDriftTs = 0; touch('meter'); }
     for (const p of s.pend) if (!p.done && p.tabId === tabId && !p.leftAt && !p.spent && (!p.action || p.action === 'ack') && now - p.t < 11 * U.MIN) { p.closed = true; p.awayAt = p.awayAt || now; touch('pend'); }
     if (closedSite) {
       const bi = K.intentOf(s.commit, closedSite, now);
@@ -1059,8 +1068,8 @@ function onIntent(msg, tab) {
 // typing, or with anything else of 10x Blocker's on screen. It is never on a nudge or a closed-site screen.
 const SUP = { wins: 10, gap: 30 * U.DAY, noGap: 60 * U.DAY, max: 3, afterSetup: 3 * U.DAY };
 // the link "Tell a friend" shares (src/core/share.js): known once at start-up, since how it was installed doesn't change
-let SHARE = '';
-chrome.management.getSelf().then((me) => { SHARE = SH.link(CFG, me); }, () => { SHARE = SH.link(CFG, null); });
+let SHARE = SH.link(CFG, null);
+const shareReady = chrome.management.getSelf().then((me) => (SHARE = SH.link(CFG, me)), () => (SHARE = SH.link(CFG, null)));
 const winsOf = (s) => (s.stats.responses.left || 0) + (s.stats.responses.leftLater || 0); // left within 90 s, or later
 let supAsking = 0;
 function supportAskDue(s, now) {
@@ -1076,6 +1085,7 @@ function maybeAskSupport(s, tabId, now) {
   const n = winsOf(s);
   supAsking = now;
   setTimeout(async () => { // once the tab is in front
+    await shareReady;
     const r = await sendTab(tabId, { type: 'supportAsk', wins: n, tip: !!tipUrl(), share: !!SHARE });
     supAsking = 0;
     if (!r || !r.shown) return; // a chat, typing, or something else on screen: another win, another day
@@ -1089,7 +1099,7 @@ function onSupportAsk(msg) {
     if (msg.answer === 'yes' || msg.answer === 'no') { a.said = msg.answer; touch('sync'); }
     if (msg.answer === 'support') { const u = tipUrl(); if (u) { a.opened = now; touch('sync'); await chrome.tabs.create({ url: u }); } } // (opening it doesn't stop the asks)
     if (msg.answer === 'supported') { a.supported = now; touch('sync'); }
-    if (msg.answer === 'share' && SHARE) { a.shared = now; touch('sync'); await chrome.tabs.create({ url: chrome.runtime.getURL('share.html') }); } // (sharing doesn't stop the asks either)
+    if (msg.answer === 'share') { await shareReady; if (SHARE) { a.shared = now; touch('sync'); await chrome.tabs.create({ url: chrome.runtime.getURL('share.html') }); } } // (sharing doesn't stop the asks either)
     return { ok: true };
   });
 }
@@ -1136,7 +1146,8 @@ function onHello(msg, tab) {
     const open = s.pend.find((p) => !p.done && !p.action && !p.spent && !p.leftAt && !p.paused && p.msg && p.site === site && now - p.t < 10 * U.MIN &&
       ((p.tabId === tab.id && (!wPid || wPid === p.id)) || (p.level >= 2 && wPid === p.id && now - p.t < 2 * U.MIN)));
     if (open && !msg.chat) {
-      if (open.tabId !== tab.id) {
+      const crossTab = open.tabId !== tab.id;
+      if (crossTab) {
         sendTab(open.tabId, { type: 'hideNudge', id: open.id });
         open.tabId = tab.id; open.closed = false; open.awayAt = 0; touch('pend');
       }
@@ -1152,7 +1163,8 @@ function onHello(msg, tab) {
       setTimeout(() => {
         if (open.done || open.action || open.spent || open.leftAt || open.paused || open.tabId !== tab.id) return;
         if (K.isPaused(s.commit, Date.now())) return;
-        if (!s.meter.watch || !s.meter.watch[site] || s.meter.watch[site].pid !== open.id) return;
+        const curW = s.meter.watch && s.meter.watch[site] ? s.meter.watch[site].pid : '';
+        if (crossTab ? curW !== open.id : (curW && curW !== open.id)) return;
         sendTab(tab.id, msgOut);
       }, 300); // reloading or reopening is not a way past a dimmed nudge
     }
@@ -1715,8 +1727,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         Object.assign(ST.meter, carry);
         if (dayCarry) { ST.meter.day.key = dayCarry.key; ST.meter.day.driftSec = dayCarry.driftSec; ST.meter.day.rests = dayCarry.rests; }
         ST.sync.onboarded = onboarded; ST.sync.migratedV0 = { at: now, n: 0, cleared: true };
+        dirty = new Set(KEYS);
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+        await flushSave();
+        if (PV) touchPriv();
         broadcastShield(ST);
-        touch(...KEYS); return { ok: true };
+        return { ok: true };
       }); break;
     }
   }

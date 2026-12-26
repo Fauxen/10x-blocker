@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "10x Blocker",
-  "version": "1.5.0",
+  "version": "1.5.2",
   "description": "Nudges you out of endless feeds (never mid-chat) and blurs adult pictures. Ships trained, then learns what works for you.",
   "minimum_chrome_version": "110",
   "permissions": [

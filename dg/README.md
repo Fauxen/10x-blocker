@@ -166,7 +166,7 @@ It addresses the three things that make other blockers fail:
 
 ## Install the extension (developer mode)
 
-1. Unzip `10x-blocker-chrome-v1.5.0.zip`.
+1. Unzip `10x-blocker-chrome-v1.5.2.zip`.
 2. Open `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
 3. Click **Load unpacked** and pick the unzipped folder (the one with `manifest.json`).
 4. The setup page opens. Press the start button. The rules are folded away and can be changed later.
@@ -224,7 +224,7 @@ A report has:
 It contains only these fields:
 
 ```json
-{"schema":4,"client":"1.5.0","g":[0.41,-0.9,0.33,0.2,-0.6],"s":[[38,1],[4,0],[90,0],[121,2],[7,0]],"sv":2,"e":[[61,1,0,1],[187,2,1,0]],"c":[[0,0,3,2,0],[2,2,1,0,1]],"a":7}
+{"schema":4,"client":"1.5.2","g":[0.41,-0.9,0.33,0.2,-0.6],"s":[[38,1],[4,0],[90,0],[121,2],[7,0]],"sv":2,"e":[[61,1,0,1],[187,2,1,0]],"c":[[0,0,3,2,0],[2,2,1,0,1]],"a":7}
 ```
 
 A report is built once a day, with all its noise drawn once. If sending fails, the same bytes are tried again later, never a newly noised copy, because averaging many copies would wash the noise out. The answers it covers are taken out of the running total when it is built, so no answer is in two reports.

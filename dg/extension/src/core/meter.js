@@ -103,14 +103,14 @@
   function stillPage(S, mine, rec, site, ts, s, ctx) {
     if (rec.isPdfPage) return true;
     if (!S.hops) S.hops = {}; if (!S.chain) S.chain = {};
-    const workMode = !!(ctx && ctx.workMode), samePl = !!(ctx && ctx.samePlaylist), lookup = !!(ctx && ctx.lookup), unengaged = !!(ctx && ctx.unengaged);
+    const workMode = !!(ctx && ctx.workMode), samePl = !!(ctx && ctx.samePlaylist), lookup = !!(ctx && ctx.lookup), unengaged = !!(ctx && ctx.unengaged), feedRoot = !!(ctx && ctx.feedRoot);
     if (unengaged && (rec.videoSecs || 0) === 0) return true;
     const sitePart = workMode ? Math.min(0, s.parts.site) : s.parts.site;
     const priorPart = workMode ? Math.min(0, s.parts.prior) : s.parts.prior;
     const lean = s.parts.cat + sitePart + priorPart;
-    if ((rec.videoSecs || 0) > 0 && (rec.urlChanges || 0) > 0) {
-      const skipHops = samePl && (lean <= -0.4 || workMode);
-      const skipChain = skipHops || (samePl && lean < LEISURE);
+    const skipHops = samePl && (lean <= -0.4 || workMode);
+    const skipChain = skipHops || (samePl && lean < LEISURE);
+    if (!(feedRoot && lean >= LEISURE) && (rec.videoSecs || 0) > 0 && (rec.urlChanges || 0) > 0) {
       if (!skipHops) (S.hops[site] || (S.hops[site] = [])).push(ts);
       if (rec.urlAutoChanges && !skipChain) S.chain[site] = ts;
     }
@@ -123,19 +123,21 @@
     for (const w of mine) { items += w.items; urls += w.urls; px += w.px; }
     const minutes = Math.max(mine.length * 5, 15) / 60; // the first seconds on a page count at their rate, not as a full minute
     if (items / minutes >= FLOW_ITEMS || urls >= FLOW_URLS || px / minutes >= FLOW_PX) return false;
-    return !(PO.mediumOf(mine) === 'video' && (S.chain[site] || (S.hops[site] || []).length >= HOPS));
+    return !(PO.mediumOf(mine) === 'video' && ((!skipChain && S.chain[site]) || (!skipHops && (S.hops[site] || []).length >= HOPS)));
   }
 
   function push(S, rec, ctx) {
     const st = ctx.settings, ts = rec.ts, oth = ctx.other || {};
     if (!S.sh) S.sh = {}; if (!S.watch) S.watch = {}; if (!S.rest) S.rest = {};
     const active = (rec.activeSecs || 0) > 0 || (rec.videoSecs || 0) > 0;
-    S.wins.push({ ts, host: rec.host, site: rec.site, raw: rawOf(rec), active, videoSecs: rec.videoSecs || 0, items: rec.itemsSeen || 0, urls: rec.urlChanges || 0, px: rec.scrollPx || 0 });
+    const hasTab = rec.tabId !== undefined && rec.tabId !== null;
+    S.wins.push({ ts, host: rec.host, site: rec.site, tabId: hasTab ? rec.tabId : null, raw: rawOf(rec), active, videoSecs: rec.videoSecs || 0, items: rec.itemsSeen || 0, urls: rec.urlChanges || 0, px: rec.scrollPx || 0 });
     const newest = Math.max(ts, S.lastTs || 0);
     S.wins = S.wins.filter((w) => w.ts > newest - ROLL_SECS * 1000);
 
-    // Each tab is judged on its own page (last 60 s of that host), so a feed next to a document is not blended.
-    const mine = S.wins.filter((w) => w.host === rec.host);
+    // Each tab is judged on its own page (last 60 s of that tab, falling back to host when no tab id is given), so a feed next to a lecture or thread is not blended.
+    const sameTab = (w) => hasTab && w.tabId !== undefined && w.tabId !== null ? w.tabId === rec.tabId : w.host === rec.host;
+    const mine = S.wins.filter(sameTab);
     const f = features(mine);
     const s = ctx.score(f, rec.site);
     const own = mine.filter((w) => w.ts > ts - NOW_SECS * 1000);
@@ -165,8 +167,9 @@
     const still = stillPage(S, mine, rec, site, ts, s, ctx);
     out.still = still;
     const ownDrift = s.p >= 0.5 && active && !talk && !still;
-    if (ownDrift) { S.lastDrift = { ts, host: rec.host, site }; S.lastDriftTs = ts; }
-    const other = !ownDrift && !talk && S.lastDrift && S.lastDrift.host !== rec.host && ts - S.lastDrift.ts <= 7000 ? S.lastDrift : null;
+    if (ownDrift) { S.lastDrift = { ts, host: rec.host, site, tabId: hasTab ? rec.tabId : null }; S.lastDriftTs = ts; }
+    const sameLastDrift = !!(S.lastDrift && (hasTab && S.lastDrift.tabId !== undefined && S.lastDrift.tabId !== null ? S.lastDrift.tabId === rec.tabId : S.lastDrift.host === rec.host));
+    const other = !ownDrift && !talk && S.lastDrift && !sameLastDrift && ts - S.lastDrift.ts <= 7000 ? S.lastDrift : null;
     const drifting = ownDrift || !!other;
     out.drifting = drifting; out.ownDrift = ownDrift;
     const h = S.sh[site];
@@ -213,7 +216,7 @@
       se.driftSec += dt; se.last = ts;
       if (!other) se.scrollPx += rec.scrollPx || 0;
     } else if (active && !(ctx.unengaged && !talk && s.p >= 0.5)) {
-      const otherWinDrift = !!(S.lastDriftTs && ts - S.lastDriftTs <= 7000 && !(S.lastDrift && S.lastDrift.ts === S.lastDriftTs && S.lastDrift.host === rec.host));
+      const otherWinDrift = !!(S.lastDriftTs && ts - S.lastDriftTs <= 7000 && !(S.lastDrift && S.lastDrift.ts === S.lastDriftTs && sameLastDrift));
       if (!otherWinDrift) S.meter = Math.max(0, S.meter - dt * 0.5);
       S.day.focusSec += dt;
       (S.day.sites[site] || (S.day.sites[site] = { d: 0, f: 0 })).f += dt;
@@ -276,6 +279,9 @@
       case 'close': case 'back':
         S.meter = 0; S.day.stops++; delete S.sess[site];
         h.left = ts; h.tuned = []; delete S.watch[site];
+        if (S.hops) delete S.hops[site];
+        if (S.chain) delete S.chain[site];
+        S.lastDrift = null; S.lastDriftTs = 0;
         return { ok: true };
       case 'ack':
         (S.acks[site] = S.acks[site] || []).push(ts);
@@ -332,7 +338,7 @@
     return { ok: false, reason: 'unknown action' };
   }
   // left the site some other way within a few minutes of a nudge (navigated away, switched tab for good)
-  function markLeft(S, site, ts) { const h = siteHist(S, site); h.left = ts; h.tuned = []; delete S.watch[site]; }
+  function markLeft(S, site, ts) { const h = siteHist(S, site); h.left = ts; h.tuned = []; delete S.watch[site]; if (S.hops) delete S.hops[site]; if (S.chain) delete S.chain[site]; }
   function markShown(S, site, kind, ts) { const h = siteHist(S, site); h.lastKind = kind; h.shownAt = ts || h.shownAt || 0; }
   // A nudge that is ignored while the feed scrolling goes on is a tune-out too, not only one dismissed with "Got it".
   function watchNudge(S, site, pid, ts) { if (!S.watch) S.watch = {}; S.watch[site] = { at: ts, n: 0, vn: 0, pid: pid || null, acked: false }; }

@@ -1,6 +1,6 @@
 {
   "name": "10x-blocker",
-  "version": "1.5.0",
+  "version": "1.5.2",
   "private": true,
   "description": "Behaviour-based feed detection that learns from you and from everyone, with local differential privacy.",
   "license": "MIT",
